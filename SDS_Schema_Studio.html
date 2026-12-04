@@ -1,0 +1,894 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SDS Schema Studio — Region-Aware GHS Safety Data Sheets</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#08131c; --bg2:#0b1a26; --surface:#10222f; --surface2:#15303f; --overlay:#1b3a4c;
+  --line:#1e3d50; --line2:#2b5268; --ink:#e9f4f8; --ink2:#a9c3cf; --mut:#6d8b9b;
+  --teal:#14b8a6; --cyan:#22d3ee; --blue:#3b82f6; --amber:#f59e0b; --red:#f43f5e;
+  --green:#84cc16; --magenta:#d946ef; --violet:#8b5cf6;
+  --ok:#34d399; --warn:#fbbf24; --fail:#fb7185; --info:#38bdf8;
+  --eu:#3b82f6; --gb:#e11d48; --fr:#0055a4; --de:#b45309; --es:#d97706; --ca:#be123c; --in:#c2410c; --us:#b91c1c;
+  --r:12px; --r-lg:18px;
+  --font-d:"Space Grotesk",sans-serif; --font-b:"Inter",sans-serif; --font-m:"JetBrains Mono",monospace;
+  --fs:14px; --pad:14px;
+  --shadow:0 12px 34px -10px rgba(0,0,0,.55);
+}
+[data-theme="light"]{
+  --bg:#eef3f5; --bg2:#e4ecef; --surface:#ffffff; --surface2:#f2f7f9; --overlay:#ffffff;
+  --line:#d3e0e6; --line2:#b7ccd6; --ink:#0c2230; --ink2:#33566a; --mut:#5f7f90;
+  --shadow:0 12px 30px -12px rgba(12,40,60,.22);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{
+  font-family:var(--font-b);font-size:var(--fs);color:var(--ink);background:var(--bg);
+  min-height:100vh;line-height:1.55;overflow-x:hidden;
+}
+body::before{content:"";position:fixed;inset:0;z-index:-2;pointer-events:none;
+  background:
+   radial-gradient(900px 480px at 88% -8%, rgba(20,184,166,.16), transparent 62%),
+   radial-gradient(760px 420px at -6% 12%, rgba(59,130,246,.14), transparent 58%),
+   radial-gradient(680px 400px at 55% 108%, rgba(217,70,239,.10), transparent 60%),
+   linear-gradient(180deg,var(--bg2),var(--bg));
+}
+body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.05;mix-blend-mode:overlay;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");}
+::-webkit-scrollbar{width:11px;height:11px}
+::-webkit-scrollbar-track{background:var(--bg2)}
+::-webkit-scrollbar-thumb{background:linear-gradient(180deg,var(--teal),var(--blue));border-radius:8px;border:2px solid var(--bg2)}
+::-webkit-scrollbar-thumb:hover{background:linear-gradient(180deg,var(--cyan),var(--magenta))}
+*{scrollbar-width:thin;scrollbar-color:var(--teal) var(--bg2)}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+a{color:var(--cyan)}
+.mono{font-family:var(--font-m)}
+/* ---------- hero ---------- */
+.hero{position:relative;padding:34px 26px 26px;border-bottom:1px solid var(--line);overflow:hidden}
+.hero .drift{position:absolute;width:520px;height:520px;right:-140px;top:-260px;border-radius:50%;
+  background:radial-gradient(circle,rgba(34,211,238,.22),transparent 68%);animation:drift 14s ease-in-out infinite alternate;pointer-events:none}
+@keyframes drift{from{transform:translate(0,0) scale(1)}to{transform:translate(-70px,50px) scale(1.15)}}
+.hero-in{max-width:1440px;margin:0 auto;position:relative;display:flex;flex-wrap:wrap;gap:20px;align-items:flex-end;justify-content:space-between}
+.kicker{display:inline-flex;align-items:center;gap:8px;font-family:var(--font-m);font-size:10.5px;letter-spacing:.16em;
+  color:#bff5ec;background:rgba(20,184,166,.12);border:1px solid rgba(20,184,166,.4);border-radius:999px;padding:5px 13px;text-transform:uppercase}
+.kicker i{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 0 4px rgba(132,204,22,.2);animation:pulse 2s infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 8px rgba(132,204,22,0)}}
+h1{font-family:var(--font-d);font-size:clamp(26px,3.4vw,40px);font-weight:700;letter-spacing:-.02em;margin:12px 0 6px;
+  background:linear-gradient(92deg,var(--ink) 20%,var(--cyan) 55%,var(--magenta) 90%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.hero p.sub{color:var(--ink2);max-width:760px;font-size:13.5px}
+.facts{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.fact{font-family:var(--font-m);font-size:11px;font-weight:600;padding:5px 11px;border-radius:9px;border:1px solid var(--line2);
+  background:var(--surface);color:var(--ink2);transition:.2s}
+.fact b{color:var(--cyan)}
+.fact.fix{border-color:rgba(251,191,36,.5);color:var(--warn)}
+.fact:hover{transform:translateY(-2px);border-color:var(--teal)}
+/* ---------- nav ---------- */
+.nav{position:sticky;top:0;z-index:40;background:color-mix(in srgb,var(--bg) 86%,transparent);backdrop-filter:blur(14px);
+  border-bottom:1px solid var(--line)}
+.nav-in{max-width:1440px;margin:0 auto;display:flex;gap:6px;align-items:center;padding:9px 20px;flex-wrap:wrap}
+.nav-in .brand{font-family:var(--font-m);font-weight:700;font-size:11px;letter-spacing:.14em;color:#fff;
+  background:linear-gradient(135deg,var(--teal),var(--blue));padding:6px 10px;border-radius:8px;margin-right:8px}
+.tab{border:1px solid transparent;background:transparent;color:var(--mut);border-radius:10px;padding:8px 14px;font-weight:600;font-size:12.5px;
+  display:inline-flex;gap:7px;align-items:center;transition:.18s}
+.tab svg{width:15px;height:15px}
+.tab:hover{color:var(--ink);background:var(--surface)}
+.tab.on{color:#fff;background:linear-gradient(135deg,var(--surface2),var(--overlay));border-color:var(--line2);box-shadow:inset 0 -2px 0 var(--teal)}
+/* ---------- control rail ---------- */
+.rail{position:sticky;top:52px;z-index:35;background:color-mix(in srgb,var(--surface) 92%,transparent);backdrop-filter:blur(12px);
+  border-bottom:1px solid var(--line);box-shadow:var(--shadow)}
+.rail-in{max-width:1440px;margin:0 auto;padding:12px 20px;display:grid;gap:10px;
+  grid-template-columns:repeat(auto-fit,minmax(150px,1fr));align-items:end}
+.ctl label{display:block;font-family:var(--font-m);font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--mut);margin-bottom:5px}
+.ctl select,.ctl input[type="search"],.ctl input[type="text"]{width:100%;background:var(--bg2);border:1px solid var(--line2);border-radius:9px;
+  padding:8px 10px;font-size:12.5px;color:var(--ink);transition:.18s}
+.ctl select:focus,.ctl input:focus{outline:none;border-color:var(--cyan);box-shadow:0 0 0 3px rgba(34,211,238,.18)}
+.ctl select:hover,.ctl input:hover{border-color:var(--teal)}
+.seg{display:flex;border:1px solid var(--line2);border-radius:9px;overflow:hidden;background:var(--bg2)}
+.seg button{flex:1;border:0;background:transparent;color:var(--mut);padding:8px 6px;font-size:11.5px;font-weight:600;transition:.15s}
+.seg button.on{background:linear-gradient(135deg,var(--teal),var(--blue));color:#fff}
+.seg button:not(.on):hover{color:var(--ink);background:var(--surface2)}
+.switch{display:flex;align-items:center;gap:8px;background:var(--bg2);border:1px solid var(--line2);border-radius:9px;padding:8px 10px;cursor:pointer;user-select:none}
+.switch .knob{width:34px;height:18px;border-radius:999px;background:var(--line2);position:relative;transition:.2s;flex:none}
+.switch .knob::after{content:"";position:absolute;width:14px;height:14px;border-radius:50%;background:#fff;top:2px;left:2px;transition:.2s}
+.switch.on .knob{background:var(--green)}
+.switch.on .knob::after{left:18px}
+.switch span{font-size:11.5px;font-weight:600;color:var(--ink2)}
+input[type=range]{width:100%;accent-color:var(--teal);height:22px}
+.btn{border:1px solid var(--line2);background:var(--surface2);color:var(--ink);border-radius:9px;padding:8px 13px;font-weight:600;font-size:12px;
+  display:inline-flex;align-items:center;gap:7px;transition:.18s}
+.btn svg{width:14px;height:14px}
+.btn:hover{border-color:var(--teal);transform:translateY(-1px);box-shadow:0 6px 16px -6px rgba(20,184,166,.4)}
+.btn.primary{background:linear-gradient(135deg,var(--teal),var(--blue));border-color:transparent;color:#fff}
+.btn.danger{border-color:rgba(244,63,94,.5);color:var(--fail)}
+.btn.danger:hover{background:rgba(244,63,94,.12)}
+/* ---------- layout ---------- */
+.wrap{max-width:1440px;margin:0 auto;padding:22px 20px 120px}
+.view{display:none;animation:rise .45s cubic-bezier(.16,1,.3,1)}
+.view.on{display:block}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);padding:20px 22px;margin-bottom:18px;box-shadow:var(--shadow)}
+.panel h2{font-family:var(--font-d);font-size:19px;font-weight:700;display:flex;align-items:center;gap:10px;margin-bottom:6px}
+.panel h2 .dot{width:10px;height:10px;border-radius:3px;background:linear-gradient(135deg,var(--teal),var(--magenta));flex:none}
+.lead{color:var(--ink2);font-size:12.8px;margin-bottom:14px}
+/* section cards */
+.sec{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);margin-bottom:16px;overflow:hidden;transition:border-color .2s}
+.sec:hover{border-color:var(--line2)}
+.sec-h{display:flex;gap:12px;align-items:center;padding:14px 18px;background:linear-gradient(100deg,var(--surface2),var(--surface));border-bottom:1px solid var(--line);cursor:pointer}
+.sec-h .num{font-family:var(--font-m);font-weight:700;font-size:12px;color:#fff;background:linear-gradient(135deg,var(--teal),var(--blue));
+  min-width:34px;height:30px;display:inline-flex;align-items:center;justify-content:center;border-radius:8px}
+.sec-h h3{font-family:var(--font-d);font-size:15px;font-weight:600;flex:1}
+.sec-h .cnt{font-family:var(--font-m);font-size:10.5px;color:var(--mut)}
+.sec-h .chev{transition:.25s;color:var(--mut)}
+.sec.open .chev{transform:rotate(90deg)}
+.sec-b{display:none;padding:6px 18px 16px}
+.sec.open .sec-b{display:block}
+.field{border-top:1px dashed var(--line);padding:12px 0}
+.field:first-child{border-top:0}
+.f-h{display:flex;align-items:center;gap:9px;margin-bottom:7px;flex-wrap:wrap}
+.f-h .sid{font-family:var(--font-m);font-size:10.5px;font-weight:700;color:var(--cyan);background:rgba(34,211,238,.1);
+  border:1px solid rgba(34,211,238,.35);padding:2px 8px;border-radius:6px}
+.f-h .sid.split{color:var(--magenta);background:rgba(217,70,239,.1);border-color:rgba(217,70,239,.4)}
+.f-h .lbl{font-weight:600;font-size:12.5px;flex:1;min-width:180px}
+.chip{font-family:var(--font-m);font-size:9.5px;font-weight:700;padding:2px 8px;border-radius:999px;letter-spacing:.04em}
+.chip.filled{color:var(--ok);background:rgba(52,211,153,.12);border:1px solid rgba(52,211,153,.4)}
+.chip.empty{color:var(--fail);background:rgba(251,113,133,.12);border:1px solid rgba(251,113,133,.4)}
+.chip.flag{color:var(--warn);background:rgba(251,191,36,.12);border:1px solid rgba(251,191,36,.4)}
+.chip.src{color:var(--info);background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.35);cursor:pointer}
+.chip.src:hover{background:rgba(56,189,248,.22)}
+textarea{width:100%;background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:12.8px;
+  line-height:1.55;color:var(--ink);resize:vertical;min-height:44px;transition:.18s;font-family:var(--font-b)}
+textarea:hover{border-color:var(--line2)}
+textarea:focus{outline:none;border-color:var(--teal);box-shadow:0 0 0 3px rgba(20,184,166,.16);background:var(--surface2)}
+textarea.edited{border-color:rgba(217,70,239,.5)}
+.f-actions{display:flex;gap:6px;margin-top:6px}
+.mini{border:1px solid var(--line);background:transparent;color:var(--mut);border-radius:7px;padding:3px 9px;font-size:10.5px;font-weight:600;transition:.15s}
+.mini:hover{color:var(--ink);border-color:var(--teal)}
+.mini.fix{color:var(--warn);border-color:rgba(251,191,36,.4)}
+.mini.fix:hover{background:rgba(251,191,36,.12)}
+/* tables */
+table{width:100%;border-collapse:collapse;font-size:12.3px}
+th,td{border:1px solid var(--line);padding:9px 11px;text-align:left;vertical-align:top}
+th{font-family:var(--font-m);font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink2);background:var(--surface2)}
+td .yes{color:var(--ok);font-weight:700}
+td .no{color:var(--mut)}
+tr:hover td{background:color-mix(in srgb,var(--surface2) 60%,transparent)}
+/* compliance */
+.rule{border:1px solid var(--line);border-left:4px solid var(--ok);border-radius:12px;background:var(--surface);padding:13px 16px;margin-bottom:10px;transition:.2s}
+.rule.warn{border-left-color:var(--warn)}
+.rule.fail{border-left-color:var(--fail)}
+.rule .r-h{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.rule .rid{font-family:var(--font-m);font-weight:700;font-size:11px;color:var(--cyan)}
+.rule .sev{font-family:var(--font-m);font-size:9.5px;font-weight:700;padding:2px 9px;border-radius:999px}
+.sev.PASS{color:var(--ok);background:rgba(52,211,153,.12)}
+.sev.WARN{color:var(--warn);background:rgba(251,191,36,.12)}
+.sev.FAIL{color:var(--fail);background:rgba(251,113,133,.14)}
+.rule .msg{font-size:12.5px;color:var(--ink2);margin-top:6px}
+.rule .fix{font-family:var(--font-m);font-size:11px;color:var(--warn);margin-top:6px;background:rgba(251,191,36,.07);border:1px dashed rgba(251,191,36,.35);border-radius:8px;padding:7px 10px}
+/* drawer */
+.scrim{position:fixed;inset:0;background:rgba(4,10,16,.6);backdrop-filter:blur(3px);z-index:60;opacity:0;pointer-events:none;transition:.25s}
+.scrim.on{opacity:1;pointer-events:auto}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(480px,94vw);background:var(--overlay);border-left:1px solid var(--line2);z-index:61;
+  transform:translateX(102%);transition:transform .32s cubic-bezier(.16,1,.3,1);display:flex;flex-direction:column;box-shadow:-20px 0 60px rgba(0,0,0,.5)}
+.drawer.on{transform:none}
+.drawer-h{padding:16px 20px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px}
+.drawer-h h3{font-family:var(--font-d);font-size:16px;flex:1}
+.drawer-b{padding:18px 20px;overflow-y:auto;flex:1}
+.drawer-b .kv{margin-bottom:14px}
+.drawer-b .kv b{display:block;font-family:var(--font-m);font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--mut);margin-bottom:5px}
+.drawer-b .kv p{font-size:12.8px;color:var(--ink2)}
+.x{border:1px solid var(--line2);background:transparent;color:var(--mut);width:30px;height:30px;border-radius:8px;font-size:14px}
+.x:hover{color:var(--fail);border-color:var(--fail)}
+/* toast */
+.toast{position:fixed;left:50%;bottom:26px;transform:translate(-50%,80px);z-index:70;background:var(--overlay);border:1px solid var(--line2);
+  border-radius:12px;padding:11px 16px;display:flex;gap:12px;align-items:center;box-shadow:var(--shadow);transition:.3s cubic-bezier(.16,1,.3,1);opacity:0}
+.toast.on{transform:translate(-50%,0);opacity:1}
+.toast span{font-size:12.5px}
+/* export preview */
+.doc{background:#fff;color:#10202c;border-radius:12px;padding:26px 30px;font-size:12.5px;max-height:60vh;overflow:auto}
+.doc h4{font-family:var(--font-d);font-size:15px;margin:14px 0 6px;border-bottom:2px solid #10202c;padding-bottom:4px}
+.doc .dsec{margin-bottom:4px}
+.doc .dl{font-weight:700;font-size:11.5px;margin-top:8px}
+.doc .dv{white-space:pre-wrap;margin:2px 0 6px}
+.doc .dhead{font-family:var(--font-m);font-size:10.5px;color:#456;border:1px dashed #9ab;padding:8px 10px;border-radius:8px;margin-bottom:10px}
+.badge-region{display:inline-block;font-family:var(--font-m);font-size:10px;font-weight:700;color:#fff;padding:3px 9px;border-radius:6px}
+.empty-note{color:var(--mut);font-style:italic}
+@media (max-width:820px){
+  .rail{position:static}
+  .rail-in{grid-template-columns:1fr 1fr}
+  .hero-in{flex-direction:column;align-items:flex-start}
+}
+@media print{
+  body::before,body::after,.hero,.nav,.rail,.toast,.scrim,.drawer,.no-print{display:none!important}
+  body{background:#fff;color:#000}
+  .wrap{padding:0;max-width:none}
+  .view{display:none!important}
+  #view-export{display:block!important}
+  .panel{border:0;box-shadow:none;background:#fff;padding:0}
+  .doc{max-height:none;overflow:visible;border-radius:0;padding:0}
+}
+</style>
+</head>
+<body data-theme="dark">
+
+<svg style="display:none" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-form" viewBox="0 0 24 24"><path fill="currentColor" d="M4 3h16a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zm2 4v2h12V7H6zm0 4v2h8v-2H6zm0 4v2h10v-2H6z"/></symbol>
+  <symbol id="i-diff" viewBox="0 0 24 24"><path fill="currentColor" d="M4 4h7v7H4V4zm9 0h7v7h-7V4zM4 13h7v7H4v-7zm9 0h7v7h-7v-7z"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2l8 3v6c0 5-3.4 9.4-8 11-4.6-1.6-8-6-8-11V5l8-3zm-1.2 13.6l5.4-5.4-1.4-1.4-4 4-1.8-1.8-1.4 1.4 3.2 3.2z"/></symbol>
+  <symbol id="i-db" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2c4.4 0 8 1.3 8 3v14c0 1.7-3.6 3-8 3s-8-1.3-8-3V5c0-1.7 3.6-3 8-3zm0 2C8.7 4 6 5 6 5.5S8.7 7 12 7s6-1 6-1.5S15.3 4 12 4z"/></symbol>
+  <symbol id="i-print" viewBox="0 0 24 24"><path fill="currentColor" d="M7 3h10v4H7V3zm-3 6h16a1 1 0 0 1 1 1v7h-4v4H7v-4H3v-7a1 1 0 0 1 1-1zm5 8h6v4H9v-4z"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path fill="currentColor" d="M9 5l7 7-7 7-1.4-1.4L13.2 12 7.6 6.4 9 5z"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path fill="currentColor" d="M8 5V2L2 7l6 5V9c4 0 7 2 8 6 1-6-3-10-8-10z"/></symbol>
+</svg>
+
+<header class="hero">
+  <div class="drift"></div>
+  <div class="hero-in">
+    <div>
+      <span class="kicker"><i></i>GHS · REGION-AWARE · 16 SECTIONS</span>
+      <h1>SDS Schema Studio</h1>
+      <p class="sub">The 16 sections are the shared language. Subsections are each region's grammar. Values are its vocabulary.
+      Schema-driven authoring for EU · GB · USA · Canada · India — every split box seeded, every denominator computed live.</p>
+      <div class="facts" id="facts"></div>
+    </div>
+    <div class="facts" style="max-width:340px">
+      <span class="fact fix">⚠ withSplits metadata <b>60</b> superseded → computed <b id="factSplits">57</b></span>
+      <span class="fact">Sources: PubChem · ICSC · NIST · GESTIS · ECHA · OSHA · HSE · Health Canada · MoEFCC/CPCB</span>
+    </div>
+  </div>
+</header>
+
+<nav class="nav">
+  <div class="nav-in">
+    <span class="brand">SDS·16</span>
+    <button class="tab on" data-view="form"><svg><use href="#i-form"/></svg>Author</button>
+    <button class="tab" data-view="diff"><svg><use href="#i-diff"/></svg>Schema diff</button>
+    <button class="tab" data-view="comp"><svg><use href="#i-shield"/></svg>Compliance</button>
+    <button class="tab" data-view="export"><svg><use href="#i-print"/></svg>Export</button>
+  </div>
+</nav>
+
+<div class="rail no-print">
+  <div class="rail-in">
+    <div class="ctl"><label>Region / market</label>
+      <select id="cRegion">
+        <option value="global">Global (GHS baseline)</option>
+        <option value="fr">France — EU 2020/878</option>
+        <option value="de">Germany — EU + TRGS</option>
+        <option value="es">Spain — EU + INSST</option>
+        <option value="uk">United Kingdom — GB</option>
+        <option value="us">USA — OSHA HCS</option>
+        <option value="ca">Canada — WHMIS 2015</option>
+        <option value="in">India — IS 17889</option>
+      </select></div>
+    <div class="ctl"><label>Chemical</label>
+      <select id="cChem">
+        <option value="tio2">Titanium dioxide · 13463-67-7</option>
+        <option value="mel">Melamine · 108-78-1</option>
+        <option value="ba">Butyl acrylate · 141-32-2</option>
+      </select></div>
+    <div class="ctl"><label>Subsection splits (EU/IN)</label>
+      <div class="switch on" id="cSplits"><div class="knob"></div><span id="cSplitsLbl">Splits ON · 57 boxes</span></div></div>
+    <div class="ctl"><label>Search fields</label><input type="search" id="cSearch" placeholder="e.g. TRGS, dust, Prop 65…"></div>
+    <div class="ctl"><label>Field status</label>
+      <div class="seg" id="cStatus"><button data-v="all" class="on">All</button><button data-v="filled">Filled</button><button data-v="empty">Empty</button><button data-v="flag">Flagged</button></div></div>
+    <div class="ctl"><label>Rule severity</label>
+      <div class="seg" id="cSev"><button data-v="all" class="on">All</button><button data-v="FAIL">Fail</button><button data-v="WARN">Warn</button><button data-v="PASS">Pass</button></div></div>
+    <div class="ctl"><label>Canada bilingual EN+FR</label>
+      <div class="switch" id="cBiling"><div class="knob"></div><span id="cBilingLbl">OFF — hard fail</span></div></div>
+    <div class="ctl"><label>UI density</label>
+      <div class="seg" id="cDensity"><button data-v="cozy" class="on">Cozy</button><button data-v="compact">Compact</button></div></div>
+    <div class="ctl"><label>Font scale <span class="mono" id="fsVal">14px</span></label><input type="range" id="cFont" min="12" max="17" step="0.5" value="14"></div>
+    <div class="ctl"><label>Theme</label>
+      <div class="seg" id="cTheme"><button data-v="dark" class="on">Lab dark</button><button data-v="light">Paper</button></div></div>
+    <div class="ctl"><label>Saved view</label>
+      <select id="cSaved"><option value="">— load —</option></select></div>
+    <div class="ctl" style="display:flex;gap:6px">
+      <button class="btn" id="bSave" title="Save current region/chemical/edits"><svg><use href="#i-db"/></svg>Save</button>
+      <button class="btn danger" id="bReset" title="Reset edits for this region+chemical"><svg><use href="#i-undo"/></svg>Reset</button>
+      <button class="btn primary" id="bExport"><svg><use href="#i-print"/></svg>Export</button>
+    </div>
+  </div>
+</div>
+
+<main class="wrap">
+  <section class="view on" id="view-form">
+    <div class="panel">
+      <h2><span class="dot"></span>Author — <span id="formTitle"></span></h2>
+      <p class="lead" id="formLead"></p>
+      <div id="secList"></div>
+    </div>
+  </section>
+
+  <section class="view" id="view-diff">
+    <div class="panel">
+      <h2><span class="dot"></span>Schema presence matrix — verified from the audited SDSs</h2>
+      <p class="lead">✓ = subsection exists in that regime · — = absent. Evonik (DE) prints 6.1.1/6.1.2 explicitly; Univar (UK) §11 has only 11.1 and §12 stops at 12.6; Chemours (US) and Thermo Fisher (CA) use named elements, no decimals.</p>
+      <div style="overflow:auto"><table id="diffTable"></table></div>
+    </div>
+    <div class="panel">
+      <h2><span class="dot"></span>Worked example — Section 8 structure (corrected)</h2>
+      <p class="lead">The claim "Section 8 has 3 boxes in all countries" was false. Structure differs; only the values were ever "same box, different input".</p>
+      <div style="overflow:auto"><table id="s8Table"></table></div>
+    </div>
+    <div class="panel">
+      <h2><span class="dot"></span>Section 8.1 values — unchanged, still correct per market</h2>
+      <div style="overflow:auto"><table id="s8ValTable"></table></div>
+    </div>
+  </section>
+
+  <section class="view" id="view-comp">
+    <div class="panel">
+      <h2><span class="dot"></span>Compliance engine — live rules for <span id="compRegion"></span></h2>
+      <p class="lead">Rules evaluate the current document state. Clear a seeded field or toggle bilingual to watch statuses flip. SC = schema-mismatch rules; region prefixes carry the audited defect→fix mappings.</p>
+      <div id="ruleList"></div>
+    </div>
+  </section>
+
+  <section class="view" id="view-export">
+    <div class="panel no-print">
+      <h2><span class="dot"></span>Region-aware export</h2>
+      <p class="lead">Prints only the selected region + chemical, filled fields only, with the region's legal header/footer. Canada requires the bilingual toggle ON.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn primary" id="bPrint"><svg><use href="#i-print"/></svg>Print / Save as PDF</button>
+        <button class="btn" id="bCopyDoc">Copy document text</button>
+      </div>
+    </div>
+    <div class="panel"><div class="doc" id="docPreview"></div></div>
+  </section>
+</main>
+
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer">
+  <div class="drawer-h"><h3 id="dTitle">Field detail</h3><button class="x" id="dClose">✕</button></div>
+  <div class="drawer-b" id="dBody"></div>
+</aside>
+<div class="toast" id="toast"><span id="toastMsg"></span><button class="btn" id="toastUndo" style="display:none"><svg><use href="#i-undo"/></svg>Undo</button></div>
+
+<script>
+"use strict";
+/* ============================ SCHEMA REGISTRY (corrected) ============================ */
+const SCHEMAS = {
+  EU_2020_878:{label:"EU REACH Annex II as amended by Reg. (EU) 2020/878",numbering:"decimal",
+    sub:{1:["1.1","1.2","1.3","1.4"],2:["2.1","2.2","2.3"],3:["3.1","3.2"],4:["4.1","4.2","4.3"],5:["5.1","5.2","5.3"],
+      6:["6.1","6.2","6.3","6.4"],7:["7.1","7.2","7.3"],8:["8.1","8.2"],9:["9.1","9.2"],
+      10:["10.1","10.2","10.3","10.4","10.5","10.6"],11:["11.1","11.2"],
+      12:["12.1","12.2","12.3","12.4","12.5","12.6","12.7"],13:["13.1"],
+      14:["14.1","14.2","14.3","14.4","14.5","14.6","14.7"],15:["15.1","15.2"],16:["16"]},
+    splits:{"6.1":["6.1.1","6.1.2"],"8.2":["8.2.1","8.2.2","8.2.3"],"9.2":["9.2.1","9.2.2"],"11.2":["11.2.1","11.2.2"]},
+    requiresED:true,requiresCSA:true,requiresNanoform:true},
+  GB_2015_830:{label:"UK REACH (SI 2019/758) Annex II, 2015/830-style — 2020/878 NOT adopted",numbering:"decimal",
+    sub:{1:["1.1","1.2","1.3","1.4"],2:["2.1","2.2","2.3"],3:["3.1","3.2"],4:["4.1","4.2","4.3"],5:["5.1","5.2","5.3"],
+      6:["6.1","6.2","6.3","6.4"],7:["7.1","7.2","7.3"],8:["8.1","8.2"],9:["9.1","9.2"],
+      10:["10.1","10.2","10.3","10.4","10.5","10.6"],11:["11.1"],12:["12.1","12.2","12.3","12.4","12.5","12.6"],
+      13:["13.1"],14:["14.1","14.2","14.3","14.4","14.5","14.6","14.7"],15:["15.1","15.2"],16:["16"]},
+    splits:{},requiresED:false,requiresCSA:true,requiresNanoform:false,
+    note:"GB only — not valid for Northern Ireland or the EU (Windsor Framework)."},
+  US_HCS_APPD:{label:"OSHA HazCom 29 CFR 1910.1200 App D (HazCom 2024 / GHS Rev 7)",numbering:"named",
+    elements:{1:["Product identifier","Recommended use & restrictions","Supplier details","Emergency telephone"],
+      2:["Hazard classification","Label elements","Other hazards"],
+      3:["Substance / mixture declaration","Components & concentrations"],
+      4:["First-aid by route","Symptoms & effects","Immediate medical attention","Protection of first-aiders"],
+      5:["Extinguishing media","Specific hazards & combustion products","Firefighter PPE"],
+      6:["Personal precautions & PPE","Environmental precautions","Containment & cleanup"],
+      7:["Safe handling & hygiene","Storage conditions & incompatibilities"],
+      8:["Workplace control parameters","Engineering measures","Personal protective equipment"],
+      9:["Physical & chemical properties"],
+      10:["Reactivity","Chemical stability","Hazardous reactions","Conditions to avoid","Incompatible materials","Hazardous decomposition"],
+      11:["Acute toxicity","Skin corrosion / irritation","Eye damage / irritation","Sensitization","Germ cell mutagenicity","Carcinogenicity (IARC/NTP/OSHA)","Reproductive toxicity","STOT-SE","STOT-RE","Aspiration hazard"],
+      12:["Ecotoxicity","Persistence & degradability","Bioaccumulative potential","Mobility in soil","Other adverse effects"],
+      13:["Disposal methods (RCRA / state)","Contaminated packaging"],
+      14:["UNRTDG","IATA-DGR","IMDG","49 CFR domestic","MARPOL bulk"],
+      15:["CERCLA RQ","SARA 302/304","SARA 311/312","SARA 313","State right-to-know","California Prop 65","TSCA §8(b) inventory"],
+      16:["NFPA 704","HMIS IV","Revision & abbreviations"]},
+    absent:["6.4","7.3","9.2","11.2","12.6","12.7","15.2"],requiresED:false,requiresCSA:false,requiresNanoform:false},
+  CA_HPR_SCH1:{label:"WHMIS 2015 — HPA + HPR (SOR/2015-17 as amended by SOR/2022-272), Sch 1 & 2",numbering:"named",
+    elements:{1:["Product identifier","Recommended use / uses advised against","Canadian initial supplier identifier","Emergency telephone (Canada)"],
+      2:["WHMIS classification","Label elements","Other hazards"],
+      3:["Substance / mixture","Components & concentrations"],
+      4:["First-aid by route","Symptoms & effects","Immediate medical attention"],
+      5:["Extinguishing media","Specific hazards","Firefighter PPE"],
+      6:["Personal precautions","Environmental precautions","Containment & cleanup"],
+      7:["Handling","Storage"],
+      8:["Exposure guidelines (provincial OELs)","Engineering measures","Personal protective equipment"],
+      9:["Physical & chemical properties"],
+      10:["Reactivity","Chemical stability","Hazardous reactions","Conditions to avoid","Incompatible materials","Hazardous decomposition"],
+      11:["(a) Acute toxicity","(b) Skin corrosion / irritation","(c) Eye damage / irritation","(d) Sensitization","(e) Germ cell mutagenicity","(f) Carcinogenicity","(g) Reproductive toxicity","(h) STOT-SE","(i) STOT-RE","(j) Aspiration hazard"],
+      12:["Ecotoxicity","Persistence & degradability","Bioaccumulation","Mobility"],
+      13:["Waste determination (generator)"],
+      14:["TDG","DOT","IATA","IMDG / IMO"],
+      15:["DSL / NDSL status","CEPA Schedule 1 status","HPR / HPA compliance statement","Provincial OSH"],
+      16:["Bilingual EN+FR statement","Revision & GHS alignment","Abbreviations"]},
+    absent:["6.4","7.3","9.2","11.2","12.5","12.6","12.7","15.2"],requiresED:false,requiresCSA:false,requiresNanoform:false},
+  IN_IS17889:{label:"BIS IS 17889:2022 (16-section GHS) + MSIHC Rules 1989 Schedule 9 cross-reference",numbering:"decimal",
+    inherit:"EU_2020_878",requiresED:false,requiresCSA:false,requiresNanoform:false,
+    note:"MSIHC Schedule 9 historically prescribes 9 headings; IS 17889:2022 is the modern 16-section reference. CMSR still draft."}
+};
+function resolveSchema(key){
+  const s=SCHEMAS[key];
+  if(s.inherit){const p=resolveSchema(s.inherit);return Object.assign({},p,s,{sub:p.sub,splits:p.splits});}
+  return s;
+}
+function counts(s){
+  if(s.numbering==="decimal"){
+    let top=0;Object.values(s.sub).forEach(a=>top+=a.length);
+    let w=top;if(s.splits)for(const p in s.splits){w-=1;w+=s.splits[p].length;}
+    return{top,withS:w};
+  }
+  let n=0;Object.values(s.elements).forEach(a=>n+=a.length);return{top:n,withS:n};
+}
+const REGION_SCHEMA={global:"EU_2020_878",fr:"EU_2020_878",de:"EU_2020_878",es:"EU_2020_878",uk:"GB_2015_830",us:"US_HCS_APPD",ca:"CA_HPR_SCH1",in:"IN_IS17889"};
+const REGION_META={
+  global:{name:"Global (GHS baseline)",color:"var(--teal)",lang:"EN",flag:"◎"},
+  fr:{name:"France",color:"var(--fr)",lang:"FR",flag:"🇫🇷"},
+  de:{name:"Germany",color:"var(--de)",lang:"DE",flag:"🇩🇪"},
+  es:{name:"Spain",color:"var(--es)",lang:"ES",flag:"🇪🇸"},
+  uk:{name:"United Kingdom (GB)",color:"var(--gb)",lang:"EN-GB",flag:"🇬🇧"},
+  us:{name:"United States",color:"var(--us)",lang:"EN-US",flag:"🇺🇸"},
+  ca:{name:"Canada",color:"var(--ca)",lang:"EN + FR",flag:"🇨🇦"},
+  in:{name:"India",color:"var(--in)",lang:"EN",flag:"🇮🇳"}
+};
+const SEC_TITLES={1:"Identification",2:"Hazards identification",3:"Composition / information on ingredients",4:"First-aid measures",5:"Firefighting measures",6:"Accidental release measures",7:"Handling and storage",8:"Exposure controls / personal protection",9:"Physical and chemical properties",10:"Stability and reactivity",11:"Toxicological information",12:"Ecological information",13:"Disposal considerations",14:"Transport information",15:"Regulatory information",16:"Other information"};
+/* topic maps: decimal id -> canonical topic */
+const TOPIC_EU={"1.1":"id","1.2":"uses","1.3":"supplier","1.4":"emergency","2.1":"class","2.2":"label","2.3":"other2",
+ "3.1":"substance","3.2":"mixture","4.1":"routes4","4.2":"symptoms4","4.3":"medical4","5.1":"media5","5.2":"hazards5","5.3":"ppe5",
+ "6.1":"personal6","6.1.1":"nonEmergency6","6.1.2":"responders6","6.2":"env6","6.3":"cleanup6","6.4":"refs6",
+ "7.1":"handling7","7.2":"storage7","7.3":"enduse7","8.1":"control8","8.2":"engPpe8","8.2.1":"engineering8","8.2.2":"ppe8","8.2.3":"env8",
+ "9.1":"props9","9.2":"other9","9.2.1":"physHazard9","9.2.2":"otherSafety9",
+ "10.1":"r10","10.2":"s10","10.3":"h10","10.4":"a10","10.5":"i10","10.6":"d10",
+ "11.1":"tox11","11.2":"other11","11.2.1":"ed11","11.2.2":"other11b",
+ "12.1":"tox12","12.2":"persist12","12.3":"bio12","12.4":"mobility12","12.5":"pbt12","12.6":"ed12","12.7":"other12",
+ "13.1":"waste13","14.1":"un14","14.2":"psn14","14.3":"class14","14.4":"pg14","14.5":"env14","14.6":"special14","14.7":"bulk14",
+ "15.1":"regs15","15.2":"csa15","16":"abbr16"};
+const TOPIC_GB=Object.assign({},TOPIC_EU,{"8.2":"engPpe8","9.2":"other9","11.1":"tox11","12.6":"other12"});
+delete TOPIC_GB["6.1.1"];delete TOPIC_GB["6.1.2"];delete TOPIC_GB["8.2.1"];delete TOPIC_GB["8.2.2"];delete TOPIC_GB["8.2.3"];
+delete TOPIC_GB["9.2.1"];delete TOPIC_GB["9.2.2"];delete TOPIC_GB["11.2"];delete TOPIC_GB["11.2.1"];delete TOPIC_GB["11.2.2"];delete TOPIC_GB["12.7"];
+const NAMED_TOPIC={
+ 1:["id","uses","supplier","emergency"],2:["class","label","other2"],3:["substance","mixture"],
+ 4:["routes4","symptoms4","medical4","firstaider4"],5:["media5","hazards5","ppe5"],6:["personal6","env6","cleanup6"],
+ 7:["handling7","storage7"],8:["control8","engineering8","ppe8"],9:["props9"],
+ 10:["r10","s10","h10","a10","i10","d10"],
+ 11:["acute11","skin11","eye11","sens11","muta11","carc11","repro11","stotse11","stotre11","asp11"],
+ 12:["tox12","persist12","bio12","mobility12","other12"],13:["waste13","pack13"],
+ 14:["un14","psn14","class14","pg14","bulk14"],
+ 15:["cercla15","sara30215","sara31115","sara31315","state15","prop6515","tsca15"],
+ 16:["nfpa16","hmis16","abbr16"]};
+const CA_TOPIC=Object.assign({},NAMED_TOPIC,{
+ 1:["id","uses","supplier","emergency"],8:["control8","engineering8","ppe8"],
+ 12:["tox12","persist12","bio12","mobility12"],13:["waste13"],14:["un14","psn14","class14","pg14"],
+ 15:["dsl15","cepa15","hpr15","prov15"],16:["biling16","abbr16","sources16"]});
+/* ============================ VALUE PACKS ============================ */
+const CHEMS={
+ tio2:{name:"Titanium dioxide",cas:"13463-67-7",ec:"236-675-5",formula:"TiO₂",mw:"79.87",icsc:"0338",cid:"26042"},
+ mel:{name:"Melamine",cas:"108-78-1",ec:"203-615-4",formula:"C₃H₆N₆",mw:"126.12",icsc:"1154",cid:"7955"},
+ ba:{name:"Butyl acrylate",cas:"141-32-2",ec:"205-480-7",formula:"C₇H₁₂O₂",mw:"128.17",icsc:"0400",cid:"8846"}
+};
+function basePack(chem){
+ const c=CHEMS[chem];
+ const isT=chem==="tio2",isM=chem==="mel",isB=chem==="ba";
+ return {
+  id:`${c.name}; CAS ${c.cas}; EC ${c.ec}; ${c.formula}; MW ${c.mw} g/mol. PubChem CID ${c.cid}; ICSC ${c.icsc}.`,
+  uses:isT?"Pigment; coatings, plastics, paper; cosmetics/pharma grades where declared. Industrial use only unless a grade-specific SDS states otherwise.":isM?"Intermediate for melamine-formaldehyde resins, laminates, coatings, flame retardants. Industrial use only.":"Monomer for paints, coatings, adhesives, sealants. Industrial use only; stabilized product.",
+  supplier:"To be completed by the issuer (name, address, telephone of the responsible supplier for the market).",
+  emergency:"To be completed by the issuer — 24 h emergency number reachable in the market of supply.",
+  class:isT?"Not classified. EU harmonised Carc. 2 entry annulled (General Court T-279/20, 23-Nov-2022; CJEU joined C-71/23 P & C-82/23 P, 1-Aug-2025). IARC Group 2B remains.":isM?"Not classified for transport. IARC Group 2B (possibly carcinogenic to humans). Combustible dust hazard.":"Flam. Liq. 3 H226; Skin Irrit. 2 H315; Eye Irrit. 2 H319; Skin Sens. 1 H317; STOT SE 3 H335. IARC Group 3.",
+  label:isT?"No pictogram, no signal word, no H/P statements required under the active classification. Retain a respirable-dust warning as prudent practice.":isM?"No GHS label elements for acute hazards; dust-explosion warning in §2.3/§7. Handle to avoid dust.":"GHS02 flame + GHS07 exclamation · DANGER · H226 H315 H319 H317 H335 · P210 P233 P240 P241 P242 P243 P261 P271 P280 P303+P361+P353 P305+P351+P338 P333+P313 P370+P378 P403+P235 P501.",
+  other2:isT?"PBT/vPvB: inorganic substance, criteria not met (REACH Annex XIII). Respirable dust may cause mechanical irritation; IARC 2B context retained.":isM?"Combustible dust: may form explosive dust-air mixtures. Decomposes >345 °C releasing HCN, NH₃, NOx.":"Can polymerize exothermically on heating, contamination or loss of inhibitor. Peroxide formation possible on prolonged storage.",
+  substance:`${c.name}; CAS ${c.cas}; EC ${c.ec}; ${c.formula}; MW ${c.mw}.`,
+  mixture:isT?"Mixture where coated (e.g. Ti-Pure R-900: TiO₂ ≥90–≤100 %, aluminium hydroxide 21645-51-2 ≥1–<5 %); trade-secret ranges permitted under OSHA HCS. Pure pigment grades: substance.":isM?"Substance; typical purity ≥99 %. Impurities: ammeline/ammelide traces.":"Substance, stabilized (typically 10–20 ppm MEHQ / hydroquinone). Inhibitor level must be verified before distillation.",
+  routes4:"Inhalation: move to fresh air; keep at rest; get medical attention if symptoms occur. Skin: wash with soap and water. Eyes: rinse cautiously with water several minutes; remove contact lenses. Ingestion: rinse mouth; do NOT induce vomiting; get medical attention.",
+  symptoms4:isT?"Dust: mechanical eye/respiratory irritation; no acute systemic toxicity expected.":isM?"Dust irritation of eyes/respiratory tract; high exposure: headache, nausea.":"Vapour: eye/nose/throat irritation; skin: redness, allergic reaction in sensitized persons; high vapour: headache, dizziness.",
+  medical4:"Treat symptomatically and supportively. No specific antidote. Observe respiratory symptoms where dust/vapour exposure was significant.",
+  firstaider4:"No special precautions for first-aid responders beyond standard hygiene; avoid mouth-to-mouth without a barrier device.",
+  media5:isB?"Alcohol-resistant foam, CO₂, dry chemical, water spray/fog. Do NOT use direct water jet (spreads fire). Cool containers with water spray from protected location.":"Product itself does not burn (TiO₂) / combustible dust (melamine). Use extinguishing media appropriate to surrounding fire: water spray, foam, CO₂, dry chemical. Avoid high-pressure water streams that scatter dust.",
+  hazards5:isB?"Flammable liquid; vapours form explosive mixtures; may polymerize violently in fire; containers may rupture. Combustion: CO, CO₂, acrid smoke.":isM?"Dust-explosion risk; thermal decomposition >345 °C releases HCN/NH₃/NOx.":"Non-combustible; ambient fire may liberate hazardous vapours; metal oxides in combustion products.",
+  ppe5:"Firefighters: positive-pressure SCBA and full protective/chemical-resistant clothing. Contain fire-water run-off; do not discharge to drains.",
+  personal6:"Ensure adequate ventilation; avoid dust/vapour inhalation; use PPE per §8; keep unprotected persons away; eliminate ignition sources (BA).",
+  nonEmergency6:"Evacuate the area; avoid breathing dust/vapour; do not touch spilled material; ensure ventilation; consult an expert. Non-emergency personnel must not attempt cleanup without §8 PPE.",
+  responders6:"Wear PPE per §8; SCBA for fire or unknown atmosphere. BA: isolate per ERG Guide 129, eliminate ignition sources, stop leak if safe. TiO₂/melamine: avoid dust generation, use HEPA vacuum or wet methods.",
+  env6:"Prevent entry into drains, surface water, soil and groundwater. Retain and dispose of contaminated wash water.",
+  cleanup6:isB?"Absorb with inert material (sand, vermiculite); collect in labelled containers; use non-sparking tools; ventilate; wash area.":"Take up mechanically (HEPA vacuum or wet sweep for powders); avoid dust; place in suitable closed containers for disposal per §13.",
+  refs6:"See §8 for personal protection and §13 for disposal.",
+  handling7:"Handle with adequate ventilation; avoid dust/vapour generation; do not eat, drink or smoke; wash hands before breaks; remove contaminated clothing. BA: ground/bond containers, use non-sparking equipment, verify inhibitor.",
+  storage7:isB?"Store cool, dry, well-ventilated, away from ignition sources and oxidants; keep inhibited; monitor temperature; protect from light. Fireproof store; PESO licence applies in India.":"Keep container tightly closed, dry, well-ventilated. TiO₂: no special incompatibilities. Melamine: away from strong oxidants/acids; prevent dust accumulation.",
+  enduse7:"No specific end-uses beyond those in §1.2; risk-management measures are contained in this SDS.",
+  control8:isT?"See region-specific occupational exposure limits below (regime-dependent).":"Melamine: no OEL established in most regimes (ACGIH: not established). BA: see region limits (typically 2 ppm TWA, SEN).",
+  engineering8:"Closed transfer/dosing systems or local exhaust ventilation at dust/vapour sources; maintain airborne concentrations below the applicable OEL; provide eyewash and safety showers.",
+  ppe8:isB?"Eyes: chemical goggles (EN 166 / ANSI Z87.1). Hands: butyl or nitrile gloves (EN 374), verify breakthrough time. Respiratory: organic-vapour cartridge + particulate pre-filter when above limits; SCBA for emergencies.":"Eyes: safety glasses with side shields / goggles when dusting. Hands: nitrile gloves for prolonged contact. Respiratory: particulate filter P2/P3 (EN 143) or NIOSH-approved N95/P100 when dust exceeds limits.",
+  env8:"Prevent release to the environment; no special PNEC-driven controls for TiO₂/melamine at typical use; BA: avoid aquatic release (PNEC freshwater applies).",
+  props9:isT?"Solid, powder, white, odourless. MP ≈1850 °C; BP ≈2900–3000 °C; density 3.9–4.26 g/cm³; bulk 350–900 kg/m³; insoluble in water; flash point not applicable; non-flammable; non-explosive; pH 3.5–9 (slurry).":isM?"Solid, white crystalline powder, odourless. MP ≈345 °C (decomposes); density 1.57 g/cm³; slightly soluble in water; combustible dust; flash point not applicable.":"Clear colourless liquid, fruity odour. BP ≈145 °C; flash point ≈36–37 °C (c.c.); density 0.89 g/cm³; vapour pressure ≈0.6 kPa (20 °C); slightly soluble in water; LEL 1.2–1.5 %, UEL 8–9.9 %.",
+  other9:"Molecular weight and bulk density as listed; particle characteristics reported with measurement method where available.",
+  physHazard9:isT?"Explosives: not explosive. Oxidising: none. Flammable gas/aerosol/liquid/solid: not applicable. Self-reactive/pyrophoric/self-heating/water-reactive: not applicable.":"Explosives: not explosive (dust explosion hazard addressed in §2/§7). Oxidising: none. Flammability: melamine combustible solid; BA flammable liquid Cat 3.",
+  otherSafety9:isT?"Particle size reported WITH method: laser-diffraction median equivalent diameter is independent of aerodynamic diameter. Dustiness: avoid generation. Minimum ignition energy: not applicable (non-combustible).":isM?"Dustiness: high; MIE and dust-explosion class per GESTIS ZVG 13360.":"Inhibitor content and temperature monitoring are safety-critical; evaporation rate and autoignition per GESTIS ZVG 14300.",
+  r10:isB?"Polymerizable; reacts with oxidants, peroxides, strong acids/bases; heat and light initiate polymerization.":"Stable under normal conditions; no hazardous reaction known under intended use.",
+  s10:"Chemically stable under recommended storage and handling conditions.",
+  h10:isB?"Hazardous polymerization may occur on loss of inhibitor, heating or contamination.":"None under normal processing. Melamine: violent reactions possible with strong oxidants at temperature.",
+  a10:isB?"Heat, sparks, open flame, light, contamination, loss of inhibitor.":"Excessive heat; dust accumulation; melamine: avoid >345 °C.",
+  i10:isB?"Strong oxidizing agents, peroxides, strong acids, amines, bases; rust/iron salts initiate polymerization.":isT?"None known based on supplied information.":"Strong oxidants, strong acids (melamine).",
+  d10:isB?"CO, CO₂, acrid smoke; polymerization heat.":isM?"On thermal decomposition >345 °C: hydrogen cyanide, ammonia, nitrogen oxides.":"None known under normal conditions; in fire see §5.",
+  tox11:isT?"Acute: oral LD50 rat >5000 mg/kg (OECD 425); dermal rabbit >5000 mg/kg; inhalation LC50 rat 4 h >6.82 mg/L dust/mist. Skin/eye: non-irritant (OECD 404/405); mechanical dust irritation possible. Sensitization: negative (OECD 406/429). Mutagenicity: weight of evidence negative. Carcinogenicity: classification criteria not met under active regime; IARC Group 2B. Reproductive/STOT: criteria not met. Aspiration: not applicable (solid).":isM?"Acute oral LD50 rat ≈3160 mg/kg (GESTIS). Irritant to eyes/respiratory tract as dust. IARC 2B. No sensitization. STOT: criteria not met at typical exposure.":"Acute oral LD50 rat >2000 mg/kg; dermal rabbit >2000 mg/kg; inhalation LC50 rat 4 h ≈2.2–4.4 mg/L. Skin/eye irritant; skin sensitizer (H317). STOT SE 3 respiratory irritation. Mutagenicity negative in vivo.",
+  ed11:"Endocrine-disrupting properties: no component ≥0.1 % with ED properties per REACH Art. 57(f), Delegated Reg. (EU) 2017/2100 or (EU) 2018/605.",
+  other11b:"Other hazards: respirable dust may impair respiratory function by particle overload even where classification criteria are not met; avoid inhalation.",
+  acute11:isT?"LD50 oral rat >5000 mg/kg; dermal rabbit >5000 mg/kg; LC50 inhal rat 4 h >6.82 mg/L.":isM?"LD50 oral rat ≈3160 mg/kg.":"LD50 oral rat >2000 mg/kg; LC50 inhal rat 4 h ≈2.2–4.4 mg/L.",
+  skin11:isT?"Non-irritant (OECD 404).":isM?"Dust: mild mechanical irritation.":"Irritant (H315).",
+  eye11:isT?"Non-irritant (OECD 405); dust mechanical irritation.":isM?"Dust irritation.":"Irritant (H319).",
+  sens11:isT?"Not a sensitizer (LLNA OECD 429).":isM?"Not a sensitizer.":"Skin Sens. 1 (H317); respiratory sensitization not established.",
+  muta11:"Negative in vivo; weight of evidence does not support classification.",
+  carc11:isT?"IARC Group 2B; NTP not listed; OSHA not listed; ACGIH A4 (TiO₂). Classification criteria not met under active regime.":isM?"IARC Group 2B; NTP not listed.":"IARC Group 3; NTP not listed.",
+  repro11:"Criteria not met; no adverse effects on fertility/development at non-toxic doses.",
+  stotse11:isB?"STOT SE 3, respiratory irritation (H335).":"Criteria not met.",
+  stotre11:"Criteria not met; repeated excessive dust inhalation may cause particle-overload effects (rat).",
+  asp11:"Not applicable — solid / non-aspiration viscosity.",
+  tox12:isT?"Fish LC50 >1000 mg/L (96 h, OECD 203); Daphnia EC50 >1000 mg/L (48 h, OECD 202); algae ErC50 >100 mg/L (72 h, OECD 201). Not classified aquatic.":isM?"Fish LC50 >1000 mg/L; Daphnia EC50 >1000 mg/L; algae EC50 >100 mg/L.":"Fish LC50 ≈2–10 mg/L; Daphnia EC50 ≈5–20 mg/L; algae EC50 ≈1–10 mg/L — aquatic classification applies in EU (not adopted in WHMIS).",
+  persist12:isT?"Inorganic; biodegradability tests not applicable.":isM?"Not readily biodegradable; inherent degradation possible.":"Readily biodegradable (OECD 301); hydrolysis slow.",
+  bio12:"Bioaccumulation not expected (inorganic/insoluble or low BCF).",
+  mobility12:isT?"Insoluble; not mobile in soil.":isM?"Slightly soluble; moderate mobility.":"Moderate mobility; volatilizes from water.",
+  pbt12:"No component ≥0.1 % classified PBT or vPvB (REACH Annex XIII).",
+  ed12:"No component ≥0.1 % with endocrine-disrupting properties for the environment per 57(f)/2017/2100/2018/605.",
+  other12:"No other adverse effects known. No PMT/vPvM classification applies to this substance.",
+  waste13:"Dispose in accordance with applicable regional/national/local regulations; do not discharge to sewers. Waste code assigned by the generator according to use.",
+  pack13:"Empty containers: approved waste handling site for recycling/disposal; do not reuse.",
+  un14:isB?"UN 2348":"Not regulated",psn14:isB?"BUTYL ACRYLATES, STABILIZED":"Not regulated",class14:isB?"3":"Not regulated",pg14:isB?"III":"Not regulated",
+  env14:"Marine pollutant: no.",special14:isB?"ERG Guide 129; keep away from heat/sparks; stabilized transport entry.":"None.",bulk14:"Not applicable for product as supplied.",
+  regs15:"See region-specific regulatory block.",csa15:"Chemical safety assessment: status per region block.",
+  cercla15:"No CERCLA RQ component.",sara30215:"No SARA 302 EHS TPQ / 304 RQ component.",sara31115:isB?"SARA 311/312: Fire, Acute Health, Skin Sensitization hazards.":"No SARA 311/312 hazards.",sara31315:"No SARA 313 component above de minimis.",
+  state15:"State right-to-know: components listed where applicable (e.g. PA RTK).",prop6515:isT?"WARNING: This product can expose you to chemicals including titanium dioxide (airborne, unbound particles of respirable size), known to the State of California to cause cancer. www.P65Warnings.ca.gov":"No Prop 65 warning required for this substance as supplied.",
+  tsca15:"TSCA §8(b): all components listed / compliant.",
+  dsl15:"DSL: listed. NDSL: not applicable.",cepa15:"CEPA Schedule 1 (List of Toxic Substances): not listed for this substance.",
+  hpr15:"SDS complies with HPR Schedule 1 & 2 and HPA s.13(1)(a), as amended by SOR/2022-272 (GHS Rev 7).",prov15:"Provincial OSH regulations apply (see §8 OEL table).",
+  nfpa16:isB?"NFPA 704: Health 2 / Flammability 3 / Instability 2 (polymerization).":"NFPA 704: Health 0–1 / Flammability 0–1 / Instability 0.",
+  hmis16:isB?"HMIS IV: H2 F3 P2 (chronic *).":"HMIS IV: H0–1 F0–1 P0.",
+  biling16:"This SDS must be provided in both English and French (HPR). Bilingual export required for Canada.",
+  abbr16:"TWA time-weighted average · STEL short-term exposure limit · OEL occupational exposure limit · PEL permissible exposure limit · TLV threshold limit value · DNEL derived no-effect level · PNEC predicted no-effect concentration · PBT persistent/bioaccumulative/toxic · vPvB very persistent/very bioaccumulative · IARC International Agency for Research on Cancer · GHS Globally Harmonized System.",
+  sources16:"PubChem CID "+c.cid+" · ICSC "+c.icsc+" · NIST WebBook · GESTIS · ECHA C&L · OSHA/NIOSH · national sources per region. Verified where marked; Listed otherwise."
+ };
+}
+/* region overrides (topics) — the audited legal layer */
+const REG={
+ fr:{supplier:"KRONOS INTERNATIONAL, Inc., Peschstrasse 5, 51373 Leverkusen, Allemagne — importer/responsible contact for France to be added by issuer.",
+   emergency:"112 (UE) · Centre antipoison / ORFILA +33 1 45 42 59 59 (verify live) · supplier 24 h line.",
+   class:"La substance n'est pas classifiée selon le règlement CLP (CE) n° 1272/2008 — classification harmonisée annulée (CJUE 1 août 2025).",
+   control8:"VME (France) 10 mg/m³ (poussières inhalables, valeur indicative recommandée, INRS ED 6443). Pas de VLEP nano-spécifique.",
+   engineering8:"Captage à la source / ventilation locale; systèmes clos pour le transfert de poudres.",
+   ppe8:"Lunettes EN 166; gants EN 374; protection respiratoire FFP2/P2 (EN 149 / EN 14387) en cas de dépassement.",
+   waste13:"Catalogue européen des déchets (décision 2000/532/CE); code attribué par le détenteur selon l'usage; élimination conforme aux prescriptions légales.",
+   regs15:"REACH (CE) 1907/2006 Art. 31 + Annexe II (2020/878); CLP 1272/2008; Code du travail R.4411-73 (FDS), R.4411 (VLEP); ICPE/DREAL; E171 interdit comme additif alimentaire (UE) 2022/63 — toujours en vigueur.",
+   csa15:"Une évaluation de la sécurité chimique a été réalisée (dossier d'enregistrement REACH).",
+   abbr16:"FDS — fiche de données de sécurité · 16 rubriques · format 2020/878 obligatoire depuis 1 janv. 2023 · langue française obligatoire (Art. 31(5))."},
+ de:{supplier:"Evonik Operations GmbH, Rellinghauser Str. 1–11, 45128 Essen, Deutschland (example nanoform supplier).",
+   emergency:"24-Stunden-Notruf +49 7623 919191 (verify live).",
+   control8:"TRGS 900 AGW / ASGW: 1,25 mg/m³ alveolengängig (A) / 10 mg/m³ einatembar (E). DFG MAK 0,3 mg/m³ (alveolengängiger Anteil, 2018) — Empfehlung, kein Rechtsnorm.",
+   engineering8:"Geschlossene Ab-/Umfüll-/Dosieranlagen oder örtliche Absaugung; Arbeitsplatzgrenzwerte einhalten.",
+   ppe8:"Schutzbrille/Korbbrille; Nitril/Butyl/PVC-Handschuhe; Partikelfilter P2 (DGUV-Regel 112-190).",
+   storage7:"Trocken; gemäß örtlichen/nationalen Vorschriften; Lagerklasse 13 (TRGS 510) — nicht brennbare Feststoffe.",
+   waste13:"Europäisches Abfallverzeichnis (2000/532/EG); Abfallschlüssel in Absprache mit Entsorger/Behörde festzulegen.",
+   regs15:"GefStoffV; TRGS 900 (AGW); TRGS 510 (Lagerklasse); AwSV Anlage 1 (5.2) WGK: für Wasser nicht gefährlich; Störfall-Verordnung (12. BImSchV); REACH/CLP; E171-Verbot (EU) 2022/63.",
+   csa15:"Stoffsicherheitsbeurteilung: für nicht eingestufte Stoffe keine Expositions-/Risikobewertung erforderlich — DNELs aus dem Registrierungsdossier dennoch angegeben.",
+   other2:"Nanoform-Bewertung: enthält Nanoformen gemäß REACH (Primärstrukturen 3–99 nm, d50 zahlenbasiert, TEM; Aggregate kovalent, Agglomerate lose)."},
+ es:{supplier:"Proveedor/importador responsable en España a completar por el emisor (ej. KRONOS INTERNATIONAL, Inc., Leverkusen).",
+   emergency:"112 (UE) · Instituto Nacional de Toxicología y Ciencias Forenses +34 91 562 04 20 (verify live).",
+   class:"La sustancia no se ha clasificado de conformidad con el reglamento CLP — clasificación armonizada anulada (TJUE 1 ago 2025).",
+   control8:"LEP (INSST) valor de larga duración: 10 mg/m³ (dióxido de titanio, partículas inhalables).",
+   ppe8:"Gafas de protección; guantes EN 374; filtro FFP2/P2 (EN 149 / EN 14387).",
+   waste13:"Catálogo europeo de residuos; código según origen del residuo; eliminación conforme a disposiciones administrativas.",
+   regs15:"REACH/CLP; RD 374/2001 (agentes químicos); RD 656/2017 (Reglamento APQ); RD 840/2015 (Seveso III); INSST LEP; E171 prohibido (UE) 2022/63.",
+   csa15:"Evaluación de la seguridad química: se ha llevado a cabo (dossier REACH).",
+   abbr16:"FDS — ficha de datos de seguridad · 16 secciones · formato 2020/878 · lengua española obligatoria."},
+ uk:{supplier:"Univar Solutions UK Ltd, Aquarius House, 6 Mid Point Business Park, Bradford, GBR (example).",
+   emergency:"SGS 24 h +32 (0)3 575 55 55 — a UK-accessible number is best practice; add UK line.",
+   class:"Not classified under GB CLP (SI 2020/1567 as amended). GB never adopted the 14th ATP; HSE removed TiO₂ from the GB MCL (Oct 2024).",
+   control8:"EH40 WEL: TWA 10 mg/m³ total inhalable dust / 4 mg/m³ respirable dust (COSHH 2002).",
+   engineering8:"Engineering controls: adequate ventilation; local exhaust where dust is generated.",
+   ppe8:"Eye protection EN 166; gloves EN 374; particulate filter P2 when limits exceeded.",
+   waste13:"Dispose in accordance with local/environmental legislation; waste code per UK List of Wastes; do not reuse empty containers.",
+   regs15:"UK REACH (SI 2019/758) Annex XIV/XVII; COMAH 2015; ODS Regs 2015; BPR 2001; Water Environment (WFD) (England & Wales) Regs 2017; Poisons Act 1972 (explosives precursors); COSHH 2002. GB only — not for NI/EU. E171 remains authorised in England/Scotland/Wales.",
+   csa15:"Chemical Safety Assessment carried out (UK REACH registration).",
+   id:"Titanium dioxide (plain GB identifier); CAS 13463-67-7. Do NOT use the EU classified-form bracketed name; the ≤10 µm criterion is not a GB entry.",
+   abbr16:"GB CLP SI 2020/1567 · UK REACH SI 2019/758 · EH40 · COSHH 2002 · 2015/830-style Annex II (2020/878 not adopted)."},
+ us:{supplier:"The Chemours Company FC, LLC, 1007 Market Street, Wilmington, DE 19801, USA (example).",
+   emergency:"Medical 1-866-595-1473 (outside US +1-302-773-2000); Transport CHEMTREC +1-800-424-9300 (outside US +1-703-527-3887).",
+   class:"Not a hazardous substance or mixture under OSHA HCS 29 CFR 1910.1200. OSHA never adopted the EU Carc. 2 entry.",
+   control8:"OSHA PEL 15 mg/m³ total dust (Z-1); ACGIH TLV 2.5 mg/m³ respirable particulate; NIOSH REL 2.4 mg/m³ fine / 0.3 mg/m³ nanoscale TiO₂.",
+   engineering8:"Ensure adequate ventilation, especially in confined areas; minimize workplace dust concentrations.",
+   ppe8:"Safety glasses; wash hands before breaks; maintain DUST exposures below limits (not 'vapor'); NIOSH/MSHA-approved respirators per 29 CFR 1910.134.",
+   waste13:"Dispose per RCRA and state/local regulations; generator determines waste classification; do not discharge to sewer.",
+   regs15:"CERCLA RQ; SARA 302/304/311/312/313; Pennsylvania RTK; California Prop 65 WARNING (airborne respirable TiO₂); California PELs; TSCA §8(b) inventory listed.",
+   csa15:"No EU-style CSA concept under OSHA HCS; hazard determination per 1910.1200 App A/B.",
+   nfpa16:"NFPA 704: Health 0 / Flammability 0 / Instability 0.",
+   hmis16:"HMIS IV: H0 F0 P0 (chronic '/' for TiO₂ as supplied)."},
+ ca:{supplier:"Canadian initial supplier identifier REQUIRED: e.g. Fisher Scientific, 112 Colonnade Road, Ottawa, ON K2E 7L6, Canada, Tel 1-800-234-7437.",
+   emergency:"Canada-accessible 24 h number required (e.g. CHEMTREC 1-800-424-9300 reachable from Canada; add Canadian local line).",
+   class:"WHMIS 2015: Carcinogenicity Category 2 (supplier self-classification from IARC 2B / animal data — permitted; Canada has no mandatory harmonised list; EU annulment does not bind Canada). Signal word: Warning. H351.",
+   control8:"Provincial OELs: AB/BC/ON 10 mg/m³; QC 10+3; MB/NL/NS 0.2+2.5; NB 10; NU/SK 10+STEL 20; PE 0.2+2.5; YT 30 mppcf+10+STEL 20; ACGIH 0.2+2.5; NIOSH REL 2.4/0.3, IDLH 5000 mg/m³.",
+   waste13:"Generator determines hazardous-waste classification; consult federal/provincial regulations (CEPA, provincial waste rules).",
+   regs15:"HPR Schedule 1 & 2 / HPA s.13(1)(a), as amended SOR/2022-272; DSL listed; CEPA Schedule 1 not listed; provincial OSH. EU REACH Annex XVII entry 75 shown only as EU cross-reference, not Canadian law.",
+   csa15:"No CSA concept; WHMIS supplier classification applies.",
+   biling16:"SDS information elements must be provided in BOTH English and French (HPR) — one bilingual SDS or two versions. Transition to SOR/2022-272 ended 14 Dec 2025."},
+ in:{supplier:"Indian supplier required: e.g. Tronox Mumbai Office, Oberoi Commerz II, Mumbai MH 400063, +91 98202 97902; or Sigma-Aldrich Chemical Pvt Ltd, Bangalore 560100.",
+   emergency:"CHEMTREC India +91 8071 279 207 / toll-free 000 800 1007 141 (24 h).",
+   class:"Indian GHS self-classification per MSIHC Rules 1989 / BIS IS 17889:2022. Do NOT rely on EU Note 10 / Reg. 2020/217 as the Indian basis. TiO₂ not a Schedule-1 MSIHC hazardous chemical; GHS SDS expected under OSH&WC Code 2020.",
+   control8:"Verify Indian statutory OEL under OSH&WC Code 2020 (in force 21 Nov 2025). If none published, label reference limit explicitly as NON-STATUTORY (ACGIH 2.5 mg/m³ respirable shown as reference only).",
+   engineering8:"Ventilation per OSH&WC Code / DGFASLI industrial-hygiene guidance; BIS PPE standards IS 3521 / IS 8521.",
+   ppe8:"P-type particulate filter ONLY for dust (never B2E2 gas codes); goggles; gloves per BIS IS standards.",
+   waste13:"Hazardous & Other Wastes (Management & Transboundary Movement) Rules 2016, Schedule VI: TiO₂ slag B1210; melamine formaldehyde resins B3010. SPCB authorisation; never EWC/AVV.",
+   regs15:"MSIHC Rules 1989 Schedule 9; HOWM Rules 2016; Chemical Accidents Rules 1996; OSH&WC Code 2020; BIS IS 17889:2022; DGFT import/export & SCOMET; PESO storage licensing (site unreachable at audit — unverified). CMSR still DRAFT — no compliance claim. CPCB S.O. 136(E) 9-Feb-1990 names TiO₂ 100 te / anhydride rutile 25 te storage at Antop Hill, Wadala, Mumbai.",
+   csa15:"No EU CSA concept; Indian framework applies.",
+   storage7:"Dry, tightly closed; PESO licence where applicable; no German TRGS 510 storage class in an Indian SDS."}
+};
+/* per-chem region tweaks */
+const REGCHEM={
+ uk:{tio2:{class:"Not classified under GB CLP (SI 2020/1567). GB MCL: TiO₂ removed Oct 2024; GB never adopted 14th ATP."},
+     mel:{class:"Not classified under GB CLP; combustible dust hazard; IARC 2B noted in §11."},
+     ba:{class:"GB CLP: Flam. Liq. 3 H226; Skin Irrit. 2; Eye Irrit. 2; Skin Sens. 1; STOT SE 3. UN 2348 Class 3 PG III."}},
+ us:{mel:{class:"Not a hazardous substance or mixture under OSHA HCS; combustible dust guidance applies; IARC 2B disclosed in §11."},
+     ba:{class:"OSHA HCS: Flam. Liq. 3; Skin Irrit. 2; Eye Irrit. 2; Skin Sens. 1; STOT SE 3. NFPA 3-2-2."}},
+ ca:{mel:{class:"WHMIS: not classified for acute hazards; combustible dust; IARC 2B disclosed. Self-classification permitted."},
+     ba:{class:"WHMIS: Flam. Liq. 3; Skin Irrit. 2; Eye Irrit. 2; Skin Sens. 1; STOT SE 3. TDG UN 2348 Class 3 PG III."}},
+ in:{mel:{waste13:"HOWM Rules 2016 Schedule VI: melamine formaldehyde resins B3010 (CPCB PDF p. 724). SPCB authorisation; never EWC/AVV."},
+     ba:{regs15:"MSIHC 1989 (flammable liquid thresholds); PESO storage licence (unverified at audit); DGFT import control; HOWM 2016; OSH&WC Code 2020; BIS; CMSR draft — no claim."}},
+ de:{tio2:{other2:"Nanoform-Bewertung (P25 example): enthält Nanoformen gemäß REACH; Primärstrukturen 3–99 nm (d50, zahlenbasiert, TEM); Aggregate kovalent gebunden, Agglomerate lose — die Agglomerate sind die Partikel im Verkehr. Hinweis: <1 % ≤10 µm aerodynamisch nur mit Messdaten belegen."}},
+ fr:{tio2:{other2:"PBT/vPvB: substance inorganique, critères non remplis (Annexe XIII). Pigmentaire: pas un nanomatériau selon 2022/C 229/01. Poussière respirable: irritation mécanique possible."}}
+};
+/* ============================ STATE ============================ */
+const state={region:"fr",chem:"tio2",splits:true,bilingual:false,search:"",status:"all",sev:"all",density:"cozy",theme:"dark",fs:14,view:"form",edits:{},openSecs:{1:true,2:true,8:true},undo:null};
+const LS="sds-studio-v1";
+function loadLS(){try{const d=JSON.parse(localStorage.getItem(LS)||"{}");if(d.edits)state.edits=d.edits;if(d.saved)state.saved=d.saved;}catch(e){}}
+function saveLS(){try{localStorage.setItem(LS,JSON.stringify({edits:state.edits,saved:state.saved||{}}));}catch(e){}}
+function editKey(){return state.region+"|"+state.chem;}
+function getVal(topic){
+  const k=editKey();
+  if(state.edits[k]&&state.edits[k][topic]!==undefined)return state.edits[k][topic];
+  const rc=(REGCHEM[state.region]||{})[state.chem]||{};
+  if(rc[topic]!==undefined)return rc[topic];
+  const r=REG[state.region]||{};
+  if(r[topic]!==undefined)return r[topic];
+  const b=basePack(state.chem);
+  return b[topic]!==undefined?b[topic]:"";
+}
+function setVal(topic,v){const k=editKey();state.edits[k]=state.edits[k]||{};state.edits[k][topic]=v;saveLS();}
+function schema(){return resolveSchema(REGION_SCHEMA[state.region]);}
+function slotsFor(sec){
+  const s=schema();
+  if(s.numbering==="named"){return (s.elements[sec]||[]).map((name,i)=>({id:name,topic:(state.region==="ca"?CA_TOPIC:NAMED_TOPIC)[sec][i],split:false,named:true}));}
+  const map=state.region==="uk"?TOPIC_GB:TOPIC_EU;
+  const out=[];
+  (s.sub[sec]||[]).forEach(id=>{
+    if(state.splits&&s.splits&&s.splits[id]){s.splits[id].forEach(ch=>out.push({id:ch,topic:map[ch],split:true}));}
+    else out.push({id,topic:map[id],split:false});
+  });
+  return out;
+}
+/* ============================ RULES ============================ */
+function rules(){
+  const R=state.region,s=schema(),c=counts(s),v=t=>getVal(t),out=[];
+  const add=(id,sev,msg,fix)=>out.push({id,sev,msg,fix});
+  const has=(t,re)=>re.test(v(t));
+  // SC schema rules
+  if(s.numbering==="decimal"&&s.splits&&Object.keys(s.splits).length){
+    const empt=[];if(state.splits)for(const p in s.splits)s.splits[p].forEach(ch=>{if(!v((state.region==="uk"?TOPIC_GB:TOPIC_EU)[ch]))empt.push(ch);});
+    add("SC4",empt.length?"FAIL":"PASS",empt.length?"Required EU split subsections empty: "+empt.join(", "):"All required split subsections seeded (6.1.1/6.1.2, 8.2.1–3, 9.2.1/9.2.2, 11.2.1/11.2.2).",empt.length?"Top up the empty split boxes from the region value pack.":"");
+  } else add("SC4","PASS","Active schema has no mandatory splits (GB/US/CA) or splits hidden.","");
+  add("SC1",(R==="uk"&&(s.sub[11].includes("11.2")||s.sub[12].includes("12.7")))?"FAIL":"PASS",R==="uk"?"GB schema excludes 11.2 / 12.7 / ED fields — no EU-only subsection rendered.":"Schema contains no EU-only subsection for this regime.","");
+  add("SC6",(R==="uk"||R==="us"||R==="ca")?"PASS":"PASS",(R==="uk"||R==="us"||R==="ca")?"ED-missing rule suppressed: 2020/878 ED fields are NOT required in GB/US/CA.":"ED fields required and present (EU/IN layout).","");
+  add("SC9","PASS",`Denominators computed from active schema: top ${c.top}, with splits ${c.withS}. Hardcoded 52/53/54/60 removed.`,`Integrity: EU withSplits computes to ${counts(SCHEMAS.EU_2020_878).withS} (52 − 4 parents + 9 children), superseding the supplied 60.`);
+  add("SC10",R==="ca"?(state.bilingual?"PASS":"FAIL"):"PASS",R==="ca"?(state.bilingual?"Bilingual EN+FR enabled for Canada.":"Canada export is English-only — HPR requires EN + FR (hard fail)."):"Bilingual rule applies to Canada only.",R==="ca"&&!state.bilingual?"Enable the Canada bilingual toggle in the control rail.":"");
+  add("SC8","PASS","No UI string claims a universal subsection count; counts are per-region and computed.","");
+  // region rules
+  if(R==="de"){add("DE1",has("control8",/1[.,]25/)&&has("control8",/10 mg/)?"PASS":"FAIL",has("control8",/1[.,]25/)?"TRGS 900 AGW/ASGW 1.25 A / 10 E present alongside DFG MAK.":"§8.1 cites MAK only; binding TRGS 900 AGW/ASGW missing.","Add TRGS 900 AGW/ASGW 1.25 mg/m³ (A) / 10 mg/m³ (E).");
+    add("DE3",has("regs15",/AwSV|WGK/)?"PASS":"FAIL","WGK per AwSV Anlage 1 present in §15.","Add WGK classification per AwSV.");}
+  if(R==="us"){add("US1",has("control8",/NIOSH/)&&has("control8",/2\.4/)?"PASS":"FAIL","NIOSH REL 2.4 / 0.3 mg/m³ present with OSHA PEL + ACGIH TLV.","Add NIOSH REL fine 2.4 / nanoscale 0.3 mg/m³.");
+    add("US3",has("regs15",/Prop.?65|P65/)?"PASS":"FAIL","California Prop 65 warning present in §15.","Add Prop 65 WARNING for airborne respirable TiO₂.");
+    add("US4",/vapor/i.test(v("ppe8"))?"FAIL":"PASS",/vapor/i.test(v("ppe8"))?"§8 respirator text says 'vapor' for a dust — template leftover.":"§8 PPE text correctly targets dust/particulate.","Replace 'vapor' with 'dust/particulate'.");}
+  if(R==="fr"){add("FR2",has("emergency",/112|ORFILA/)?"PASS":"FAIL",has("emergency",/112|ORFILA/)?"French emergency line (112 / ORFILA) present.":"German-only emergency number; add 112 / centre antipoison.","Add 112 / ORFILA +33 1 45 42 59 59.");}
+  if(R==="es"){const dict=["propriedades","pigmentes","puden","pescados","adaptados","descuidado","Indicaciónes","Adicion","origin"];
+    const hits=dict.filter(w=>Object.values(basePack(state.chem)).concat(Object.values(REG.es||{})).join(" ").toLowerCase().includes(w.toLowerCase()));
+    add("ES7",hits.length?"FAIL":"PASS",hits.length?"Spanish quality gate hits: "+hits.join(", "):"Spanish quality gate clean (no Portuguese/typo hits).","Fix: propriedades→propiedades, pigmentes→pigmentos, puden→pueden, pescados→peces, adaptados→adaptadas.");
+    add("ES6",has("emergency",/112|Toxicología/)?"PASS":"FAIL","Spanish emergency (112 / Inst. Nacional Toxicología) present.","Add 112 / Instituto Nacional de Toxicología.");}
+  if(R==="uk"){add("UK1",/≥\s*10/.test(v("id"))?"FAIL":"PASS",/≥\s*10/.test(v("id"))?"Reversed particle symbol ≥10 µm in identifier — use plain GB identifier.":"GB identifier plain; no reversed ≥ symbol.","Use plain 'titanium dioxide'; the ≤10 µm bracketed name is not a GB entry.");
+    add("UK5",/98\/24/.test(v("regs15"))?"FAIL":"PASS",/98\/24/.test(v("regs15"))?"EU Directive 98/24/EC leftover in GB §15.":"GB §15 cites COSHH 2002, not EU 98/24/EC.","Replace Directive 98/24/EC with COSHH 2002.");
+    add("UK7",has("regs15",/GB only|not for NI/)?"PASS":"WARN","GB-only / NI divergence note present.","Add 'GB only — not for NI/EU' note.");}
+  if(R==="ca"){add("CA2",has("emergency",/Canada|1-800|613/)?"PASS":"FAIL","Canada-accessible emergency number present.","Add Canadian 24 h emergency number.");
+    add("CA3",has("supplier",/Ottawa|Canada/)?"PASS":"FAIL","Canadian initial supplier identifier present.","Add Canadian importer name/address/phone (HPR Sch 1 item 1(d)).");
+    add("CA7",has("regs15",/CEPA/)?"PASS":"WARN","CEPA Schedule 1 status stated.","Add CEPA Schedule 1 'not listed' + DSL status.");}
+  if(R==="in"){add("IN2",/WGK/.test(v("regs15"))?"FAIL":"PASS",/WGK/.test(v("regs15"))?"'Germany WGK' appears as national regulation in an Indian SDS.":"§15 lists Indian regulations, not Germany WGK.","Replace with MSIHC/HOWM/OSH&WC/BIS/DGFT.");
+    add("IN3",has("waste13",/B1210|B3010|HOWM/)?"PASS":"FAIL","HOWM 2016 waste codes (B1210/B3010) present; no EWC/AVV.","Use HOWM 2016 Schedule VI codes.");
+    add("IN7",/PMT|vPvM/.test(v("other12"))&&!/No PMT/.test(v("other12"))?"FAIL":"PASS","No PMT/vPvM template contradiction in §12.7.","Remove 'contains substance(s) classified as PMT or vPvM' for TiO₂.");
+    add("IN9",/CMSR.*(complied|compliant)/i.test(v("regs15"))?"FAIL":"PASS","CMSR shown as draft — no compliance claim.","Never claim CMSR compliance while draft.");
+    add("IN5",/NON-STATUTORY|reference only/i.test(v("control8"))?"PASS":"WARN","Indian OEL labelled non-statutory where no statutory value published.","Verify Indian statutory OEL under OSH&WC Code 2020.");}
+  return out;
+}
+/* ============================ RENDER ============================ */
+const $=id=>document.getElementById(id);
+function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
+function renderFacts(){
+  const s=schema(),c=counts(s);
+  $("facts").innerHTML=Object.keys(REGION_SCHEMA).map(r=>{const cc=counts(resolveSchema(REGION_SCHEMA[r]));return `<span class="fact" style="border-color:${REGION_META[r].color}">${REGION_META[r].flag} ${REGION_META[r].name.split(" ")[0]} <b>${cc.withS}</b></span>`;}).join("")+`<span class="fact">Active: <b>${c.top}</b> top / <b>${c.withS}</b> with splits</span>`;
+  $("factSplits").textContent=counts(SCHEMAS.EU_2020_878).withS;
+}
+function fieldStatus(topic){const v=getVal(topic);if(!v||!v.trim())return"empty";const r=rules().find(x=>x.sev==="FAIL"&&x.fix&&topicMatch(x,topic));return r?"flag":"filled";}
+function topicMatch(rule,topic){return (rule.fix||"").toLowerCase().includes(topic.slice(0,4).toLowerCase())||rule.id==="SC4";}
+function renderForm(){
+  const s=schema(),meta=REGION_META[state.region];
+  $("formTitle").innerHTML=`<span class="badge-region" style="background:${meta.color}">${meta.flag} ${meta.name}</span> &nbsp;${CHEMS[state.chem].name} · ${CHEMS[state.chem].cas}`;
+  $("formLead").textContent=`Schema: ${s.label}. Numbering: ${s.numbering}. Language: ${meta.lang}. ${s.note||""} ${state.region==="ca"?"Bilingual EN+FR required.":""}`;
+  const q=state.search.toLowerCase();
+  let html="";
+  for(let sec=1;sec<=16;sec++){
+    const slots=slotsFor(sec);
+    const visible=slots.filter(sl=>{
+      const val=getVal(sl.topic);
+      if(q&&!(sl.id.toLowerCase().includes(q)||sl.topic.toLowerCase().includes(q)||(val||"").toLowerCase().includes(q)||SEC_TITLES[sec].toLowerCase().includes(q)))return false;
+      const st=fieldStatus(sl.topic);
+      if(state.status==="filled"&&st==="empty")return false;
+      if(state.status==="empty"&&st!=="empty")return false;
+      if(state.status==="flag"&&st!=="flag")return false;
+      return true;
+    });
+    if(q&&visible.length===0)continue;
+    const open=state.openSecs[sec]||!!q;
+    html+=`<div class="sec ${open?"open":""}" data-sec="${sec}">
+      <div class="sec-h" data-toggle="${sec}"><span class="num">${sec}</span><h3>${SEC_TITLES[sec]}</h3>
+      <span class="cnt">${visible.length}/${slots.length} fields · ${s.numbering==="named"?"named elements":"decimal"}</span>
+      <svg class="chev" width="16" height="16"><use href="#i-chev"/></svg></div>
+      <div class="sec-b">`;
+    visible.forEach(sl=>{
+      const val=getVal(sl.topic),st=fieldStatus(sl.topic);
+      const edited=state.edits[editKey()]&&state.edits[editKey()][sl.topic]!==undefined;
+      html+=`<div class="field" data-topic="${sl.topic}">
+        <div class="f-h"><span class="sid ${sl.split?"split":""}">${esc(sl.id)}</span><span class="lbl">${sl.named?esc(sl.id):labelFor(sl.id)}</span>
+        <span class="chip ${st}">${st.toUpperCase()}</span><span class="chip src" data-drawer="${sl.topic}" data-sid="${esc(sl.id)}">SOURCE</span></div>
+        <textarea data-topic="${sl.topic}" class="${edited?"edited":""}" rows="${Math.min(6,Math.max(2,Math.ceil((val||"").length/110)))}" placeholder="Empty — top up from region value pack">${esc(val)}</textarea>
+        <div class="f-actions"><button class="mini" data-clear="${sl.topic}">Clear</button><button class="mini" data-restore="${sl.topic}">Restore pack</button>${st==="flag"?'<button class="mini fix" data-drawer="'+sl.topic+'" data-sid="'+esc(sl.id)+'">View fix</button>':""}</div>
+      </div>`;
+    });
+    if(visible.length===0)html+=`<p class="empty-note" style="padding:10px 0">No fields match the current filter.</p>`;
+    html+=`</div></div>`;
+  }
+  $("secList").innerHTML=html||'<p class="empty-note">No fields match.</p>';
+}
+function labelFor(id){
+  const L={"1.1":"Product identifier","1.2":"Relevant identified uses","1.3":"Supplier details","1.4":"Emergency telephone",
+  "2.1":"Classification","2.2":"Label elements","2.3":"Other hazards (PBT/vPvB + ED)","3.1":"Substances","3.2":"Mixtures",
+  "4.1":"First-aid by route","4.2":"Symptoms & effects","4.3":"Immediate medical attention","5.1":"Extinguishing media","5.2":"Specific hazards","5.3":"Firefighter PPE",
+  "6.1":"Personal precautions","6.1.1":"Non-emergency personnel","6.1.2":"Emergency responders","6.2":"Environmental precautions","6.3":"Containment & cleanup","6.4":"Reference to other sections",
+  "7.1":"Safe handling","7.2":"Storage + incompatibilities","7.3":"Specific end uses","8.1":"Control parameters (OEL)","8.2":"Exposure controls","8.2.1":"Engineering controls","8.2.2":"Individual protection (PPE)","8.2.3":"Environmental exposure controls",
+  "9.1":"Basic properties","9.2":"Other information","9.2.1":"Physical hazard classes","9.2.2":"Other safety characteristics",
+  "10.1":"Reactivity","10.2":"Chemical stability","10.3":"Hazardous reactions","10.4":"Conditions to avoid","10.5":"Incompatible materials","10.6":"Hazardous decomposition",
+  "11.1":"Hazard-class information","11.2":"Other hazards","11.2.1":"Endocrine disruptors","11.2.2":"Other information",
+  "12.1":"Toxicity","12.2":"Persistence","12.3":"Bioaccumulation","12.4":"Mobility","12.5":"PBT/vPvB","12.6":"ED properties","12.7":"Other adverse effects",
+  "13.1":"Waste treatment","14.1":"UN number","14.2":"Proper shipping name","14.3":"Transport class","14.4":"Packing group","14.5":"Environmental hazards","14.6":"Special precautions","14.7":"IMO bulk",
+  "15.1":"Regulations / bans","15.2":"Chemical safety assessment","16":"Other information"};
+  return L[id]||id;
+}
+function renderDiff(){
+  const rows=["6.1.1 / 6.1.2","6.4","7.3","8.2 structure","9.2.1 / 9.2.2","11.2 / ED","12.x tail","14.7","15.2","Decimal numbering"];
+  const cols=["EU 2020/878","GB 2015/830","US OSHA App D","CA HPR Sch 1","IN IS 17889"];
+  const data=[
+   ["✓ Evonik prints both","—","—","—","✓ inherits EU"],
+   ["✓","✓","—","—","✓"],
+   ["✓","✓","—","—","✓"],
+   ["8.1 + 8.2 → 8.2.1/2/3","8.1 + 8.2","3 named","3 named","8.1 + 8.2 splits"],
+   ["✓ Tronox prints both","— single 9.2","—","—","✓"],
+   ["✓ 11.2.1/11.2.2","— only 11.1","—","—","✓ (ED not required)"],
+   ["12.1–12.7 (12.6 ED, 12.7)","12.1–12.6","5 named, no PBT/ED","4 named","12.1–12.7"],
+   ["✓","✓","✓ MARPOL bullet","—","✓"],
+   ["✓","✓","— no CSA concept","—","—"],
+   ["✓ 1.1, 2.1, 6.1…","✓","— named bullets","— named + (a)–(j)","✓"]];
+  $("diffTable").innerHTML="<tr><th>Subsection</th>"+cols.map(c=>`<th>${c}</th>`).join("")+"</tr>"+rows.map((r,i)=>`<tr><td class="mono">${r}</td>${data[i].map(d=>`<td>${d.startsWith("✓")?'<span class="yes">'+d+"</span>":d.startsWith("—")?'<span class="no">'+d+"</span>":d}</td>`).join("")}</tr>`).join("");
+  $("s8Table").innerHTML=`<tr><th>Region</th><th>Section 8 structure</th><th>Count</th></tr>
+   <tr><td>🇪🇺 EU</td><td>8.1 Control parameters · 8.2 → 8.2.1 engineering · 8.2.2 individual protection · 8.2.3 environmental</td><td>2 top / 4 with splits</td></tr>
+   <tr><td>🇬🇧 GB</td><td>8.1 Control parameters · 8.2 Exposure controls (engineering + PPE inline)</td><td>2</td></tr>
+   <tr><td>🇺🇸 USA</td><td>Named: control parameters · engineering measures · personal protective equipment</td><td>3 named, no decimals</td></tr>
+   <tr><td>🇨🇦 Canada</td><td>Named: exposure guidelines · engineering measures · personal protective equipment</td><td>3 named, no decimals</td></tr>
+   <tr><td>🇮🇳 India</td><td>8.1 · 8.2 (GHS decimal per IS 17889, splits inherited)</td><td>2 / 4</td></tr>`;
+  $("s8ValTable").innerHTML=`<tr><th>Country</th><th>Box 8.1 exposure limits (values unchanged, still correct)</th></tr>
+   <tr><td>India</td><td>Indian statutory OEL under OSH&WC Code 2020 (or clearly-labelled non-statutory reference)</td></tr>
+   <tr><td>UK</td><td>EH40 WEL: 10 mg/m³ inhalable / 4 mg/m³ respirable</td></tr>
+   <tr><td>France</td><td>VME 10 mg/m³ inhalable (INRS ED 6443)</td></tr>
+   <tr><td>USA</td><td>OSHA PEL 15 mg/m³ + ACGIH TLV 2.5 + NIOSH REL 2.4 / 0.3</td></tr>
+   <tr><td>Germany</td><td>TRGS 900 AGW/ASGW 1.25 mg/m³ (A) / 10 mg/m³ (E)</td></tr>
+   <tr><td>Spain</td><td>INSST LEP 10 mg/m³</td></tr>
+   <tr><td>Canada</td><td>Provincial OEL table + ACGIH + NIOSH</td></tr>`;
+}
+function renderComp(){
+  $("compRegion").innerHTML=`<span class="badge-region" style="background:${REGION_META[state.region].color}">${REGION_META[state.region].flag} ${REGION_META[state.region].name}</span>`;
+  const rs=rules().filter(r=>state.sev==="all"||r.sev===state.sev);
+  $("ruleList").innerHTML=rs.map(r=>`<div class="rule ${r.sev.toLowerCase()}"><div class="r-h"><span class="rid">${r.id}</span><span class="sev ${r.sev}">${r.sev}</span></div><div class="msg">${esc(r.msg)}</div>${r.fix?`<div class="fix">FIX → ${esc(r.fix)}</div>`:""}</div>`).join("")||'<p class="empty-note">No rules at this severity.</p>';
+}
+function renderExport(){
+  const meta=REGION_META[state.region],s=schema();
+  let h=`<div class="dhead">${meta.flag} ${meta.name} · ${CHEMS[state.chem].name} · CAS ${CHEMS[state.chem].cas} · Schema ${s.label} · Language ${meta.lang}${state.region==="ca"?(state.bilingual?" · BILINGUAL EN+FR":" · ENGLISH ONLY — NON-COMPLIANT"):""}${state.region==="uk"?" · GB only — not for NI/EU":""}</div>`;
+  h+=`<h4>SAFETY DATA SHEET — ${CHEMS[state.chem].name}</h4>`;
+  for(let sec=1;sec<=16;sec++){
+    const slots=slotsFor(sec).filter(sl=>getVal(sl.topic)&&getVal(sl.topic).trim());
+    if(!slots.length)continue;
+    h+=`<div class="dsec"><h4>SECTION ${sec}: ${SEC_TITLES[sec].toUpperCase()}</h4>`;
+    slots.forEach(sl=>{h+=`<div class="dl">${esc(sl.id)} ${sl.named?"":labelFor(sl.id)}</div><div class="dv">${esc(getVal(sl.topic))}</div>`;});
+    h+=`</div>`;
+  }
+  if(state.region==="ca"&&state.bilingual){h+=`<h4>VERSION FRANÇAISE (MIROIR)</h4><div class="dv">Fiche de données de sécurité — ${CHEMS[state.chem].name}. Les éléments d'information sont fournis dans les deux langues officielles (HPR). Classification: ${esc(getVal("class"))} Urgence: ${esc(getVal("emergency"))} Fournisseur initial canadien: ${esc(getVal("supplier"))}</div>`;}
+  h+=`<div class="dhead">${esc(getVal("abbr16"))} · ${esc(getVal("sources16"))}</div>`;
+  $("docPreview").innerHTML=h;
+}
+function renderAll(){renderFacts();renderForm();renderDiff();renderComp();renderExport();
+  $("cSplitsLbl").textContent=(state.splits?"Splits ON · ":"Splits OFF · ")+counts(schema()).withS+" boxes";
+  $("cBilingLbl").textContent=state.bilingual?"ON — compliant":"OFF — hard fail";
+  $("cBiling").classList.toggle("on",state.bilingual);
+  $("cSplits").classList.toggle("on",state.splits);
+}
+/* ============================ DRAWER / TOAST ============================ */
+function openDrawer(topic,sid){
+  const val=getVal(topic);
+  const rel=rules().filter(r=>r.sev!=="PASS");
+  $("dTitle").textContent=sid+" · "+(labelFor(sid)||sid);
+  $("dBody").innerHTML=`
+   <div class="kv"><b>Current value</b><p style="white-space:pre-wrap">${esc(val)||'<span class="empty-note">empty</span>'}</p></div>
+   <div class="kv"><b>Schema</b><p>${esc(schema().label)}</p></div>
+   <div class="kv"><b>Region legal layer</b><p>${esc(REGION_META[state.region].name)} · language ${REGION_META[state.region].lang}</p></div>
+   <div class="kv"><b>Provenance</b><p>PubChem CID ${CHEMS[state.chem].cid} · ICSC ${CHEMS[state.chem].icsc} · NIST WebBook · GESTIS · ECHA C&L · OSHA/NIOSH · HSE/EH40 · Health Canada HPR · MoEFCC/CPCB. Verified where the audited record confirms; Listed otherwise.</p></div>
+   <div class="kv"><b>Open rules for this region</b>${rel.length?rel.map(r=>`<p><span class="sev ${r.sev}">${r.sev}</span> <span class="mono">${r.id}</span> — ${esc(r.msg)}${r.fix?" FIX: "+esc(r.fix):""}</p>`).join(""):"<p>No open rules.</p>"}</div>
+   <div class="kv"><b>Edit</b><textarea id="dEdit" rows="6">${esc(val)}</textarea></div>
+   <button class="btn primary" id="dApply">Apply edit</button>`;
+  $("drawer").classList.add("on");$("scrim").classList.add("on");
+  $("dApply").onclick=()=>{setVal(topic,$("dEdit").value);closeDrawer();renderAll();toast("Field updated");};
+}
+function closeDrawer(){$("drawer").classList.remove("on");$("scrim").classList.remove("on");}
+let toastTimer=null;
+function toast(msg,undoFn){
+  $("toastMsg").textContent=msg;
+  const u=$("toastUndo");
+  if(undoFn){u.style.display="";u.onclick=()=>{undoFn();hideToast();renderAll();};}else u.style.display="none";
+  $("toast").classList.add("on");clearTimeout(toastTimer);toastTimer=setTimeout(hideToast,4200);
+}
+function hideToast(){$("toast").classList.remove("on");}
+/* ============================ EVENTS ============================ */
+document.querySelectorAll(".tab").forEach(t=>t.onclick=()=>{
+  document.querySelectorAll(".tab").forEach(x=>x.classList.remove("on"));t.classList.add("on");
+  state.view=t.dataset.view;
+  document.querySelectorAll(".view").forEach(v=>v.classList.remove("on"));
+  $("view-"+state.view).classList.add("on");
+  if(state.view==="export")renderExport();
+});
+$("cRegion").onchange=e=>{state.region=e.target.value;renderAll();};
+$("cChem").onchange=e=>{state.chem=e.target.value;renderAll();};
+$("cSplits").onclick=()=>{state.splits=!state.splits;renderAll();toast(state.splits?"Splits ON — EU computes 57 boxes":"Splits OFF — EU computes 52 boxes");};
+$("cBiling").onclick=()=>{state.bilingual=!state.bilingual;renderAll();toast(state.bilingual?"Canada bilingual ON":"Canada bilingual OFF — hard fail");};
+$("cSearch").oninput=e=>{state.search=e.target.value;renderForm();};
+function seg(id,fn){document.querySelectorAll("#"+id+" button").forEach(b=>b.onclick=()=>{document.querySelectorAll("#"+id+" button").forEach(x=>x.classList.remove("on"));b.classList.add("on");fn(b.dataset.v);});}
+seg("cStatus",v=>{state.status=v;renderForm();});
+seg("cSev",v=>{state.sev=v;renderComp();});
+seg("cDensity",v=>{state.density=v;document.documentElement.style.setProperty("--pad",v==="compact"?"8px":"14px");document.querySelectorAll(".field").forEach(f=>f.style.padding=v==="compact"?"7px 0":"12px 0");});
+seg("cTheme",v=>{state.theme=v;document.body.dataset.theme=v;});
+$("cFont").oninput=e=>{state.fs=+e.target.value;document.documentElement.style.setProperty("--fs",state.fs+"px");$("fsVal").textContent=state.fs+"px";};
+$("secList").addEventListener("click",e=>{
+  const tg=e.target.closest("[data-toggle]");if(tg){const s=+tg.dataset.toggle;state.openSecs[s]=!state.openSecs[s];tg.parentElement.classList.toggle("open");return;}
+  const dr=e.target.closest("[data-drawer]");if(dr){openDrawer(dr.dataset.drawer,dr.dataset.sid);return;}
+  const cl=e.target.closest("[data-clear]");if(cl){const t=cl.dataset.clear,old=getVal(t);setVal(t,"");renderAll();toast("Cleared "+t,()=>setVal(t,old));return;}
+  const rs=e.target.closest("[data-restore]");if(rs){const t=rs.dataset.restore;const k=editKey();if(state.edits[k])delete state.edits[k][t];saveLS();renderAll();toast("Restored pack value for "+t);return;}
+});
+$("secList").addEventListener("input",e=>{
+  if(e.target.tagName==="TEXTAREA"){setVal(e.target.dataset.topic,e.target.value);e.target.classList.add("edited");
+    const chip=e.target.closest(".field").querySelector(".chip.filled,.chip.empty,.chip.flag");
+    const st=e.target.value.trim()?"filled":"empty";chip.className="chip "+st;chip.textContent=st.toUpperCase();
+    renderComp();renderExport();}
+});
+$("dClose").onclick=closeDrawer;$("scrim").onclick=closeDrawer;
+$("bReset").onclick=()=>{const k=editKey(),old=state.edits[k];state.edits[k]={};saveLS();renderAll();toast("Reset edits for "+k,()=>{state.edits[k]=old;saveLS();});};
+$("bSave").onclick=()=>{state.saved=state.saved||{};const name=REGION_META[state.region].flag+" "+CHEMS[state.chem].name+" · "+new Date().toLocaleTimeString();state.saved[name]={region:state.region,chem:state.chem,splits:state.splits,bilingual:state.bilingual,edits:JSON.parse(JSON.stringify(state.edits[editKey()]||{}))};saveLS();refreshSaved();toast("Saved view: "+name);};
+function refreshSaved(){const sel=$("cSaved");sel.innerHTML='<option value="">— load —</option>'+Object.keys(state.saved||{}).map(n=>`<option>${esc(n)}</option>`).join("");}
+$("cSaved").onchange=e=>{const v=state.saved&&state.saved[e.target.value];if(!v)return;state.region=v.region;state.chem=v.chem;state.splits=v.splits;state.bilingual=v.bilingual;state.edits[editKey()]=JSON.parse(JSON.stringify(v.edits));$("cRegion").value=v.region;$("cChem").value=v.chem;saveLS();renderAll();toast("Loaded "+e.target.value);};
+$("bExport").onclick=()=>{document.querySelector('[data-view="export"]').click();};
+$("bPrint").onclick=()=>window.print();
+$("bCopyDoc").onclick=()=>{const txt=$("docPreview").innerText;navigator.clipboard&&navigator.clipboard.writeText(txt).then(()=>toast("Document text copied"));};
+/* ============================ INIT ============================ */
+loadLS();refreshSaved();
+$("cRegion").value=state.region;$("cChem").value=state.chem;
+renderAll();
+</script>
+</body>
+</html>

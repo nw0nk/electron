@@ -1,0 +1,311 @@
+================================================================================
+INDIAN LINKS REVIEW - 3 CHEMICALS vs SDS SECTIONS 1-8
+================================================================================
+Prepared: 3 December 2026
+Scope   : The 3 Indian organisations listed in the reference document
+          "Chemical_Website_Quick_Comparison_Section_7_Products_Services.docx"
+          (14 organisations = 11 Global + 3 Indian).
+Chemicals: 1. Melamine (CAS 108-78-1)
+           2. Titanium dioxide (CAS 13463-67-7)
+           3. Butyl acrylate / n-butyl acrylate (CAS 141-32-2)
+
+Method  : Live pages were fetched and searched for the chemical names, CAS
+          numbers and synonyms; linked rule/guideline PDFs were downloaded and
+          text-searched with PyMuPDF. Where the live server was unreachable,
+          archived snapshots of the same official URL were reviewed and this is
+          stated openly. Nothing is stated as "confirmed" unless it was actually
+          seen on the official page/document.
+
+--------------------------------------------------------------------------------
+0. BOTTOM LINE (read this first)
+--------------------------------------------------------------------------------
+* None of the 3 Indian websites has a chemical-specific SDS page, chemical
+  datasheet, or Section 1-8 record for any of these 3 chemicals.
+* Only ONE direct, chemical-specific entry was found on any Indian site:
+  "Titanium dioxide - 100 te" in an Environment (Protection) Rules, 1986
+  notification (S.O. 136(E)) stored-quantity annexure on CPCB's site.
+  Two related references exist: "Anhydride rutile - 25 te" (a TiO2 form, same
+  annexure) and "melamine formaldehyde resins" in a waste schedule.
+  "Triethylene melamine" also appears in an MSIHC Rules schedule, but it is a
+  DIFFERENT chemical (CAS 51-18-3) and MUST NOT be used for melamine 108-78-1.
+* For butyl acrylate (141-32-2): NO direct Indian-source record. Only other
+  acrylates/methacrylates appear in the schedules; they are different substances.
+* Section 3 (Composition): NO chemical-specific composition/purity record for
+  any of the 3 chemicals on any Indian site — all three sources show NONE.
+* Therefore the Section 1-8 input values in the HTML form were sourced from
+  PubChem, WHO/IPCS ICSC cards, NIST WebBook and NIOSH - NOT from Indian sites.
+  Indian material can only support generic Indian compliance context.
+
+--------------------------------------------------------------------------------
+1. LINK-BY-LINK REVIEW
+--------------------------------------------------------------------------------
+
+LINK 1 - MoEFCC (Ministry of Environment, Forest and Climate Change)
+URL in reference doc: https://moef.gov.in/
+Live access: WORKING (homepage fetched, 711 KB; site served in Hindi).
+
+Pages actually reviewed:
+  - https://moef.gov.in/                                    (homepage)
+  - https://moef.gov.in/hazardous-substances-management-hsm  (HSM division)
+  - https://moef.gov.in/importexport-of-hazardous-other-waste
+  - https://moef.gov.in/rules-regulations-3
+  - https://moef.gov.in/important-acts-rules-guidelines-links
+  - https://moef.gov.in/waste-management
+  - https://moef.gov.in/environmental-health
+PDFs from the HSM/health pages reviewed:
+  - /uploads/2017/08/hsm2.pdf  - Technical Expert Committee for soil standards
+  - /uploads/2017/08/HSM1.pdf  - National Coordination Committee (national action plan)
+  - /uploads/2017/08/convtext_en_0.pdf - Stockholm Convention on POPs (34 pp)
+  - /uploads/2017/08/visenvhealth.pdf - Vision Statement on Environment & Human Health
+
+Search result for the three chemicals: NO OCCURRENCE of "melamine", "titanium
+ dioxide", "butyl acrylate", or CAS 108-78-1 / 13463-67-7 / 141-32-2 on any of
+the above pages or PDFs.
+
+What IS available (generic only): hazardous-substances management division,
+manufacture/storage/import rules framework, import-export checklist for
+hazardous and other wastes, rules & notifications, waste-management and
+environmental-health policy material.
+
+SDS SECTION MAPPING (MoEFCC):
+  Section 1 (identification)      : NO chemical-specific record for any of the 3.
+  Section 2 (hazards)             : NO chemical-specific classification.
+  Section 3 (composition)         : NO composition record.
+  Section 4 (first aid)           : NO first-aid information.
+  Section 5 (firefighting)        : NO product-specific fire data.
+  Section 6 (spill response)      : Generic framework only - no product cleanup data.
+  Section 7 (handling/storage)    : GENERIC - MSIHC / hazardous-substance storage
+                                    framework exists, but no chemical-wise
+                                    quantity or condition for the 3 chemicals.
+  Section 8 (exposure controls)   : GENERIC - environmental/health policy only;
+                                    no occupational limit for the 3 chemicals.
+
+LINK 2 - CPCB (Central Pollution Control Board)
+URL in reference doc: https://cpcb.nic.in/
+Live access: https had a TLS trust failure; http://cpcb.nic.in/ worked and
+redirects to https://cpcb.gov.in/ (new site). The content-rich archive is the
+official old site: https://oldwebsite.cpcb.gov.in/ (also reachable at https).
+
+Pages actually reviewed (old site):
+  /rules/  (Hazardous Waste Rules)
+  /technical-guidelines/
+  /inventory/
+  /effluent-emission/  (industry-specific standards)
+  /general-standards/
+  /env-protection-act/
+  /cpcb-technical-guidelines-sops/
+  /profile-and-type-of-industry/
+  /categorization-of-industrial-sectors/
+  /sitemap.php
+Key document downloaded and text-searched:
+  https://oldwebsite.cpcb.gov.in/7thEditionPollutionControlLawSeries2021.pdf
+  (1,270 pages, 13.5 MB - "Pollution Control Law Series, 7th Edition, 2021")
+Other PDFs searched: Guidelines_HW_6.pdf, Guidelines_HW_5.pdf,
+Guidelines_HW_4.pdf, Sectors_Classified_by_CPCB.pdf, and 2 industry
+effluent-standard PDFs.
+
+----------------------------- FINDING 2A: TITANIUM DIOXIDE ---------------------
+DIRECT ENTRY FOUND.
+Document: "Pollution Control Law Series, 7th Edn. 2021", PDF pages 470-473
+(printed pages 410-413), section "Notifications under the Environment
+(Protection) Rules, 1986".
+Notification: MINISTRY OF ENVIRONMENT & FORESTS, New Delhi, 9 February 1990,
+  S.O. 136(E) - "Notification under section 3(2)(v) of the Environment
+  (Protection) Act, 1986 and rule 5(3)(a) of the Environment (Protection)
+  Rules, 1986 prohibiting storage of chemicals in Antop Hill in Bombay."
+Annexure: "Chemicals, with quantity that can be stored at the Warehousing
+  Complex, Wadala" (Antop Hill Warehousing Complex).
+Exact entries:
+  Item 51: "Titanium dioxide   100 te"
+  Item  3: "Anhydride rutile    25 te"   (rutile is a crystalline form of TiO2)
+Interpretation: this is a permitted STORAGE QUANTITY (te = tonnes) at one
+specified Bombay warehousing complex. It is NOT a hazard classification,
+not an exposure limit, and not an SDS section on its own.
+SDS mapping:
+  Section 1 - supports identity/grade naming ("titanium dioxide", rutile form).
+  Section 3 - NONE - no composition/purity record for any of the 3 chemicals.
+  Section 7 - directly relevant: Indian storage-location/quantity condition.
+  Section 6 - relevant to storage of recovered/spilled powder (indirect).
+Also found (indirect, waste context):
+  Hazardous and Other Wastes (Management and Transboundary Movement) Rules,
+  2016, Schedule VI (Basel list), entry B1210: "Slag arising from the
+  manufacture of iron and steel including slags as a source of Titanium
+  dioxide and Vanadium" (compilation PDF p.713 / printed p.646).
+  -> This is a WASTE entry (normally SDS Section 13, outside Sections 1-8).
+  -> Section 8 note: environment/waste controls apply to TiO2-bearing slag.
+CPCB technical guideline HW-6 (red mud management) mentions titanium dioxide
+as a constituent of bauxite red mud - not a TiO2 product record.
+
+----------------------------- FINDING 2B: MELAMINE ----------------------------
+NO record for melamine itself (CAS 108-78-1). Two related but DISTINCT entries:
+(1) "melamine formaldehyde resins": appears in the Schedule to the Hazardous
+    and Other Wastes (Management and Transboundary Movement) Rules, 2016,
+    Basel entry B3010 "Solid Plastic Waste": "Cured waste resins or
+    condensation products including ... urea formaldehyde resins, phenol
+    formaldehyde resins, melamine formaldehyde resins, epoxy resins, alkyd
+    resins, polyamides" (compilation PDF p.724 / printed p.657).
+    -> WASTE classification (Section 13 territory), not an SDS Section 1-8
+       record. It does confirm a recognised use of melamine in resins
+       (Section 1 identified-use context only).
+(2) "Triethylene melamine" - CAS 51-18-3, threshold 10 kg - listed in the
+    Manufacture, Storage and Import of Hazardous Chemicals Rules, 1989,
+    toxic-substances schedule (compilation PDF p.798 / printed p.726).
+    *** WARNING: Triethylene melamine is NOT melamine (108-78-1). Do not use
+        this entry for the melamine SDS or for any Section 1-8 value. ***
+(3) CPCB "Sectors_Classified_by_CPCB.pdf" lists an industrial sector:
+    "Blending of melamine resins & different powder, additives by physical
+    mixing, including phenolic resin (without boiler)" - categorized
+    Orange/Green under CPCB industrial-sector classification.
+    -> Generic industry classification; Section 1 (use) / Section 8 (industry
+       control) context only.
+
+----------------------------- FINDING 2C: BUTYL ACRYLATE ---------------------
+NO direct record for n-butyl acrylate (CAS 141-32-2) anywhere on CPCB pages or
+in the documents searched.
+Entries that exist are DIFFERENT substances and must not be substituted:
+  - "Polymethyl Methacrylate" - Basel B3010 plastic-waste list; the word was
+    omitted by G.S.R. 47(E) dated 21.01.2021 (compilation p.695, p.714, p.724).
+  - "Ethyl methacrylate", "Methyl acrylate", "Methyl methacrylate",
+    "Methyl 2-chloroacrylate" - MSIHC Rules, 1989 chemical schedules
+    (compilation pp.789, 792, 1079, 1081).
+  - "tert-butyl ..." compounds appear, but are not n-butyl acrylate.
+Generic CPCB material that DOES apply to a butyl acrylate facility:
+  - Industry-specific effluent / emission standards
+    (https://oldwebsite.cpcb.gov.in/effluent-emission/)
+  - Categorization of industrial sectors (Red/Orange/Green)
+  - Hazardous-waste rules, storage and transport authorisation framework.
+SDS mapping: Sections 6/7/8 generic environmental and industrial compliance
+context ONLY; no chemical-specific Section 1-5 value.
+
+LINK 3 - DGFASLI (Directorate General, Factory Advice Service & Labour Institutes)
+URL in reference doc: https://dgfasli.gov.in/en
+Live access: FAILED - connection timed out / actively refused on both http and
+https from this environment. Reviewed official archived snapshots of the SAME
+URL via the Internet Archive Wayback Machine:
+  - https://web.archive.org/web/20231128105623id_/https://dgfasli.gov.in/en
+  - https://web.archive.org/web/20260422112640id_/https://dgfasli.gov.in/en/
+Also reviewed (archived): /en/safety-health-infos/132 ("Standard Reference
+Note" - page body was empty in the snapshot).
+
+Content that IS available (generic OSH framework):
+  - OSHWC Code, 2020 (/sites/default/files/2018-12/OSH_Gazette.pdf)
+  - Factories Act, 1948 (/en/factories-act-1948)
+  - Model Factories Rules as on 15.12.2020
+    (/sites/default/files/other_files/Model_Factories_Rules_as_on_15_12_2020.pdf)
+  - Dock Workers (Safety, Health and Welfare) Regulations, 1990
+  - National Policy on Safety, Health and Environment at Work Place
+  - Standard Reference Note (page exists, body empty in archive)
+  - AFIH course, one-month certificate course for supervisors in HAZARDOUS
+    PROCESS INDUSTRIES under section 41C(b) of the Factories Act, 1948
+  - Training programme: "Effective Safety Communication and Commitment for
+    improving OSH in Chemical Factories"
+  - Industrial Hygiene Division, PPE testing, publications and posters.
+
+Search result for the three chemicals: NO occurrence of melamine, titanium
+dioxide, butyl acrylate or the three CAS numbers on the reviewed DGFASLI
+pages. No chemical-specific OEL list was exposed on the archived pages.
+
+SDS SECTION MAPPING (DGFASLI):
+  Sections 1-5 : NO chemical-specific information for any of the 3.
+  Section 6     : Generic emergency-preparedness / first-aid training material.
+  Section 7     : GENERIC - hazardous-process-industry supervision, statutory
+                  safety officer training, factories/OSHWC legal duties.
+  Section 8     : GENERIC OSH framework - PPE, industrial hygiene, occupational
+                  health, safety-audit and training. No substance-wise limits.
+
+--------------------------------------------------------------------------------
+2. SYSTEMATIC SECTION-BY-SECTION MATRIX (which Indian link, which SDS section)
+--------------------------------------------------------------------------------
+Legend:
+  NONE  = no chemical-specific record found for that chemical on that site
+  GEN   = generic Indian legal/advisory framework only, no product data
+  DIRECT= exact chemical name/quantity found on the official site
+
+--- CHEMICAL 1: MELAMINE (CAS 108-78-1) ---
+SEC | MoEFCC | CPCB                                    | DGFASLI
+----+--------+----------------------------------------+---------------------------
+ 1  | NONE   | NONE (only melamine-formaldehyde RESIN  | NONE
+    |        | use context in waste schedule)          |
+ 2  | NONE   | NONE - Triethylene melamine is a        | NONE
+    |        | DIFFERENT CAS (51-18-3), do not use     |
+ 3  | NONE   | NONE                                    | NONE
+ 4  | NONE   | NONE                                    | GEN (first-aid training)
+ 5  | NONE   | NONE                                    | NONE
+ 6  | GEN    | GEN (hazardous-waste framework)         | GEN (emergency planning)
+ 7  | GEN    | GEN - "blending of melamine resins"     | GEN - hazardous-process
+    |        | sector classification                   | industry supervision
+ 8  | GEN    | GEN - industry classification           | GEN - PPE / industrial
+    |        |                                         | hygiene / OSHWC Code
+
+--- CHEMICAL 2: TITANIUM DIOXIDE (CAS 13463-67-7) ---
+SEC | MoEFCC | CPCB                                    | DGFASLI
+----+--------+----------------------------------------+---------------------------
+ 1  | NONE   | DIRECT - "Titanium dioxide", "Anhydride | NONE
+    |        | rutile" named in S.O. 136(E) annexure   |
+ 2  | NONE   | NONE - no GHS classification on CPCB    | NONE
+ 3  | NONE   | NONE - no composition/purity record     | NONE
+ 4  | NONE   | NONE                                    | GEN (first-aid training)
+ 5  | NONE   | NONE                                    | NONE
+ 6  | GEN    | DIRECT-adjacent - 100 te permitted      | GEN (emergency planning)
+    |        | storage quantity (storage context)      |
+ 7  | GEN    | DIRECT - 9 Feb 1990 S.O. 136(E) storage | GEN - hazardous-process
+    |        | restriction at Antop Hill/Wadala        | industry supervision
+ 8  | GEN    | GEN + waste-slag env. controls (B1210)  | GEN - PPE / industrial
+    |        |                                         | hygiene / OSHWC Code
+
+--- CHEMICAL 3: BUTYL ACRYLATE (CAS 141-32-2) ---
+SEC | MoEFCC | CPCB                                    | DGFASLI
+----+--------+----------------------------------------+---------------------------
+ 1  | NONE   | NONE - PMMA / other acrylates are        | NONE
+    |        | DIFFERENT substances                    |
+ 2  | NONE   | NONE                                    | NONE
+ 3  | NONE   | NONE                                    | NONE
+ 4  | NONE   | NONE                                    | GEN (first-aid training)
+ 5  | NONE   | NONE                                    | NONE
+ 6  | GEN    | GEN - hazardous-waste / spill framework  | GEN (emergency planning)
+ 7  | GEN    | GEN - storage & authorisation framework  | GEN - hazardous-process
+    |        |                                         | industry supervision
+ 8  | GEN    | GEN - industry-specific effluent/        | GEN - PPE / industrial
+    |        | emission standards, sector category     | hygiene / OSHWC Code
+
+--------------------------------------------------------------------------------
+3. WHAT TO DO WITH THIS IN THE SDS
+--------------------------------------------------------------------------------
+1. Keep the 8 Sections' input values as they are in
+   SDS_Sections1-8_ThreeChemicals.html (they are sourced from PubChem, ICSC,
+   NIST, NIOSH). Do not replace them with Indian generic text.
+2. Only the TiO2 SECTION 7 field could legitimately gain an Indian-specific
+   sentence, e.g.:
+   "Indian storage context: MoEFCC notification S.O. 136(E), 9 Feb 1990
+    (Environment Protection Rules 1986) permits storage of titanium dioxide up
+    to 100 tonnes at the Antop Hill Warehousing Complex, Wadala, Bombay;
+    anhydride rutile up to 25 tonnes. Verify current applicability with CPCB /
+    MoEFCC before use."
+3. Melamine and butyl acrylate: do NOT invent Indian section values. Record
+   "No chemical-specific Indian record confirmed" (this is already how the
+   Section 7 reference document describes them).
+4. Never use the following as if they were the target chemicals:
+   - Triethylene melamine (CAS 51-18-3) for melamine (108-78-1)
+   - Polymethyl methacrylate / methyl acrylate / ethyl methacrylate for
+     n-butyl acrylate (141-32-2)
+   - Basel B1210 titanium-dioxide-bearing slag as if it were TiO2 pigment.
+
+--------------------------------------------------------------------------------
+4. ACCESS / TRANSPARENCY NOTES
+--------------------------------------------------------------------------------
+* cpcb.nic.in currently redirects to cpcb.gov.in; HTTPS gave a TLS trust error
+  from this environment, HTTP worked. The official old site
+  oldwebsite.cpcb.gov.in contains the rule/guideline documents and was used.
+* dgfasli.gov.in did not respond from this environment; archived official
+  snapshots (2023-11-28 and 2026-04-22) were used instead and are labelled as
+  such above.
+* moef.gov.in was reachable live but the site is served in Hindi; searches were
+  run over the extracted page text and linked PDFs for English chemical names,
+  synonyms and CAS numbers.
+* No accounts were created and no login-gated area was accessed on any site.
+* "No record found" means: not found on the reviewed official pages/documents;
+  it does NOT prove the substance is absent from every Indian database.
+
+================================================================================
+END OF REVIEW
+================================================================================
