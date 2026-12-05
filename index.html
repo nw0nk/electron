@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SDS Authoring Suite - Safety Data Sheets for every region</title>
+<meta name="description" content="Browser-based tools for preparing region-aware 16-section Safety Data Sheets: pick a chemical, choose a country, edit, check and export.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+:root{
+  --bg:#F7F8F9; --surface:#FFFFFF; --sunken:#F1F3F5;
+  --border:#E3E6EA; --border-strong:#C6CBD2;
+  --text:#16191D; --text2:#5A626B; --text3:#9AA1A9;
+  --accent:#0F5C8C; --accent-hover:#0C4A70; --accent-soft:#E8F1F7;
+  --pass:#067647; --pass-bg:#ECFDF3; --pass-border:#75E0A7;
+  --warn:#B54708; --warn-bg:#FFFAEB; --warn-border:#FEC84B;
+  --font:"IBM Plex Sans","Segoe UI",system-ui,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-font-smoothing:antialiased}
+body{font-family:var(--font);font-size:15px;line-height:1.55;color:var(--text);background:var(--bg);min-height:100vh;display:flex;flex-direction:column}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+.masthead{background:var(--surface);border-bottom:1px solid var(--border)}
+.masthead .in,.main,.foot .in{max-width:1120px;margin:0 auto;padding:0 24px}
+.masthead .in{display:flex;align-items:center;gap:12px;min-height:56px}
+.mark{font-family:var(--mono);font-size:11px;font-weight:500;letter-spacing:.1em;color:#fff;background:var(--accent);border-radius:4px;padding:4px 8px}
+.masthead .name{font-weight:600;font-size:14px}
+.masthead .spacer{flex:1}
+.masthead .meta{font-family:var(--mono);font-size:11px;color:var(--text2)}
+
+.main{flex:1;padding-top:48px;padding-bottom:56px}
+
+.hero{max-width:760px}
+.eyebrow{display:inline-block;font-family:var(--mono);font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--text2);background:var(--sunken);border:1px solid var(--border);border-radius:4px;padding:3px 8px}
+h1{font-size:clamp(26px,4vw,38px);line-height:1.15;font-weight:600;letter-spacing:-.02em;margin:14px 0 12px}
+h1 em{font-style:normal;color:var(--accent)}
+.hero p{font-size:16px;color:var(--text2);max-width:70ch}
+
+.tools{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;margin-top:36px}
+.tool{background:var(--surface);border:1px solid var(--border);border-left:2px solid var(--accent);border-radius:6px;padding:20px;display:flex;flex-direction:column;gap:10px}
+.tool h2{font-size:17px;font-weight:600;display:flex;align-items:center;gap:9px}
+.tool .badge{font-family:var(--mono);font-size:10px;font-weight:500;letter-spacing:.04em;text-transform:uppercase;border-radius:4px;padding:2px 7px;border:1px solid var(--pass-border);background:var(--pass-bg);color:var(--pass)}
+.tool p{font-size:14px;color:var(--text2);flex:1}
+.tool .btn{align-self:flex-start;display:inline-flex;align-items:center;gap:8px;background:var(--accent);color:#fff;border-radius:4px;padding:8px 14px;font-size:13.5px;font-weight:600;transition:background .15s}
+.tool .btn:hover{background:var(--accent-hover);text-decoration:none}
+.tool .btn svg{width:15px;height:15px}
+
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:16px;border-top:1px solid var(--border);padding-top:14px}
+.fact{font-size:12.5px;color:var(--text2)}
+.fact b{display:block;font-family:var(--mono);font-size:18px;color:var(--text);font-weight:500}
+
+h2.band-title{font-size:20px;font-weight:600;margin:52px 0 6px}
+.band-lead{color:var(--text2);font-size:14px;margin-bottom:18px;max-width:70ch}
+
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;counter-reset:step}
+.step{background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:14px 16px;counter-increment:step;position:relative}
+.step::before{content:counter(step);position:absolute;top:14px;right:16px;font-family:var(--mono);font-size:12px;color:var(--text3)}
+.step b{display:block;font-size:14px;margin-bottom:3px}
+.step span{font-size:13px;color:var(--text2)}
+
+.regions{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.region{font-family:var(--mono);font-size:12px;background:var(--surface);border:1px solid var(--border);border-radius:999px;padding:4px 12px;color:var(--text2)}
+.region b{color:var(--text);font-weight:500}
+
+.note{margin-top:36px;background:var(--surface);border:1px solid var(--border);border-left:2px solid var(--warn);border-radius:6px;padding:14px 16px;font-size:13px;color:var(--text2);max-width:78ch}
+.note b{color:var(--text)}
+
+.foot{border-top:1px solid var(--border);background:var(--surface);margin-top:56px}
+.foot .in{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;padding-top:18px;padding-bottom:18px;font-size:12.5px;color:var(--text2)}
+.foot .spacer{flex:1}
+
+@media (max-width:720px){
+  .masthead .meta{display:none}
+  .main{padding-top:28px}
+  .hero p{font-size:15px}
+}
+</style>
+</head>
+<body>
+
+<header class="masthead">
+  <div class="in">
+    <span class="mark">SDS</span>
+    <span class="name">Authoring Suite</span>
+    <span class="spacer"></span>
+    <span class="meta">Sections 1-16 · 8 regions</span>
+  </div>
+</header>
+
+<main class="main">
+
+  <section class="hero">
+    <span class="eyebrow">Safety Data Sheets · region-aware</span>
+    <h1>Write Safety Data Sheets that fit <em>each country's rules</em>.</h1>
+    <p>Two browser-based workspaces for preparing 16-section Safety Data Sheets. Pick a chemical or mixture, choose the country you are supplying, edit the sections, and see exactly what that country expects - then export a clean PDF. Nothing to install.</p>
+  </section>
+
+  <section class="tools" aria-label="Open a tool">
+    <article class="tool">
+      <h2>Safety Data Sheet Builder <span class="badge">Main</span></h2>
+      <p>The main workspace. Eleven records - pure substances, solvent mixtures and industrial products - with all 16 sections ready to edit. Switch between eight countries and the wording, limits, waste rules and legal references change with you. It also compares what each country asks for, tracks the 2026 rule changes, and checks your document for problems before you export.</p>
+      <div class="facts">
+        <div class="fact"><b>11</b>records to author</div>
+        <div class="fact"><b>16</b>sections each</div>
+        <div class="fact"><b>8</b>country rule sets</div>
+      </div>
+      <a class="btn" href="SDS_Sections1-16_ChemicalsAndMixtures.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+        Open the builder
+      </a>
+    </article>
+
+    <article class="tool">
+      <h2>Schema Studio</h2>
+      <p>A reference workspace for understanding the structure. It shows how each country organises the 16 sections side by side, which official sources contribute to each part, and how a document scores against the rules - with the exact wording to fix when something is missing.</p>
+      <div class="facts">
+        <div class="fact"><b>5</b>schemas compared</div>
+        <div class="fact"><b>Live</b>rule checking</div>
+        <div class="fact"><b>Side-by-side</b>country view</div>
+      </div>
+      <a class="btn" href="SDS_Schema_Studio.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+        Open the studio
+      </a>
+    </article>
+  </section>
+
+  <h2 class="band-title">How it works</h2>
+  <p class="band-lead">The same six steps in both workspaces.</p>
+  <div class="steps">
+    <div class="step"><b>Choose a record</b><span>A substance, a solvent mixture or an industrial product.</span></div>
+    <div class="step"><b>Choose a country</b><span>The document rewrites itself for that market.</span></div>
+    <div class="step"><b>Read and edit</b><span>All 16 sections, with guidance in each box.</span></div>
+    <div class="step"><b>Compare</b><span>See what each country asks for, side by side.</span></div>
+    <div class="step"><b>Check</b><span>Problems are flagged with the exact fix.</span></div>
+    <div class="step"><b>Export</b><span>Download a clean, printable PDF.</span></div>
+  </div>
+
+  <h2 class="band-title">Countries covered</h2>
+  <p class="band-lead">Each one has its own structure and rules - the tool keeps them separate instead of blending them.</p>
+  <div class="regions">
+    <span class="region"><b>Global</b> · GHS baseline</span>
+    <span class="region"><b>India</b> · IS 17889 / MSIHC</span>
+    <span class="region"><b>United Kingdom</b> · GB</span>
+    <span class="region"><b>France</b> · EU</span>
+    <span class="region"><b>USA</b> · OSHA</span>
+    <span class="region"><b>Germany</b> · EU + TRGS</span>
+    <span class="region"><b>Spain</b> · EU + INSST</span>
+    <span class="region"><b>Canada</b> · WHMIS 2015</span>
+  </div>
+
+  <p class="note"><b>A note on accuracy.</b> Values are shown with their source and a confidence mark: verified on an official document, established by a named regulation, or still to be confirmed. Anything not yet confirmed is clearly marked and is never presented as a legal limit.</p>
+
+</main>
+
+<footer class="foot">
+  <div class="in">
+    <span>Runs entirely in your browser.</span>
+    <span class="spacer"></span>
+    <span>Study and authoring aids - not legal advice. Always check the current official text.</span>
+  </div>
+</footer>
+
+</body>
+</html>
