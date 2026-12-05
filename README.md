@@ -10,8 +10,7 @@ Single-file, browser-based tools for authoring **region-aware 16-section GHS Saf
 
 | Tool | Link | What it does |
 |---|---|---|
-| **Sections 1-16 · Chemicals & Mixtures** (main) | **[Open SDS_Sections1-16_ChemicalsAndMixtures.html](SDS_Sections1-16_ChemicalsAndMixtures.html)** | 11 records (3 substances, 3 mixtures, 5 products) with per-region subsection schemas, source cards, comparison matrix, 2026 regulatory clock + export gate, H₂O₂ SCL ladder, incompatibility matrix and S26 validation rules. |
-| **SDS Schema Studio** | **[Open SDS_Schema_Studio.html](SDS_Schema_Studio.html)** | Author, Schema diff, Compliance and Export views with live schema-driven subsections. |
+| **Sections 1-16 · Chemicals & Mixtures** | **[Open SDS_Sections1-16_ChemicalsAndMixtures.html](SDS_Sections1-16_ChemicalsAndMixtures.html)** | 11 records (3 substances, 3 mixtures, 5 products) with per-region subsection schemas, source cards, comparison matrix, 2026 regulatory clock + export gate, H₂O₂ SCL ladder, incompatibility matrix and S26 validation rules. |
 | **Design system** | [sds-theme.css](sds-theme.css) | Carbon / PatternFly / USWDS-inspired, light-first, responsive. |
 
 ### Reference documents

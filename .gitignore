@@ -16,6 +16,7 @@ archive/
 Thumbs.db
 
 # Superseded / legacy files - kept locally, not published
+SDS_Schema_Studio.html
 SDS_Sections1-16_ThreeChemicals.html
 SDS_Sections1-8_ThreeChemicals.html
 SDS_Sections1-8_TitaniumDioxide.html
