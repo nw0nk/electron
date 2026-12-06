@@ -2704,7 +2704,7 @@
     }
 
     hdr();
-    var firstChem=true;
+    var firstChem=true, wrote=0;
     DATA.forEach(function(c){
       if(!EXPORT[c.id]) return;
       var items=[];
@@ -2763,6 +2763,7 @@
       ]);
 
       items.forEach(function(it){
+        wrote++;
         bar((it.no==='+'?'EXTRA NOTES':'SECTION '+it.no+' - ')+clean(it.title));
         it.fields.forEach(function(f,fi){
           if(fi) y+=1.5;
@@ -2772,6 +2773,13 @@
         rule(9);
       });
     });
+    if(!wrote){
+      d.setFont('helvetica','bold'); d.setFontSize(13); d.setTextColor(180,35,24);
+      d.text('No fields selected for export.', ML, y+8);
+      d.setFont('helvetica','normal'); d.setFontSize(9.5); d.setTextColor(GREY[0],GREY[1],GREY[2]);
+      d.text('Choose a record in "Export PDF for", or fill in at least one field, then export again.', ML, y+15);
+      y+=24;
+    }
 
     var n=d.internal.getNumberOfPages();
     for(var i=1;i<=n;i++){
@@ -2813,12 +2821,39 @@
     currencyGate(REGION,c).forEach(function(x){ out.push(x.msg+(x.remedy?' - '+x.remedy:'')); });
     return out;
   }
+  /* does a record have any non-empty input? */
+  function hasValues(c){
+    var found=false;
+    c.sections.forEach(function(s){
+      if(found) return;
+      subIds(c,s).forEach(function(sid){ var ta=document.getElementById(sid); if(ta&&ta.value.trim()) found=true; });
+    });
+    return found;
+  }
+
   function download(){
     loadPictos();
-    /* only wait for pictograms that are actually needed by selected chemicals */
+    /* Never emit a blank PDF: if no selected record has values, fall back to
+       the record on screen, then to the first record that has values. */
+    var selected=DATA.filter(function(c){ return EXPORT[c.id] && hasValues(c); });
+    if(!selected.length){
+      var active=document.getElementById('chemSel')?document.getElementById('chemSel').value:null;
+      var fallback=null;
+      if(active){ var a=DATA.filter(function(c){return c.id===active;})[0]; if(a&&hasValues(a)) fallback=a; }
+      if(!fallback) fallback=DATA.filter(hasValues)[0];
+      if(!fallback){
+        var st0=document.getElementById('status'); if(st0) st0.textContent='Nothing to export - every field is empty.';
+        return;
+      }
+      setScope(fallback.id);
+      var st1=document.getElementById('status'); if(st1) st1.textContent='Nothing was selected - exporting "'+fallback.short+'" instead.';
+    }
+    /* only wait for pictograms that are actually needed AND have artwork */
     var need={};
     DATA.forEach(function(c){
-      if(EXPORT[c.id]) c.pictos.forEach(function(k){ need[k]=true; });
+      if(EXPORT[c.id]) c.pictos.forEach(function(k){
+        if(document.getElementById('art-'+k.toLowerCase())) need[k]=true;
+      });
     });
     var keys=Object.keys(need);
     var ready=function(){ return keys.every(function(k){ return !!PICTO[k]; }); };
@@ -2827,7 +2862,7 @@
     b.innerHTML='Preparing artwork...';
     var tries=0;
     (function poll(){
-      if(ready()||tries++>60){ doSave(); return; }
+      if(ready()||tries++>20){ doSave(); return; }
       setTimeout(poll,100);
     })();
   }
