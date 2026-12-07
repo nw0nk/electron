@@ -156,45 +156,34 @@
   };
   Doc.prototype.fieldRow = function (label, value, warnMissing) {
     var d = this.d;
-    var h = 10.2;
-    this.ensure(h + 2);
-    var top = this.y;
-    d.setFillColor(C.soft[0], C.soft[1], C.soft[2]);
-    d.rect(this.ML, top, this.CW, h, 'F');
-    d.setDrawColor(C.line[0], C.line[1], C.line[2]); d.setLineWidth(0.18);
-    d.rect(this.ML, top, this.CW, h, 'S');
-    d.setFont('helvetica', 'bold'); d.setFontSize(6.9); d.setTextColor(C.navy[0], C.navy[1], C.navy[2]);
-    d.text(pdfSafe(label), this.ML + 3, top + 3.4);
+    var padX = 3, labelW = 46, gap = 3;
+    var valueX = this.ML + padX + labelW + gap;
+    var valueW = this.ML + this.CW - padX - valueX;
+    var lhL = 3.1, lhV = 3.5, padTop = 3.1;
+
+    d.setFont('helvetica', 'bold'); d.setFontSize(6.9);
+    var labelLines = d.splitTextToSize(pdfSafe(label), labelW);
     d.setFont('helvetica', 'normal'); d.setFontSize(8.2);
-    d.setTextColor(C.body[0], C.body[1], C.body[2]);
-    var valLines = d.splitTextToSize(pdfSafe(value), this.CW - 46);
-    var vx = this.ML + 46;
-    for (var i = 0; i < valLines.length && top + 3.4 + i * 3.6 < top + h - 2; i++) {
-      d.text(valLines[i], vx, top + 3.4 + i * 3.6);
-    }
-    if (warnMissing && value === 'MISSING - DO NOT ISSUE') {
-      d.setTextColor(C.red[0], C.red[1], C.red[2]);
-      d.text('BLOCKING', this.W - this.MR - 20, top + 3.4);
-    }
-    this.y = top + h + 2.4;
-  };
-  Doc.prototype.twoColRow = function (labelA, valueA, labelB, valueB) {
-    var d = this.d;
-    var h = 10.2;
-    this.ensure(h + 2);
+    var valLines = d.splitTextToSize(pdfSafe(value == null || value === '' ? '-' : value), valueW);
+
+    var lh = Math.max(labelLines.length * lhL, valLines.length * lhV);
+    var h = lh + padTop + 2;
+    this.ensure(h + 1.5);
     var top = this.y;
     d.setFillColor(C.soft[0], C.soft[1], C.soft[2]);
     d.rect(this.ML, top, this.CW, h, 'F');
     d.setDrawColor(C.line[0], C.line[1], C.line[2]); d.setLineWidth(0.18);
     d.rect(this.ML, top, this.CW, h, 'S');
-    var half = this.CW / 2 - 6;
+
     d.setFont('helvetica', 'bold'); d.setFontSize(6.9); d.setTextColor(C.navy[0], C.navy[1], C.navy[2]);
-    d.text(pdfSafe(labelA), this.ML + 3, top + 3.4);
-    d.text(pdfSafe(labelB), this.ML + 6 + half, top + 3.4);
-    d.setFont('helvetica', 'normal'); d.setFontSize(8.2); d.setTextColor(C.body[0], C.body[1], C.body[2]);
-    d.text(pdfSafe(valueA), this.ML + 3, top + 6.6);
-    d.text(pdfSafe(valueB), this.ML + 6 + half, top + 6.6);
-    this.y = top + h + 2.4;
+    labelLines.forEach(function (l, i) { d.text(l, this.ML + padX, top + padTop + i * lhL); }, this);
+
+    d.setFont('helvetica', 'normal'); d.setFontSize(8.2);
+    if (warnMissing) d.setTextColor(C.red[0], C.red[1], C.red[2]);
+    else d.setTextColor(C.body[0], C.body[1], C.body[2]);
+    valLines.forEach(function (l, i) { d.text(l, valueX, top + padTop + i * lhV); }, this);
+
+    this.y = top + h + 1.8;
   };
   Doc.prototype.pictoRow = function () {
     this.ensure(27);
