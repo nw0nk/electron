@@ -1,0 +1,693 @@
+/* Dynamic SDS engine - section automation, part 2 (Sections 9-16),
+   transport overlay, section assembly, DYN validation and acceptance fixtures. */
+(function () {
+  'use strict';
+  var D = window.SDSD = window.SDSD || {};
+
+  function v(S, id, def) { return Object.prototype.hasOwnProperty.call(S.fields, id) ? S.fields[id] : def; }
+  function val(S, id, def) { var x = v(S, id, def); return x == null ? '' : x; }
+  function ateInBand(M) {
+    return (M.acute.routes || []).some(function (r) {
+      var def = D.ROUTES && D.ROUTES[r.route];
+      var ceiling = def ? def.thr[def.thr.length - 1] : 2000;
+      return !r.cat && r.ate <= ceiling;
+    });
+  }
+  function field(o) {
+    var active = o.active !== false, value = o.value == null ? '' : o.value, state = o.state || 'OPTIONAL';
+    var missing = active && (state === 'REQUIRED' || state === 'CONDITIONAL') && o.requiresValue !== false && !String(value).trim();
+    return {
+      id: o.id, label: o.label, state: state, active: active, value: value, reason: o.reason || '',
+      source: o.source || '', derives: o.derives || [], feeds: o.feeds || [], type: o.type || 'auto',
+      options: o.options || null, placeholder: o.placeholder || '', missing: missing,
+      stale: active && state === 'CONFIRM' && !!o.stale, locked: state === 'AUTO', unit: o.unit || '',
+      requiresValue: o.requiresValue !== false, note: o.note || '', bind: o.bind || null, requiredIf: o.requiredIf || ''
+    };
+  }
+  function hasKey(M, p) { return M.hazards.some(function (h) { return h.key.indexOf(p) === 0; }); }
+  function names(M) { return M.comps.map(function (x) { return x.c.name; }); }
+
+  function suggestWaste(M) {
+    var ids = M.comps.map(function (x) { return x.c.id; });
+    if (M.region === 'us') {
+      if (ids.indexOf('h2o2') >= 0) return 'D001 (ignitable, if applicable) / D002 (corrosive) — verify';
+      if (hasKey(M, 'flam')) return 'D001 — ignitable';
+      if (hasKey(M, 'skinCorr1') || hasKey(M, 'metCorr1')) return 'D002 — corrosive (pH ≥ 12.5)';
+      return 'Generator determination under 40 CFR 261';
+    }
+    if (M.region === 'india') {
+      if (hasKey(M, 'flam')) return 'Schedule 1 category — spent solvent (verify with SPCB)';
+      if (hasKey(M, 'skinCorr1')) return 'Schedule 1 category — corrosive (verify with SPCB)';
+      return 'HOWM 2016 Schedule 1 — generator determination';
+    }
+    if (ids.indexOf('h2o2') >= 0) return '16 09 03* — peroxides (verify)';
+    if (ids.indexOf('naoh') >= 0 || ids.indexOf('koh') >= 0) return '06 02 04* — alkaline solutions (verify)';
+    if (hasKey(M, 'flam')) return '07 01 04* — waste solvents (verify)';
+    return D.WASTE[M.region] ? D.WASTE[M.region].suggested : D.WASTE.global.suggested;
+  }
+
+  function transport(M) {
+    var S = M.S, rows = M.comps, flam = M.hazards.filter(function (h) { return h.key.indexOf('flam') === 0; })[0];
+    var ox = M.hazards.filter(function (h) { return h.key.indexOf('oxLiq') === 0; })[0];
+    var corr = M.hazards.filter(function (h) { return h.key.indexOf('skinCorr1') === 0; })[0];
+    var h2o2 = rows.filter(function (x) { return x.c.id === 'h2o2'; })[0];
+    var naoh = rows.filter(function (x) { return x.c.id === 'naoh'; })[0];
+    var dominant = rows.slice().sort(function (a, b) { return b.pct - a.pct; })[0];
+    var t = { nos: false, specific: false, needConfirm: false, un: { no: null, name: 'Not regulated for transport', cls: '—', pg: '—' }, technical: rows.map(function (x) { return x.c.name; }).join(', '), note: '' };
+    if (h2o2 && h2o2.pct >= 8) {
+      t.un = { no: '2014', name: 'Hydrogen peroxide, aqueous solution', cls: '5.1', pg: h2o2.pct >= 20 ? 'II' : 'III' };
+      t.specific = true;
+      t.note = 'Specific entry for a hydrogen peroxide solution. Confirm the concentration band and PG against the current UN Model Regulations / ADR.';
+    } else if (naoh && naoh.pct >= 5) {
+      t.un = { no: '1824', name: 'Sodium hydroxide solution', cls: '8', pg: naoh.pct >= 25 ? 'II' : 'III' };
+      t.specific = true;
+      t.note = 'Specific entry for a sodium hydroxide solution. PG depends on concentration; confirm the current UN entry.';
+    } else if (S.productType === 'substance' && rows.length === 1 && rows[0].c.un && rows[0].c.un.no) {
+      t.un = rows[0].c.un; t.specific = true; t.note = 'Single-substance specific entry from the component record.';
+    } else if (flam) {
+      t.un = { no: '1993', name: 'Flammable liquid, n.o.s.', cls: '3', pg: (flam.key === 'flam1' || flam.key === 'flam2') ? 'II' : 'III' };
+      t.nos = true; t.note = 'N.O.S. entry for a flammable-liquid mixture. The technical names must be printed (DYN12).';
+    } else if (ox) {
+      t.un = { no: '2014', name: 'Hydrogen peroxide, aqueous solution', cls: '5.1', pg: 'II' }; t.specific = true;
+    } else if (corr) {
+      t.un = { no: '1824', name: 'Sodium hydroxide solution', cls: '8', pg: 'II' }; t.specific = true;
+    } else if (dominant && dominant.pct >= 90 && dominant.c.un && dominant.c.un.no) {
+      t.un = dominant.c.un; t.specific = true; t.needConfirm = true;
+      t.note = 'One component dominates (≥ 90 %). A specific UN entry is suggested but must be confirmed before use.';
+    } else if (rows.some(function (x) { return x.c.id === 'ammonium_nitrate'; })) {
+      t.un = { no: '1942', name: 'Ammonium nitrate', cls: '5.1', pg: 'III' }; t.specific = true;
+      t.note = 'Ammonium nitrate specific entry; explosive-precursor licensing may also apply.';
+    } else {
+      t.note = 'No transport class derived from the selected hazards. Confirm with a DGSA before dispatch.';
+    }
+    var tm = D.TRANSPORT[S.transportMode] || D.TRANSPORT.road;
+    t.mode = tm.label;
+    t.modeCols = (t.un.no ? 'Class ' + t.un.cls + ' · PG ' + t.un.pg + ' · ' : '') + tm.cols.join(' · ');
+    t.envHazard = M.aquatic.triggered ? 'ENVIRONMENTALLY HAZARDOUS — Aquatic Acute 1 (H400). Marine pollutant marking may apply; confirm with the carrier.' : 'Not environmentally hazardous for transport under the derived classification.';
+    t.special = t.nos ? 'Technical names required. Segregate from foodstuffs and incompatible materials.' : (M.flags.oxidiser ? 'Oxidiser — keep away from combustible materials and reducing agents.' : 'No special precautions beyond the segregation in §7 and §10.');
+    return t;
+  }
+
+  D.part2 = function (M) {
+    var S = M.S, R = M.region, RM = M.regionMeta, T = M.transport;
+    var secs = [], eu = R === 'fr' || R === 'de' || R === 'es';
+
+    /* ---------------- 9 ---------------- */
+    var s9 = [];
+    s9.push(field({
+      id: 'flashPoint', label: 'Measured mixture flash point and method', state: 'REQUIRED', active: M.physical.required, type: 'auto',
+      value: M.physical.flash == null ? '' : D.fmt(M.physical.flash, 1) + ' °C — ' + (S.flashMethod || 'method not stated'),
+      reason: M.physical.required ? 'Required: a flammable-liquid mixture must be classified from a measured flash point, not from an average of component values. Enter it in the control rail (§9 physical data).' : 'Inactive: no flammable-liquid classification applies.',
+      source: 'Measured product data', requiredIf: 'any flammable component in a mixture', feeds: ['2', '7', '14'], bind: 'flash'
+    }));
+    s9.push(field({
+      id: 'formFields', label: 'Physical and chemical properties for this form', state: 'AUTO', type: 'auto',
+      value: 'Physical state: ' + S.form + '\nColour / appearance: see confirmed row\nOdour: see confirmed row\nInitial boiling point: ' + (M.physical.bp == null ? 'not applicable / no data' : D.fmt(M.physical.bp, 1) + ' °C (estimated from lowest-boiling component; confirm)') +
+        '\nFlash point: ' + (M.physical.applicable ? (M.physical.flash == null ? 'pending measured value' : D.fmt(M.physical.flash, 1) + ' °C') : 'not applicable to this form') +
+        '\nVapour pressure / density / pH / particle size: see optional rows below.',
+      reason: 'The field set changes with physical form. Solids do not get a flash point; powders get particle size and dust characterisation; liquids get vapour pressure and flash point.',
+      source: 'Physical form', derives: ['form'], feeds: ['9', '2', '7']
+    }));
+    s9.push(field({
+      id: 'appearance', label: 'Appearance and odour', state: 'CONFIRM', type: 'text',
+      value: v(S, 'appearance', M.flags.dust ? 'White to off-white powder; odourless.' : 'Clear, colourless liquid; characteristic solvent odour.'),
+      reason: 'The engine cannot observe the product. Confirm or amend from the specification.',
+      source: 'Product specification', derives: ['form'], feeds: ['9'], stale: S.stale
+    }));
+    s9.push(field({
+      id: 'particleSize', label: 'Particle size and measurement method', state: 'CONDITIONAL', active: M.flags.dust, type: 'textarea',
+      value: val(S, 'particleSize', ''),
+      reason: 'Required for a powder/solid: particle size distribution and the method used. Nanoform also needs characterisation in §3.',
+      source: 'Product data', requiredIf: 'form is solid/powder', feeds: ['9', '3', '15']
+    }));
+    s9.push(field({
+      id: 'ph', label: 'pH (optional)', state: 'OPTIONAL', type: 'text', value: val(S, 'ph', ''),
+      reason: 'Only where the product is an aqueous solution or dispersion. Not applicable to a non-aqueous solvent blend.',
+      source: 'Product data', feeds: ['9']
+    }));
+    s9.push(field({
+      id: 'density', label: 'Relative density (optional)', state: 'OPTIONAL', type: 'text', value: val(S, 'density', ''),
+      reason: 'A measured value helps transport and spill calculations. The engine does not average component densities.',
+      source: 'Product data', feeds: ['9']
+    }));
+    s9.push(field({
+      id: 'naProperties', label: 'Not-applicable properties', state: 'AUTO', type: 'auto',
+      value: (M.flags.dust ? 'Flash point, vapour pressure and boiling point: not applicable to a solid at normal conditions (state "not applicable", not "no data").' : 'Particle size: not applicable to a liquid. Auto-ignition temperature: no data unless measured.'),
+      reason: 'DYN19 distinguishes "no data" from "not applicable". A physically impossible property must never read "no data".',
+      source: 'Form + property set', derives: ['form'], feeds: ['9']
+    }));
+    secs.push({ no: 9, title: D.sectionTitle(R, 9), fields: s9, autoNote: 'Form-dependent property set. Flash point is a blocking required input for a flammable mixture.' });
+
+    /* ---------------- 10 ---------------- */
+    var s10 = [];
+    s10.push(field({
+      id: 'reactivity', label: 'Reactivity', state: 'AUTO', type: 'auto',
+      value: (M.incompat.pairs.length ? 'Documented incompatible pairs are present. ' + M.incompat.text : 'No dangerous reactivity expected under normal handling and storage conditions. ' + M.incompat.text) +
+        (M.flags.waterReactive ? ' Water-reactive: contact with water can generate heat, gas or an explosive atmosphere.' : ''),
+      reason: 'Derived from the symmetric incompatibility matrix and component flags. Undetermined cells stay "no data".',
+      source: 'Reactivity matrix', derives: ['§3', '§7'], feeds: ['10', '7', '14']
+    }));
+    s10.push(field({
+      id: 'incompatText', label: '§10.3 Incompatible materials', state: 'CONFIRM', type: 'textarea',
+      value: v(S, 'incompatText', M.incompat.text),
+      reason: 'Must contain every documented pair. A pair missing from this text raises DYN20.',
+      source: 'Matrix + user review', derives: ['§3'], feeds: ['10', '7'], stale: S.stale
+    }));
+    s10.push(field({
+      id: 'conditions', label: 'Conditions to avoid', state: 'AUTO', type: 'auto',
+      value: 'Heat, sparks, open flames and hot surfaces. ' + (M.flags.peroxideFormer ? 'Light and long storage without peroxide testing. ' : '') + (M.flags.waterReactive ? 'Water, humidity and damp containers. ' : '') + (M.flags.inhibitor ? 'Loss of inhibitor, contamination and temperature excursion. ' : '') + 'Do not allow incompatible materials to contact the product.',
+      reason: 'Derived from the hazard flags. Every flag is printed as a condition, not an adjective.',
+      source: 'Component flags', derives: ['§7'], feeds: ['10']
+    }));
+    s10.push(field({
+      id: 'decomp', label: 'Hazardous decomposition products', state: 'AUTO', type: 'auto',
+      value: (M.comps.some(function (x) { return x.c.id === 'h2o2'; }) ? 'Oxygen and water vapour; decomposition is accelerated above 100 °C and by contaminants. ' : '') +
+        'Carbon oxides and irritating fumes if burned. ' + (M.comps.some(function (x) { return x.c.id === 'naoh' || x.c.id === 'koh'; }) ? 'Corrosive alkaline fumes.' : '') + ' See §5 for combustion products.',
+      reason: 'Derived from composition and the storage/decomposition data.',
+      source: 'Component data', derives: ['§3', '§5'], feeds: ['10', '5']
+    }));
+    s10.push(field({
+      id: 'incompatMirror', label: '§10.5 Incompatibility mirror', state: 'CONFIRM', type: 'textarea',
+      value: v(S, 'incompatMirror', M.incompat.text),
+      reason: 'Mirror of §10.3. The audited supplier SDS left §10.5 empty while §10.3 was full; DYN10 blocks that defect.',
+      source: '§10.3 mirror', derives: ['§10.3'], feeds: ['10'], stale: S.stale
+    }));
+    s10.push(field({
+      id: 'polymerisation', label: 'Polymerisation / inhibitor controls', state: 'CONDITIONAL', active: !!M.flags.inhibitor, type: 'textarea',
+      value: val(S, 'polymerisation', M.flags.inhibitor ? 'Keep the inhibitor at the specified concentration, monitor temperature and exclude initiators. Do not blanket with inert gas. Observe shelf life.' : ''),
+      reason: 'Required for an inhibited or polymerisable component.',
+      source: 'Component flags', requiredIf: 'inhibitor present', feeds: ['10', '7']
+    }));
+    secs.push({ no: 10, title: D.sectionTitle(R, 10), fields: s10, autoNote: 'Reactivity and the incompatibility mirror are auto-seeded. §10.3 must contain every documented pair; §10.5 must mirror it.' });
+
+    /* ---------------- 11 ---------------- */
+    var s11 = [];
+    s11.push(field({
+      id: 'ateTable', label: 'ATE_mix and method by route', state: 'AUTO', type: 'auto',
+      value: M.acute.any
+        ? M.acute.routes.map(function (r) {
+          return r.label + ': ATE_mix = 100 / Σ(C/ATE) = ' + D.fmt(r.ate, r.ate < 10 ? 2 : 1) + ' ' + r.unit +
+            ' (' + r.parts.map(function (p) { return D.fmt(p.pct, 2) + ' % / ' + p.ate; }).join(' + ') + ') → ' + (r.cat ? 'Acute Tox. ' + r.cat + ' ' + r.h : 'above Cat 4 / not classified');
+        }).join('\n')
+        : 'No component ATE values in the verified set. Criteria not met — no acute toxicity number is invented. Supplier SDS reference values may be printed separately, not as ATE_mix.',
+      reason: 'GHS additive formula, component by component. A component with no ATE contributes nothing. The method is printed beside every result.',
+      source: 'Component ATE + §3 composition', derives: ['§3'], feeds: ['2', '4', '8', '11', '16']
+    }));
+    s11.push(field({
+      id: 'acuteClass', label: 'Acute toxicity classification', state: 'AUTO', type: 'auto',
+      value: M.acuteSummary,
+      reason: 'Thresholds: oral 5 / 50 / 300 / 2000; dermal 50 / 200 / 1000 / 2000; vapour 0.5 / 2 / 10 / 20; dust 0.05 / 0.5 / 1 / 5 mg/L; gas 100 / 500 / 2500 / 20000 ppmV.',
+      source: 'ATE engine', derives: ['§11.1'], feeds: ['2', '4', '8']
+    }));
+    s11.push(field({
+      id: 'carcTable', label: 'Carcinogenicity / component reference values', state: 'AUTO', type: 'auto',
+      value: M.comps.map(function (x) {
+        var c = x.c;
+        return c.name + ': ' + (c.iarc || (c.prop65 ? 'California Prop 65 listed' : 'No IARC / Prop 65 listing in the verified set')) + '. ' + (c.ateRef || '');
+      }).join('\n'),
+      reason: 'Reference LD/LC and listing values from the component library. They are not substituted into ATE_mix.',
+      source: 'Component library', derives: ['§3'], feeds: ['11', '15']
+    }));
+    s11.push(field({
+      id: 'symptoms', label: 'Symptoms / health effects narrative', state: 'CONFIRM', type: 'textarea',
+      value: v(S, 'symptoms', (hasKey(M, 'stotSe1') ? 'Methanol exposure may cause headache, dizziness, nausea, visual disturbance and metabolic acidosis. ' : '') + (hasKey(M, 'eyeDam1') || hasKey(M, 'skinCorr1') ? 'Corrosive contact causes severe burns and permanent eye damage. ' : '') + 'Treat symptomatically and show this SDS to the physician.'),
+      reason: 'The engine proposes a narrative from the hazard classes; a competent person confirms it.',
+      source: 'Hazard profile', derives: ['§2', '§11.1'], feeds: ['11'], stale: S.stale
+    }));
+    s11.push(field({
+      id: 'woe', label: 'Weight-of-evidence justification', state: 'CONDITIONAL', active: ateInBand(M), type: 'textarea',
+      value: val(S, 'woe', ''),
+      reason: 'Required only when a calculated value sits inside a category band but the mixture is not classified. The engine does not silently suppress such a result.',
+      source: 'User input', requiredIf: 'ATE value inside a band but not classified', feeds: ['11']
+    }));
+    s11.push(field({
+      id: 'targetOrgans', label: 'Target organs (H370/H371)', state: 'AUTO', type: 'auto',
+      value: (function () {
+        var t = [];
+        M.hazards.forEach(function (h) { if (h.targets) t = t.concat(h.targets); });
+        t = D.util.uniq(t);
+        return t.length ? t.join(', ') : 'No STOT SE 1/2 target organ in the selected set.';
+      })(),
+      reason: 'H370/H371 must name the target organ. DYN11 fails a bare code.',
+      source: 'Component SCL targets', derives: ['§2'], feeds: ['2', '11', '16']
+    }));
+    secs.push({ no: 11, title: D.sectionTitle(R, 11), fields: s11, autoNote: 'ATE arithmetic is visible route by route. Component LD/LC references are kept separate from ATE_mix.' });
+
+    /* ---------------- 12 ---------------- */
+    var s12 = [];
+    s12.push(field({
+      id: 'ecotox', label: 'Aquatic toxicity', state: 'AUTO', type: 'auto',
+      value: M.aquatic.triggered
+        ? 'Aquatic Acute 1 (H400) derived from the component concentration × M-factor ≥ 25 %. ' + (M.aquatic.chronicCandidate ? 'The component also carries chronic data; confirm the chronic classification in §12.7.' : '')
+        : 'No Aquatic Acute 1 trigger in the selected set. Components without ecotoxicological data are not classified, and are not assumed safe.',
+      reason: 'Computed with the GHS summation method from component M-factors and concentrations. Unknown components contribute no data, not a zero hazard.',
+      source: 'Component ecotox + M-factor', derives: ['§3'], feeds: ['2', '6', '12', '13', '14']
+    }));
+    s12.push(field({
+      id: 'persistence', label: 'Persistence / degradability', state: 'AUTO', type: 'auto',
+      value: M.comps.some(function (x) { return x.c.id === 'h2o2'; }) ? 'Hydrogen peroxide is readily degraded / reactive in water; the supplier data indicate rapid degradation. Do not infer persistence from the acute classification.' : 'No verified persistence or biodegradation data in the set. State "no data" rather than "readily biodegradable".',
+      reason: 'Data-driven only. The engine does not invent a degradation rate.',
+      source: 'Component data', derives: ['§3'], feeds: ['12']
+    }));
+    s12.push(field({
+      id: 'pbt', label: 'PBT / vPvB / PMT / vPvM', state: 'AUTO', type: 'auto',
+      value: eu ? 'EU 2020/878 requires an ED/PBT/vPvB/PMT/vPvM assessment for substances (transition expired 1 Nov 2026). For a mixture, assess each component; no verified PBT conclusion is available in this set.' : 'Not part of the current regional schema. Keep the internal assessment on file.',
+      reason: 'Region-gated: the EU schema includes the assessment; UK/CA and the global layout do not.',
+      source: 'Region overlay', derives: ['region', '§3'], feeds: ['12', '15']
+    }));
+    s12.push(field({
+      id: 'ed', label: 'Endocrine-disruptor assessment', state: 'AUTO', type: 'auto',
+      value: eu ? 'Component-level ED assessment required for substances under the EU regime. No verified ED conclusion is loaded; do not print "not an endocrine disruptor" without a source.' : 'ED fields are not part of the selected regional schema.',
+      reason: 'EU-specific field set. It disappears when the region changes to UK/CA/global.',
+      source: 'Region overlay', derives: ['region'], feeds: ['12', '15']
+    }));
+    s12.push(field({
+      id: 'confirmChronic', label: 'Confirm Aquatic Chronic 3 (H412) from component data', state: 'CONDITIONAL', active: M.aquatic.chronicCandidate, type: 'checkbox',
+      value: !!v(S, 'confirmChronic', false),
+      reason: 'The H₂O₂ component data carry a chronic classification. Confirm after reviewing rapid degradability; checking this adds H412 to the label and §2.',
+      source: 'Component chronic data', requiredIf: 'chronic candidate present', feeds: ['2', '12', '16']
+    }));
+    s12.push(field({
+      id: 'reconcile', label: 'Chronic / rapid-degradability reconciliation', state: 'CONDITIONAL', active: M.aquatic.triggered, type: 'textarea',
+      value: val(S, 'reconcile', 'Acute classification is based on the component concentration and M-factor. Rapid degradability is considered for the chronic outcome; it does not remove the acute classification.'),
+      reason: 'Required when an aquatic hazard is present. Reconcile the chronic summation with the degradation data.',
+      source: 'Assessment', requiredIf: 'Aquatic Acute 1 present', feeds: ['12']
+    }));
+    secs.push({ no: 12, title: D.sectionTitle(R, 12), fields: s12, autoNote: 'Ecotoxicity is summation-based. Unknown data stays unknown; the chronic candidate needs a human confirmation.' });
+
+    /* ---------------- 13 ---------------- */
+    var s13 = [];
+    s13.push(field({
+      id: 'wasteSystem', label: 'Waste-code system (region)', state: 'AUTO', type: 'auto',
+      value: (D.WASTE[R] || D.WASTE.global).system + '. Route selected: ' + S.wasteRoute + '.',
+      reason: 'The system is region-bound; the actual code is a generator determination.',
+      source: 'Region overlay', derives: ['region'], feeds: ['13', '15']
+    }));
+    s13.push(field({
+      id: 'wasteCode', label: 'Waste code / category', state: 'REQUIRED', type: 'text',
+      value: val(S, 'wasteCode', suggestWaste(M)),
+      reason: 'The engine can suggest a code, but the waste generator must determine and confirm the actual code. Clearing this blocks export.',
+      source: 'Generator determination', requiredIf: 'always', feeds: ['13', '15']
+    }));
+    s13.push(field({
+      id: 'disposalText', label: 'Disposal method', state: 'CONFIRM', type: 'textarea',
+      value: v(S, 'disposalText', S.wasteRoute === 'reclaim' ? 'Recover or regenerate the solvent where a licensed contractor can do so. Otherwise incinerate in a permitted facility with energy recovery and flue-gas treatment.' : 'Dispose of through a licensed hazardous-waste contractor. Do not discharge to drains or watercourses.'),
+      reason: 'Wording must match the actual waste route and the regional code system.',
+      source: 'Waste route control', derives: ['waste route', '§13.1'], feeds: ['13'], stale: S.stale
+    }));
+    s13.push(field({
+      id: 'packagingWaste', label: 'Contaminated packaging', state: 'AUTO', type: 'auto',
+      value: 'Empty packaging retains residues. Triple-rinse or drain thoroughly; do not reuse for food, drink or household purposes. Dispose of as hazardous waste unless a licensed cleaner certifies it.',
+      reason: 'Derived from the product hazard and packaging material; no user input is required for the standard warning.',
+      source: 'Hazard + packaging', derives: ['§7', '§13.1'], feeds: ['13']
+    }));
+    secs.push({ no: 13, title: D.sectionTitle(R, 13), fields: s13, autoNote: 'The system is automatic; the actual waste code is a required generator determination.' });
+
+    /* ---------------- 14 ---------------- */
+    var s14 = [];
+    s14.push(field({
+      id: 'unNumber', label: 'UN number', state: 'AUTO', type: 'auto',
+      value: T.un.no ? 'UN ' + T.un.no : 'Not regulated for transport',
+      reason: 'Derived from the dominant transport class, the specific-entry check and the model regulations. A mixture normally takes an N.O.S. entry unless a specific entry exists.',
+      source: 'Transport engine', derives: ['§2', '§3', 'transport mode'], feeds: ['14', '16']
+    }));
+    s14.push(field({
+      id: 'shippingName', label: 'Proper shipping name', state: 'AUTO', type: 'auto',
+      value: T.un.name, reason: 'Generated with the UN entry; technical names are handled separately for N.O.S.', source: 'Transport engine', derives: ['§14.1'], feeds: ['14']
+    }));
+    s14.push(field({
+      id: 'classPg', label: 'Transport class / packing group', state: 'AUTO', type: 'auto',
+      value: 'Class ' + T.un.cls + ' · Packing group ' + T.un.pg + ' · Mode: ' + T.mode + '\n' + T.modeCols,
+      reason: 'Packing group follows the flammable-liquid category or the specific-entry concentration band. Confirm with a DGSA before dispatch.',
+      source: 'Transport engine', derives: ['§2', '§9'], feeds: ['14']
+    }));
+    s14.push(field({
+      id: 'technicalNames', label: 'Technical names for N.O.S.', state: 'CONDITIONAL', active: T.nos, type: 'text',
+      value: val(S, 'technicalNames', T.technical),
+      reason: 'A N.O.S. entry must print the technical names of the hazardous components (DYN12).',
+      source: 'Composition', requiredIf: 'N.O.S. entry selected', feeds: ['14']
+    }));
+    s14.push(field({
+      id: 'specificConfirm', label: 'Confirm specific entry', state: 'CONDITIONAL', active: T.needConfirm, type: 'checkbox',
+      value: !!v(S, 'specificConfirm', false),
+      reason: 'A dominant component suggests a specific UN entry. A competent person must confirm it before the entry is used (DYN12).',
+      source: 'User confirmation', requiredIf: 'specific entry suggested from a ≥90 % component', feeds: ['14']
+    }));
+    s14.push(field({
+      id: 'envHazard', label: 'Environmental transport hazard', state: 'AUTO', type: 'auto',
+      value: T.envHazard, reason: 'Derived from the aquatic classification; marine-pollutant marking is carrier/mode dependent.', source: 'Transport engine', derives: ['§12'], feeds: ['14']
+    }));
+    s14.push(field({
+      id: 'specialPrec', label: 'Special precautions for the user', state: 'AUTO', type: 'auto',
+      value: T.special + ' ' + T.note, reason: 'Generated from the entry and hazard flags; confirm current modal regulations.', source: 'Transport engine', derives: ['§14.1'], feeds: ['14']
+    }));
+    secs.push({ no: 14, title: D.sectionTitle(R, 14), fields: s14, autoNote: 'UN candidate and PG are derived. N.O.S. technical names and a specific-entry choice are blocking confirmations.' });
+
+    /* ---------------- 15 ---------------- */
+    var s15 = [];
+    var prop65 = M.comps.filter(function (x) { return x.c.prop65; });
+    var seveso = M.comps.filter(function (x) { return x.c.seveso; });
+    s15.push(field({
+      id: 'euListings', label: 'EU / GB listings', state: 'AUTO', type: 'auto',
+      value: (eu || R === 'uk' ? 'REACH registered components; CLP classification applied. ' : 'EU/GB block inactive for the selected region. ') +
+        (seveso.length ? 'Seveso: ' + seveso.map(function (x) { return x.c.name + ' — ' + x.c.seveso; }).join('; ') + '. ' : 'No Seveso-named substance in the selected set. ') +
+        (M.comps.some(function (x) { return x.c.id === 'ammonium_nitrate'; }) ? 'Explosives-precursor restrictions may apply. ' : ''),
+      reason: 'Region-gated listing block. A listing is printed with its legal basis, not as a bare flag.',
+      source: 'Region overlay + component listings', derives: ['region', '§3'], feeds: ['15']
+    }));
+    s15.push(field({
+      id: 'usListings', label: 'US listings', state: 'AUTO', type: 'auto',
+      value: R === 'us' ? 'SARA 313: ' + (M.comps.filter(function (x) { return x.c.sara; }).map(function (x) { return x.c.name; }).join(', ') || 'none in the selected set') + '. Prop 65: ' + (prop65.map(function (x) { return x.c.name; }).join(', ') || 'none in the selected set') + '. RCRA: see §13.' : 'US block inactive for the selected region.',
+      reason: 'HCS 2024 / SARA / Prop 65 overlay. Prop 65 requires the warning text, not merely a listing.',
+      source: 'US overlay', derives: ['region', '§3'], feeds: ['15']
+    }));
+    s15.push(field({
+      id: 'caListings', label: 'Canada listings', state: 'AUTO', type: 'auto',
+      value: R === 'ca' ? 'DSL/CEPA status must be confirmed for each component. WHMIS 2015 classification follows HPR Schedule 1. Bilingual EN + FR is mandatory.' : 'Canada block inactive for the selected region.',
+      reason: 'Canadian HPR overlay. The engine cannot certify DSL status without a component-by-component check.',
+      source: 'Canada overlay', derives: ['region', '§3'], feeds: ['15']
+    }));
+    s15.push(field({
+      id: 'inListings', label: 'India listings', state: 'AUTO', type: 'auto',
+      value: R === 'india' ? 'MSIHC Schedule 9 / IS 17889: 2022. PESO licensing applies to flammable, oxidiser and corrosive storage. CMSR 2025 is a draft — never print "complied". HOWM 2016 categories apply to waste.' : 'India block inactive for the selected region.',
+      reason: 'India overlay. Draft CMSR is labelled draft, not complied.',
+      source: 'India overlay', derives: ['region', '§3'], feeds: ['15']
+    }));
+    s15.push(field({
+      id: 'nationalBlock', label: 'National / regional regulatory block', state: 'AUTO', type: 'auto',
+      value: RM.legal + '. ' + RM.note,
+      reason: 'Legal basis and national note for the selected market.',
+      source: 'Region overlay', derives: ['region'], feeds: ['15']
+    }));
+    s15.push(field({
+      id: 'prop65', label: 'California Prop 65 warning text', state: 'CONDITIONAL', active: R === 'us' && prop65.length > 0, type: 'textarea',
+      value: val(S, 'prop65', prop65.map(function (x) { return x.c.prop65Text; }).filter(Boolean).join('\n')),
+      reason: 'Prop 65 requires the warning text, not merely "listed". Required when a listed component is present in the US market.',
+      source: 'Component listing', requiredIf: 'US region and a Prop 65 component', feeds: ['15']
+    }));
+    s15.push(field({
+      id: 'reachRestrictions', label: 'REACH restrictions / authorisation', state: 'AUTO', type: 'auto',
+      value: eu || R === 'uk' ? 'Check Annex XVII entries for the components and the intended use. A consumer aerosol may trigger entry 40. No Annex XIV authorisation is loaded in this set; verify before issue.' : 'REACH block inactive for the selected region.',
+      reason: 'Region-gated restriction screen. The engine flags the aerosol/consumer case; it does not certify Annex XVII compliance.',
+      source: 'EU/GB overlay', derives: ['region', 'intended user', 'form'], feeds: ['15']
+    }));
+    s15.push(field({
+      id: 'cmrNote', label: 'CMR / nano / other notes', state: 'AUTO', type: 'auto',
+      value: (M.comps.some(function (x) { return x.c.iarc; }) ? 'IARC listing present: ' + M.comps.filter(function (x) { return x.c.iarc; }).map(function (x) { return x.c.name + ' (' + x.c.iarc + ')'; }).join('; ') + '. ' : '') + (S.nano === 'yes' ? 'Nanoform obligations apply; see §3 and §9. ' : '') + 'No CMR certification is implied by this draft.',
+      reason: 'Derived from component listings and the nanoform control.',
+      source: 'Component listings', derives: ['§3'], feeds: ['15']
+    }));
+    secs.push({ no: 15, title: D.sectionTitle(R, 15), fields: s15, autoNote: 'Region-gated listing block. Prop 65 warning text is a blocking conditional in the US.' });
+
+    /* ---------------- 16 ---------------- */
+    var s16 = [];
+    s16.push(field({
+      id: 'hText', label: 'Full H / EUH statement text', state: 'AUTO', type: 'auto',
+      value: M.hList.map(function (h) { return h.code + ' — ' + h.text; }).join('\n') || 'No H statements apply.',
+      reason: 'Full text of every derived H/EUH code, including target organs. This is the reference for the label abbreviations.',
+      source: 'Label engine', derives: ['§2'], feeds: ['16']
+    }));
+    s16.push(field({
+      id: 'pText', label: 'Full P statement text', state: 'AUTO', type: 'auto',
+      value: M.pAll.map(function (p) { return p + ' — ' + (D.P_TEXT[p] || 'statement text not loaded'); }).join('\n') || 'No P statements apply.',
+      reason: 'Full derived P set. The label subset is printed in §2.',
+      source: 'Label engine', derives: ['§2'], feeds: ['16']
+    }));
+    s16.push(field({
+      id: 'abbreviations', label: 'Abbreviations and acronyms', state: 'AUTO', type: 'auto',
+      value: 'ATE — acute toxicity estimate; SCL — specific concentration limit; OEL — occupational exposure limit; STOT SE — specific target organ toxicity, single exposure; PBT/vPvB — persistent, bioaccumulative and toxic / very persistent and very bioaccumulative; ED — endocrine disruptor; N.O.S. — not otherwise specified; PG — packing group; UFI — unique formula identifier; PCN — poison centre notification.',
+      reason: 'Standard reference block; no user input is required.',
+      source: 'Fixed glossary', derives: [], feeds: ['16']
+    }));
+    s16.push(field({
+      id: 'classificationMethod', label: 'Classification method per class', state: 'AUTO', type: 'auto',
+      value: M.hazards.map(function (h) { return h.label + ': ' + (h.arithmetic || h.basis || 'engine rule'); }).join('\n') || 'No classification derived.',
+      reason: 'The audit trail: each class shows its method and arithmetic. This is what a reviewer reads to reproduce the result.',
+      source: 'Derivation engine', derives: ['§2'], feeds: ['16']
+    }));
+    s16.push(field({
+      id: 'revisionDate', label: 'Revision date', state: 'REQUIRED', type: 'text',
+      value: val(S, 'revisionDate', D.today()),
+      reason: 'The SDS must carry a revision date. The engine supplies today\u2019s date but the issuer owns the revision control.',
+      source: 'User input', requiredIf: 'always', feeds: ['16']
+    }));
+    s16.push(field({
+      id: 'preparer', label: 'Prepared / approved by', state: 'REQUIRED', type: 'text',
+      value: val(S, 'preparer', 'Competent person (name)'),
+      reason: 'A named competent person is accountable for the classification and label. The engine is a drafting aid, not the signatory.',
+      source: 'User input', requiredIf: 'always', feeds: ['16']
+    }));
+    s16.push(field({
+      id: 'revisionNote', label: 'Revision note / changes', state: 'CONFIRM', type: 'textarea',
+      value: v(S, 'revisionNote', 'Initial issue generated by the dynamic mixture engine. Review the composition, measured flash point, OEL edition and regional overlay before release.'),
+      reason: 'A revision note is a competent-person confirmation. The engine cannot know what changed in the plant.',
+      source: 'User input', derives: ['revision history'], feeds: ['16'], stale: S.stale
+    }));
+    s16.push(field({
+      id: 'disclaimer', label: 'Disclaimer / limitations', state: 'AUTO', type: 'auto',
+      value: 'This SDS was generated from the selected component data, the supplied measured physical data and the regional overlay indicated above. It is a draft for competent-person review. The engine does not replace a laboratory determination, a DGSA, a poisons-centre opinion or the issuer\u2019s legal responsibility. Tier C component data are unverified.',
+      reason: 'Fixed limitation text. It is printed on every clean export.',
+      source: 'Fixed notice', derives: [], feeds: ['16']
+    }));
+    secs.push({ no: 16, title: D.sectionTitle(R, 16), fields: s16, autoNote: 'Full statement text, method and sign-off. The revision note is a confirmation, not an automatic claim.' });
+
+    return secs;
+  };
+
+  /* ---------------- assemble ---------------- */
+  D.buildSections = function (M) {
+    if (!M.transport) M.transport = transport(M);
+    var secs = D.part1(M).concat(D.part2(M));
+    secs.forEach(function (s) {
+      var c = { AUTO: 0, CONFIRM: 0, REQUIRED: 0, CONDITIONAL: 0, OPTIONAL: 0 };
+      s.fields.forEach(function (f) {
+        if (!f.active) { c.OPTIONAL++; return; }
+        c[f.state] = (c[f.state] || 0) + 1;
+      });
+      s.counts = c;
+      s.missing = s.fields.filter(function (f) { return f.missing; }).length;
+      s.stale = s.fields.filter(function (f) { return f.stale; }).length;
+      s.blocked = s.missing > 0;
+      s.review = !s.blocked && (s.stale > 0 || c.CONFIRM > 0);
+      s.status = s.blocked ? 'blocked' : (s.stale > 0 ? 'review' : 'ok');
+    });
+    M.sections = secs;
+    return secs;
+  };
+
+  /* ---------------- DYN validation ---------------- */
+  D.validate = function (M) {
+    var secs = M.sections || D.buildSections(M);
+    var S = M.S, R = M.region;
+    function fld(no, id) {
+      var s = secs.filter(function (x) { return x.no === no; })[0];
+      return s ? s.fields.filter(function (f) { return f.id === id; })[0] : null;
+    }
+    function fv(no, id) { var f = fld(no, id); return f ? String(f.value == null ? '' : f.value) : ''; }
+    function R2(id, status, evidence, remedy, section) {
+      var meta = D.DYN.filter(function (x) { return x.id === id; })[0] || { title: id, short: '' };
+      return { id: id, title: meta.title, status: status, evidence: evidence, remedy: remedy, section: section };
+    }
+    var rules = [];
+
+    /* explicit required-field gate: active REQUIRED / CONDITIONAL fields with no value */
+    var missingFields = [];
+    secs.forEach(function (s) {
+      s.fields.forEach(function (f) {
+        if (f.missing) missingFields.push({ no: s.no, label: f.label });
+      });
+    });
+    rules.push({
+      id: 'REQ', title: 'Required field missing',
+      status: missingFields.length ? 'fail' : 'pass',
+      evidence: missingFields.length
+        ? missingFields.length + ' active required/conditional field' + (missingFields.length === 1 ? '' : 's') + ' empty: ' + missingFields.slice(0, 8).map(function (m) { return '§' + m.no + ' ' + m.label; }).join('; ') + (missingFields.length > 8 ? ' …' : '') + '.'
+        : 'Every active required/conditional field has a value.',
+      remedy: missingFields.length ? 'Complete the listed fields. Both PDF exports stay blocked until they are filled.' : 'No action.',
+      section: missingFields.length ? missingFields[0].no : 1
+    });
+
+    var sumBad = M.sum > 100.5 || (Math.abs(M.sum - 100) > 0.5 && !M.balanceKnown);
+    rules.push(R2('DYN1', sumBad ? 'fail' : 'pass',
+      'Σ = ' + D.fmt(M.sum, 2) + ' %; balance = ' + D.fmt(M.balance, 2) + ' %; nature = ' + S.balance + '.',
+      sumBad ? (M.sum > 100.5 ? 'Normalise the composition (total exceeds 100.5 %).' : 'Declare the balance nature or normalise the composition.') : 'Within 100 ± 0.5 or a declared balance closes the gap.', 3));
+
+    rules.push(R2('DYN2', (M.physical.required && M.physical.flash == null) ? 'fail' : 'pass',
+      M.physical.required ? 'Flammable components present; measured flash point = ' + (M.physical.flash == null ? 'MISSING' : D.fmt(M.physical.flash, 1) + ' °C') + '.' : 'No flammable-liquid mixture requiring a measured flash point.',
+      'Enter the measured mixture flash point and method in the control rail before export.', 9));
+
+    var override = fv(1, 'classificationOverride') || (S.fields.classificationOverride || '');
+    var ovReason = fv(2, 'overrideReason') || (S.fields.overrideReason || '');
+    rules.push(R2('DYN3', (override && !ovReason) ? 'fail' : 'pass',
+      override ? (ovReason ? 'Classification override recorded with a reason.' : 'Classification override present without a reason.') : 'Engine output is used without an override.',
+      'Add an override reason or clear the override text.', 2));
+
+    rules.push(R2('DYN4', 'pass', 'All AUTO boxes are rendered read-only; no silent edit is possible in this interface.', 'Do not introduce an editable path for an AUTO box.', 2));
+
+    var stale = [];
+    secs.forEach(function (s) { s.fields.forEach(function (f) { if (f.stale) stale.push('§' + s.no + ' ' + f.label); }); });
+    rules.push(R2('DYN5', stale.length ? 'warn' : 'pass',
+      stale.length ? 'Stale confirmations after an upstream change: ' + stale.slice(0, 4).join(', ') + (stale.length > 4 ? ' …' : '') : 'No stale downstream confirmation.',
+      'Re-review the amber CONFIRM fields, or use "Accept all suggestions" after checking.', 2));
+
+    var storageBad = M.storage.conflict || (!M.storage.ambientOK && !fv(7, 'controlledArrangement').trim());
+    rules.push(R2('DYN6', storageBad ? 'fail' : 'pass',
+      M.storage.conflict ? 'No common storage band: ' + M.storage.sentences[0] : (!M.storage.ambientOK ? 'Site ambient ' + S.ambientMin + '–' + S.ambientMax + ' °C is outside the band ' + D.fmt(M.storage.lo, 0) + '–' + D.fmt(M.storage.hi, 0) + ' °C.' : 'Site ambient is inside the derived band ' + D.fmt(M.storage.lo, 0) + '–' + D.fmt(M.storage.hi, 0) + ' °C.'),
+      storageBad ? (M.storage.conflict ? 'Segregate incompatible components or change the composition.' : 'State the controlled storage arrangement in §7.2.') : 'No action.', 7));
+
+    rules.push(R2('DYN7', M.packaging.ok ? 'pass' : 'fail',
+      M.packaging.ok ? 'Packaging ' + M.packaging.material + ' has no seeded incompatibility.' : M.packaging.issues.map(function (x) { return x.text; }).join(' '),
+      M.packaging.ok ? 'Confirm material compatibility with the packaging supplier.' : 'Select HDPE/glass or a compatible lined container.', 7));
+
+    var pAll = M.pAll;
+    var dust = S.form === 'powder' || S.form === 'solid';
+    var formBad = dust ? pAll.indexOf('P261') >= 0 : pAll.indexOf('P260') >= 0;
+    rules.push(R2('DYN8', formBad ? 'fail' : 'pass',
+      formBad ? 'Physical-form P-code mismatch: ' + (dust ? 'P261 vapour wording on a powder.' : 'P260 dust wording on a liquid/paste.') : 'P-code wording matches the ' + S.form + ' form (' + (dust ? 'P260 dust instruction' : 'P261 mist/vapour instruction') + ').',
+      'Use P260 for a powder and P261 for a liquid/paste; never mix them.', 2));
+
+    var media = fv(5, 'media').toLowerCase();
+    var waterBad = M.flags.waterReactive && /(use water|water spray|water fog|water jet)/.test(media) && !/(do not use water|water\s*[—–-]\s*do not)/.test(media);
+    rules.push(R2('DYN9', waterBad ? 'fail' : 'pass',
+      waterBad ? '§5.1 permits water while a component is water-reactive.' : (M.flags.waterReactive ? 'Water-reactive flag present; §5.1 says water is unsuitable.' : 'No water-reactive conflict detected.'),
+      waterBad ? 'Remove water from the media; state "water — do not use".' : 'No action.', 5));
+
+    var incompat = fv(10, 'incompatText').trim(), mirror = fv(10, 'incompatMirror').trim();
+    var mirrorBad = incompat && !mirror;
+    rules.push(R2('DYN10', mirrorBad ? 'fail' : 'pass',
+      mirrorBad ? '§10.3 is populated but §10.5 is empty.' : '§10.3 and §10.5 mirror each other.',
+      'Copy the incompatibility text into §10.5.', 10));
+
+    var targetBad = M.hList.some(function (h) { return (h.code === 'H370' || h.code === 'H371') && !/\(.+\)/.test(h.text); });
+    rules.push(R2('DYN11', targetBad ? 'fail' : 'pass',
+      targetBad ? 'H370/H371 printed without target organs.' : 'H370/H371 name the target organs, or are not present.',
+      'Name the target organ from the component SCL data.', 2));
+
+    var tech = fv(14, 'technicalNames').trim();
+    var transBad = (M.transport.nos && !tech) || (M.transport.needConfirm && !S.fields.specificConfirm);
+    rules.push(R2('DYN12', transBad ? 'fail' : 'pass',
+      M.transport.nos ? ('N.O.S. entry; technical names ' + (tech ? 'present: ' + tech : 'MISSING') + '.') : (M.transport.needConfirm ? 'Specific entry suggested; ' + (S.fields.specificConfirm ? 'confirmed.' : 'not confirmed.') : 'No N.O.S. or unconfirmed specific entry.'),
+      transBad ? 'Print the technical names or confirm the specific entry.' : 'Confirm the entry against the current modal regulations.', 14));
+
+    var oel = fv(8, 'oelTable').trim();
+    rules.push(R2('DYN13', (M.hazards.length && !oel) ? 'fail' : 'pass',
+      oel ? '§8.1 contains component OEL data / non-statutory notation.' : '§8.1 is empty for a hazardous mixture.',
+      'Populate the OEL table or state NON-STATUTORY explicitly.', 8));
+
+    var oelAuth = fv(8, 'oelAuthority');
+    var authBad = oelAuth && !(/authority|OSHA|ACGIH|EH40|TRGS|INSST|IOELV|IS 17889|provincial|NIOSH/i.test(oelAuth) && /20\d\d/.test(oelAuth));
+    rules.push(R2('DYN14', authBad ? 'fail' : 'pass',
+      authBad ? 'OEL is presented without a recognisable authority + edition/date.' : 'OEL authority and edition/date are present: ' + oelAuth.slice(0, 120) + '.',
+      'Add the authority, edition and access date.', 8));
+
+    var ateBand = ateInBand(M);
+    var woe = fv(11, 'woe').trim();
+    rules.push(R2('DYN15', (ateBand && !woe) ? 'fail' : 'pass',
+      ateBand ? ('A calculated ATE sits inside a category band but the mixture is not classified; weight-of-evidence ' + (woe ? 'recorded.' : 'justification MISSING.')) : 'No calculated ATE sits inside a category band while unclassified.',
+      ateBand ? 'Supply the weight-of-evidence justification in §11.2 or classify at the calculated category.' : 'No action.', 11));
+
+    rules.push(R2('DYN16', M.tierC.some(function (c) { return !c.confirmed; }) ? 'fail' : 'pass',
+      M.tierC.length ? 'Tier C components: ' + M.tierC.map(function (c) { return c.name + (c.confirmed ? ' (confirmed)' : ' (unconfirmed)'); }).join(', ') : 'No Tier C component selected.',
+      'Confirm the user-supplied component data in the Library view, or replace it with a verified record.', 3));
+
+    rules.push(R2('DYN17', (S.productType === 'substance' && M.euh.indexOf('EUH210') >= 0) ? 'warn' : 'pass',
+      S.productType === 'substance' && M.euh.indexOf('EUH210') >= 0 ? 'EUH210 (mixture-only statement) is present on a substance.' : 'EUH210 is not applied to a substance.',
+      'Remove EUH210 from a substance label; it is a mixture statement.', 2));
+
+    var rationale = fv(2, 'labelRationale').trim();
+    rules.push(R2('DYN18', (M.pAll.length > 6 && !rationale) ? 'warn' : 'pass',
+      M.pAll.length > 6 ? ('Derived P set has ' + M.pAll.length + ' statements; rationale ' + (rationale ? 'recorded.' : 'MISSING.')) : 'Derived P set is within the six-statement prudence rule.',
+      'Record the label-selection rationale or use the default rule.', 2));
+
+    var na = fv(9, 'naProperties');
+    rules.push(R2('DYN19', /no data/i.test(na) && /not applicable/i.test(na) && !/not applicable/i.test(na.split(/no data/i)[0]) ? 'warn' : 'pass',
+      /not applicable/i.test(na) ? 'Physically impossible properties are labelled "not applicable", not "no data".' : 'Review the "no data" / "not applicable" distinction in §9.',
+      'Replace "no data" with "not applicable" for a property the form cannot have.', 9));
+
+    var pairBad = false;
+    if (M.pairs.length) {
+      pairBad = !incompat || !mirror || M.pairs.some(function (p) { return incompat.indexOf(p.a) < 0 || incompat.indexOf(p.b) < 0; });
+    }
+    rules.push(R2('DYN20', pairBad ? 'fail' : 'pass',
+      M.pairs.length ? (pairBad ? 'A documented pair is missing from the §10 text.' : 'Every documented pair is written into §10.3 and §10.5.') : 'No documented cross-component pair selected.',
+      pairBad ? 'Restore the missing pair(s) to §10.3 and §10.5.' : 'No action.', 10));
+
+    var fails = rules.filter(function (r) { return r.status === 'fail'; });
+    var warns = rules.filter(function (r) { return r.status === 'warn'; });
+    var acks = S.acks || {};
+    rules.forEach(function (r) { r.ack = r.status === 'warn' ? (acks[r.id] || null) : null; });
+    var unacked = warns.filter(function (r) { return !r.ack; });
+    var out = {
+      rules: rules,
+      fails: fails.length,
+      warns: warns.length,
+      missing: missingFields.length,
+      unacked: unacked.length,
+      blocking: fails.length + missingFields.length + unacked.length,
+      passes: rules.filter(function (r) { return r.status === 'pass'; }).length,
+      exportable: fails.length === 0 && missingFields.length === 0 && unacked.length === 0
+    };
+    M.validation = out;
+    return out;
+  };
+
+  /* ---------------- acceptance fixtures ---------------- */
+  function testState(comps, opts) {
+    var st = D.defaultState();
+    st.components = comps;
+    st.region = (opts && opts.region) || 'global';
+    st.productType = 'mixture';
+    st.form = (opts && opts.form) || 'liquid';
+    st.flash = opts && Object.prototype.hasOwnProperty.call(opts, 'flash') ? opts.flash : -18;
+    st.flashMethod = 'closed cup (ASTM D56)';
+    st.balance = (opts && opts.balance) || 'unknown';
+    st.fields = st.fields || {};
+    if (opts && opts.fields) Object.keys(opts.fields).forEach(function (k) { st.fields[k] = opts.fields[k]; });
+    return st;
+  }
+  function hasAll(arr, list) { return list.every(function (x) { return arr.indexOf(x) >= 0; }); }
+  function hasNone(arr, list) { return list.every(function (x) { return arr.indexOf(x) < 0; }); }
+  function hasHCode(m, code) {
+    return m.hCodes.some(function (x) { return String(x).split('+').indexOf(code) >= 0; });
+  }
+
+  D.fixtures = {
+    ae: function () { return testState([{ id: 'acetone', pct: 70, mode: 'exact' }, { id: 'ethanol', pct: 30, mode: 'exact' }], { flash: -18 }); },
+    aem: function () { return testState([{ id: 'acetone', pct: 60, mode: 'exact' }, { id: 'ethanol', pct: 38, mode: 'exact' }, { id: 'methanol', pct: 2, mode: 'exact' }], { flash: -18 }); },
+    h2o2: function (pct) { return testState([{ id: 'h2o2', pct: pct, mode: 'exact' }], { flash: '', balance: 'water', fields: { wasteCode: '16 09 03*' } }); },
+    meoh: function (pct) { return testState([{ id: 'acetone', pct: 100 - pct, mode: 'exact' }, { id: 'methanol', pct: pct, mode: 'exact' }], { flash: -18 }); }
+  };
+
+  D.runTests = function () {
+    var out = [];
+    function push(id, title, pass, detail) { out.push({ id: id, title: title, pass: pass, detail: detail }); }
+
+    var ae = D.compute(D.fixtures.ae());
+    var aeOk = hasAll(ae.hCodes, ['H225', 'H319', 'H336', 'EUH066']) && ae.hCodes.length === 4 && ae.signal === 'Danger' && ae.pictos.join(',') === 'GHS02,GHS07' && !ae.acute.any;
+    push('ae', 'Acetone 70 / ethanol 30', aeOk, 'H: ' + ae.hCodes.join(', ') + ' · signal ' + ae.signal + ' · ' + ae.pictos.join(' + ') + ' · acute ' + (ae.acute.any ? 'calculated' : 'not classified'));
+
+    var aem = D.compute(D.fixtures.aem());
+    var oral = (aem.acute.routes.filter(function (r) { return r.route === 'oral'; })[0] || {}).ate;
+    var vap = (aem.acute.routes.filter(function (r) { return r.route === 'vapour'; })[0] || {}).ate;
+    var derm = (aem.acute.routes.filter(function (r) { return r.route === 'dermal'; })[0] || {}).ate;
+    var aemOk = Math.abs(oral - 5005) < 30 && Math.abs(vap - 155) < 3 && Math.abs(derm - 15005) < 40 && hasNone(aem.hCodes, ['H370', 'H371']) && hasAll(aem.hCodes, ['H225', 'H319', 'H336', 'EUH066']);
+    push('aem', 'Acetone 60 / ethanol 38 / methanol 2', aemOk, 'ATE oral ' + D.fmt(oral, 1) + ' · vapour ' + D.fmt(vap, 1) + ' · dermal ' + D.fmt(derm, 1) + ' · H: ' + aem.hCodes.join(', '));
+
+    var h30 = D.compute(D.fixtures.h2o2(30));
+    var h35 = D.compute(D.fixtures.h2o2(35));
+    var h50 = D.compute(D.fixtures.h2o2(50));
+    var h70 = D.compute(D.fixtures.h2o2(70));
+    var hOk = hasAll(h30.hCodes, ['H318', 'H400']) && hasNone(h30.hCodes, ['H272', 'H314', 'H335']) &&
+      h35.hCodes.indexOf('H335') >= 0 && h50.hCodes.indexOf('H272') >= 0 && h50.hCodes.indexOf('H314') >= 0 &&
+      h70.hCodes.indexOf('H271') >= 0 && h70.hCodes.indexOf('H314') >= 0;
+    push('h2o2', 'H₂O₂ SCL ladder', hOk,
+      '30 %: ' + h30.hCodes.join(', ') + '\n35 %: ' + h35.hCodes.join(', ') + '\n50 %: ' + h50.hCodes.join(', ') + '\n70 %: ' + h70.hCodes.join(', '));
+
+    var m3 = D.compute(D.fixtures.meoh(3)), m10 = D.compute(D.fixtures.meoh(10)), m16 = D.compute(D.fixtures.meoh(16)), m34 = D.compute(D.fixtures.meoh(34));
+    var mOk = m3.hCodes.indexOf('H371') >= 0 && m10.hCodes.indexOf('H370') >= 0 && m10.pictos.indexOf('GHS08') >= 0 && hasHCode(m16, 'H332') && hasHCode(m34, 'H301');
+    push('meoh', 'Methanol ladder in acetone', mOk,
+      '3 %: ' + m3.hCodes.join(', ') + '\n10 %: ' + m10.hCodes.join(', ') + '\n16 %: ' + m16.hCodes.join(', ') + '\n34 %: ' + m34.hCodes.join(', '));
+
+    return out;
+  };
+})();

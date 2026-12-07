@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dynamic Mixture SDS Engine - Sections 1-16</title>
+<meta name="description" content="Composition-driven SDS authoring for substances and mixtures: live GHS classification, SCL and ATE arithmetic, cascading Sections 1-16, and region-aware clean PDF export.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/css/tom-select.min.css">
+<link rel="stylesheet" href="sds-theme.css?v=2026c">
+<link rel="stylesheet" href="sds-dynamic.css?v=2026f">
+</head>
+<body>
+
+<header class="hero">
+  <div class="hero-in">
+    <div>
+      <div class="kicker-row">
+        <span class="kicker">SDS Sections 1-16 · dynamic mixture engine</span>
+        <span class="pill" id="regionPill">Global / GHS</span>
+      </div>
+      <h1>Composition-driven SDS authoring
+        <span>Choose any combination of components, set percentages, and watch the classification, label, first aid, storage, transport and waste sections re-derive together.</span>
+      </h1>
+      <div class="facts">
+        <span id="factComponents">Components: —</span>
+        <span id="factSchema">Schema: —</span>
+        <span id="factHazards">H statements: —</span>
+        <span id="factStatus">Draft: —</span>
+      </div>
+      <div class="hero-actions">
+        <button class="btn btn-primary" id="btnExportClean" type="button">Download clean SDS (PDF)</button>
+        <button class="btn" id="btnExportAudit" type="button">Audit report (PDF)</button>
+        <button class="btn btn-ghost" id="btnReset" type="button">Reset demo</button>
+      </div>
+    </div>
+  </div>
+</header>
+
+<nav class="navbar" id="mainNav" aria-label="Application views">
+  <div class="nav-in">
+    <button class="nav-btn active" data-view="builder" type="button">Builder</button>
+    <button class="nav-btn" data-view="sections" type="button">Sections 1-16</button>
+    <button class="nav-btn" data-view="validation" type="button">Validation</button>
+    <button class="nav-btn" data-view="library" type="button">Library &amp; reactivity</button>
+    <button class="nav-btn" data-view="matrix" type="button">Matrix</button>
+    <button class="nav-btn" data-view="regions" type="button">Regions</button>
+    <button class="nav-btn" data-view="guide" type="button">How to use</button>
+  </div>
+</nav>
+
+<div class="dyn-toolbar">
+  <div class="dyn-toolbar-in">
+    <span class="tool-status" id="toolStatus"><span class="dot"></span><span id="toolStatusText">Checking draft</span></span>
+    <span class="pill" id="schemaPill">—</span>
+    <span class="pill" id="cascadePill">Cascade: 0 updates</span>
+    <span class="spacer"></span>
+    <div class="toolbar-actions" style="display:flex;gap:7px;flex-wrap:wrap">
+      <button class="btn btn-sm" id="btnExportClean2" type="button">Clean PDF</button>
+      <button class="btn btn-sm" id="btnExportAudit2" type="button">Audit PDF</button>
+    </div>
+  </div>
+</div>
+
+<div class="dyn-wrap">
+
+  <!-- ================= BUILDER ================= -->
+  <div class="view" id="view-builder">
+    <div class="dyn-grid">
+      <aside class="rail" id="controlRail" aria-label="Product setup controls">
+        <div class="rail-head">
+          <b>Product setup</b>
+          <span>Nineteen controls. Each badge counts the fields that re-derive when it changes.</span>
+        </div>
+        <div class="rail-groups" id="railGroups"></div>
+        <div class="rail-foot">
+          <div>Data confidence: <b id="railTier">A / B / C</b></div>
+          <div style="margin-top:3px">AUTO boxes are locked. Amber boxes need a person. Magenta boxes block export.</div>
+        </div>
+      </aside>
+
+      <main>
+        <section class="dcard" id="composerCard">
+          <div class="dcard-head">
+            <h3>1 · Composition</h3>
+            <span class="sub" id="composerSub">Pick components, set percentages, close the balance.</span>
+            <span class="spacer"></span>
+            <span class="pill" id="componentCount">0 components</span>
+          </div>
+          <div class="dcard-body">
+            <div class="add-wrap">
+              <select id="addComp" aria-label="Add a component"></select>
+              <button class="btn" id="btnAddCustom" type="button">Add unlisted component</button>
+              <button class="btn-ghost" id="btnClearBlend" type="button">New blend</button>
+            </div>
+            <div class="comp-list" id="compList"></div>
+            <div class="sum-strip" aria-live="polite">
+              <div class="sum-num" id="sumValue">0,00 %</div>
+              <div class="sum-track"><div class="sum-fill" id="sumFill"></div></div>
+              <div class="sum-side" id="sumSide">Σ of components</div>
+            </div>
+            <div class="balance-bar" id="balanceBar">
+              <div>
+                <label for="balanceSel">Nature of the balance</label>
+                <select id="balanceSel" data-ctrl="balance" aria-label="Nature of the balance">
+                  <option value="unknown">Unknown — blocks export</option>
+                  <option value="water">Water</option>
+                  <option value="inert">Inert carrier</option>
+                  <option value="organic">Non-hazardous organic</option>
+                </select>
+              </div>
+              <button class="btn btn-sm" id="normaliseBtn" type="button">Normalise to 100 %</button>
+              <span class="hint" id="balanceHint">If Σ is outside 100 ± 0.5, the gap must be declared.</span>
+            </div>
+            <div class="demo-row">
+              <button class="btn-xs" data-demo="ae" type="button">Acetone 70 / ethanol 30</button>
+              <button class="btn-xs" data-demo="aem" type="button">+ Methanol 2 %</button>
+              <button class="btn-xs" data-demo="h2o2-30" type="button">H₂O₂ 30 %</button>
+              <button class="btn-xs" data-demo="h2o2-35" type="button">H₂O₂ 35 %</button>
+              <button class="btn-xs" data-demo="h2o2-50" type="button">H₂O₂ 50 %</button>
+              <button class="btn-xs" data-demo="h2o2-70" type="button">H₂O₂ 70 %</button>
+              <button class="btn-xs" data-demo="caustic" type="button">Add NaOH 50 %</button>
+              <button class="btn-xs" data-demo="caustic-h2o2" type="button">NaOH + H₂O₂ (conflict)</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="dcard" id="labelCard">
+          <div class="dcard-head">
+            <h3>2 · Classification &amp; label</h3>
+            <span class="sub">Derived from composition, SCL bands, ATE and measured physical data</span>
+            <span class="spacer"></span>
+            <span class="state-legend">
+              <span class="chip-state auto" title="Locked. Derived by the engine.">AUTO · locked</span>
+              <span class="chip-state confirm" title="Editable suggestion. Requires review.">SUGGESTED · confirm</span>
+            </span>
+          </div>
+          <div class="dcard-body" id="classificationPanel"></div>
+        </section>
+
+        <section class="dcard" id="contextCard">
+          <div class="dcard-head">
+            <h3>3 · Storage, reactivity &amp; export gate</h3>
+            <span class="sub">The same composition, read through §7, §10 and the validation rules</span>
+            <span class="spacer"></span>
+            <button class="btn-ghost btn-sm" id="btnOpenVal" type="button">Open validation</button>
+          </div>
+          <div class="dcard-body" id="contextPanel"></div>
+        </section>
+
+        <section class="dcard" id="ledgerCard">
+          <div class="dcard-head">
+            <h3>4 · Section automation ledger</h3>
+            <span class="sub">What is locked, what needs a person, and where it goes next</span>
+            <span class="spacer"></span>
+            <span class="hint">Click a row to open the section.</span>
+          </div>
+          <div class="dcard-body" id="ledgerPanel"></div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- ================= SECTIONS ================= -->
+  <div class="view hidden" id="view-sections">
+    <div class="dcard">
+      <div class="dcard-head">
+        <h3>Sections 1-16 · generated authoring record</h3>
+        <span class="sub" id="sectionsSub">—</span>
+        <span class="spacer"></span>
+        <button class="btn btn-sm" id="btnAcceptAll" type="button">Accept all suggestions</button>
+        <button class="btn-ghost btn-sm" id="btnBackBuilder" type="button">Back to builder</button>
+      </div>
+      <div class="dcard-body">
+        <div class="state-legend" style="margin-bottom:8px">
+          <span class="chip-state auto">AUTO · locked</span>
+          <span class="chip-state confirm">SUGGESTED · confirm</span>
+          <span class="chip-state required">REQUIRED</span>
+          <span class="chip-state conditional">REQUIRED IF…</span>
+          <span class="chip-state optional">OPTIONAL</span>
+          <span class="chip-state stale">STALE · re-review</span>
+        </div>
+        <div class="secnav-dyn" id="secNav" aria-label="Jump to section"></div>
+        <div id="sectionsWrap"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= VALIDATION ================= -->
+  <div class="view hidden" id="view-validation">
+    <div class="export-gate" id="exportGate"></div>
+    <div class="val-summary" id="valSummary"></div>
+    <div class="dcard">
+      <div class="dcard-head"><h3>DYN rule set</h3><span class="sub">Every failure blocks export; warnings require a recorded decision.</span></div>
+      <div class="dcard-body"><div class="val-list" id="valList"></div></div>
+    </div>
+    <div class="dcard">
+      <div class="dcard-head">
+        <h3>Acceptance test bench</h3>
+        <span class="sub">The supplied fixtures are re-run against the live engine.</span>
+        <span class="spacer"></span>
+        <button class="btn btn-sm" id="btnRunTests" type="button">Run tests</button>
+      </div>
+      <div class="dcard-body"><div class="test-grid" id="testGrid"></div></div>
+    </div>
+  </div>
+
+  <!-- ================= LIBRARY ================= -->
+  <div class="view hidden" id="view-library">
+    <div class="note-box">
+      <b>Tier A</b> verified supplier SDS / harmonised entry · <b>Tier B</b> established public data, verify current edition ·
+      <b>Tier C</b> user-supplied and unverified. Tier C results inherit the flag and cannot be exported as authoritative until confirmed.
+    </div>
+    <div class="dcard">
+      <div class="dcard-head">
+        <h3>Component library</h3>
+        <span class="sub">Search name, synonym, CAS, EC or Index number</span>
+        <span class="spacer"></span>
+        <button class="btn btn-primary btn-sm" id="btnAddCustom2" type="button">Add unlisted component</button>
+      </div>
+      <div class="dcard-body">
+        <div class="lib-toolbar">
+          <input type="search" id="libSearch" placeholder="Search the seeded library…" aria-label="Search components">
+          <select id="libFilter" aria-label="Filter by tier">
+            <option value="">All tiers</option>
+            <option value="A">Tier A</option>
+            <option value="B">Tier B</option>
+            <option value="C">Tier C</option>
+          </select>
+          <span class="pill" id="libCount">—</span>
+        </div>
+        <div id="libList"></div>
+      </div>
+    </div>
+    <div class="dcard">
+      <div class="dcard-head"><h3>Storage constraints &amp; special handling</h3><span class="sub">Seeded from the component records</span></div>
+      <div class="dcard-body tbl-wrap"><table class="dtbl" id="libStorage"></table></div>
+    </div>
+  </div>
+
+  <!-- ================= MATRIX ================= -->
+  <div class="view hidden" id="view-matrix">
+    <div class="note-box">
+      The matrix is symmetric. <b>HIGH</b> = documented fire/explosion risk; <b>EXO</b> = documented exothermic reaction;
+      <b>?</b> = no data — never read that as compatible.
+    </div>
+    <div class="dcard">
+      <div class="dcard-head"><h3>Selected-component incompatibility matrix</h3><span class="sub">Seeded only from documented pairs</span></div>
+      <div class="dcard-body" id="matrixWrap"></div>
+    </div>
+    <div class="dcard">
+      <div class="dcard-head"><h3>Documented pairs written into §10.3 / §10.5</h3><span class="sub">DYN20 checks that every pair survives editing</span></div>
+      <div class="dcard-body" id="pairsWrap"></div>
+    </div>
+    <div class="two-col">
+      <div class="dcard" style="margin-bottom:0">
+        <div class="dcard-head"><h3>Storage band</h3><span class="sub">Intersection, not average</span></div>
+        <div class="dcard-body" id="storageWrap"></div>
+      </div>
+      <div class="dcard" style="margin-bottom:0">
+        <div class="dcard-head"><h3>Packaging check</h3><span class="sub">DYN7</span></div>
+        <div class="dcard-body" id="packWrap"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= REGIONS ================= -->
+  <div class="view hidden" id="view-regions">
+    <div class="note-box">
+      Selecting a region swaps the schema, legal basis, language obligation, OEL authority, waste-code system, transport columns,
+      §15 block and emergency route. Denominators are computed from the schema registry, never hardcoded.
+    </div>
+    <div class="region-grid" id="regionCards"></div>
+    <div class="dcard" style="margin-top:14px">
+      <div class="dcard-head"><h3>Region overlay comparison</h3><span class="sub">Computed leaf-field counts</span></div>
+      <div class="dcard-body tbl-wrap"><table class="dtbl" id="regionTable"></table></div>
+    </div>
+  </div>
+
+  <!-- ================= GUIDE ================= -->
+  <div class="view hidden" id="view-guide">
+    <div class="dcard">
+      <div class="dcard-head"><h3>How this engine works</h3><span class="sub">Plain language, no file names</span></div>
+      <div class="dcard-body">
+        <div class="two-col">
+          <div>
+            <h4 style="font-size:12px;margin-bottom:6px">Six steps</h4>
+            <ol class="small" style="padding-left:18px;margin:0;line-height:1.7">
+              <li><b>Set the market and product type.</b> The schema and legal layer change immediately.</li>
+              <li><b>Pick components.</b> Search by name, synonym, CAS, EC or Index number. Set exact, range or trade-secret percentages.</li>
+              <li><b>Close the balance.</b> If the composition does not total 100, declare water, inert carrier, non-hazardous organic or unknown. Unknown blocks export.</li>
+              <li><b>Enter the measured physical data.</b> A flammable-liquid mixture needs a measured flash point and method; component flash points are indicative only.</li>
+              <li><b>Review the amber boxes.</b> Locked cyan boxes are derived. Amber boxes are suggestions that a competent person must accept or amend. Magenta boxes block export.</li>
+              <li><b>Export a clean SDS.</b> Every failing DYN rule blocks the clean PDF. The audit PDF keeps the arithmetic, provenance and validation record.</li>
+            </ol>
+          </div>
+          <div>
+            <h4 style="font-size:12px;margin-bottom:6px">The five field states</h4>
+            <div class="stack">
+              <div><span class="chip-state auto">AUTO · locked</span> <span class="small muted">Derived and read-only. The arithmetic is visible in the inspector.</span></div>
+              <div><span class="chip-state confirm">SUGGESTED · confirm</span> <span class="small muted">Editable. A change after an upstream update shows STALE until re-reviewed.</span></div>
+              <div><span class="chip-state required">REQUIRED</span> <span class="small muted">Only the issuer knows it. Empty blocks export.</span></div>
+              <div><span class="chip-state conditional">REQUIRED IF…</span> <span class="small muted">Becomes blocking when its trigger fires; otherwise greyed as optional.</span></div>
+              <div><span class="chip-state optional">OPTIONAL</span> <span class="small muted">Never blocks. Printed only when non-empty.</span></div>
+            </div>
+          </div>
+        </div>
+        <hr class="hr">
+        <div class="two-col">
+          <div>
+            <h4 style="font-size:12px;margin-bottom:6px">What is deliberately not automatic</h4>
+            <ul class="small" style="padding-left:18px;margin:0;line-height:1.7">
+              <li>The measured mixture flash point and initial boiling point.</li>
+              <li>The legal entity, UFI, local-language translation and 24-hour emergency number.</li>
+              <li>The waste code (a generator determination) and the transport entry sign-off.</li>
+              <li>The competent-person confirmation of suggested text and site controls.</li>
+              <li>Any statement for a component with no verified data. The engine prints “no data”, not a guess.</li>
+            </ul>
+          </div>
+          <div>
+            <h4 style="font-size:12px;margin-bottom:6px">Known limits</h4>
+            <ul class="small" style="padding-left:18px;margin:0;line-height:1.7">
+              <li>Non-English regions get local section titles and label signal words, but the technical narrative remains English until a translator supplies the local SDS.</li>
+              <li>The seeded OEL values are a working set; verify the edition and the provincial/national value before issue.</li>
+              <li>Custom components are Tier C until confirmed. The engine does not certify their classification.</li>
+              <li>This is a drafting instrument, not a substitute for a laboratory, a DGSA or the issuer’s legal review.</li>
+            </ul>
+          </div>
+        </div>
+        <hr class="hr">
+        <h4 style="font-size:12px;margin-bottom:6px">Acceptance fixtures</h4>
+        <div id="guideTests" class="test-grid"></div>
+      </div>
+    </div>
+  </div>
+
+</div><!-- /dyn-wrap -->
+
+<dialog class="dlg" id="inspector">
+  <div class="dlg-head"><h3 id="inspectorTitle">Why this field</h3><button class="icon-btn" data-close="inspector" type="button" aria-label="Close">×</button></div>
+  <div class="dlg-body" id="inspectorBody"></div>
+  <div class="dlg-foot"><button class="btn" data-close="inspector" type="button">Close</button></div>
+</dialog>
+
+<dialog class="dlg" id="customDialog">
+  <form id="customForm" method="dialog">
+    <div class="dlg-head"><h3>Add an unlisted component</h3><button class="icon-btn" data-close="customDialog" type="button" aria-label="Close">×</button></div>
+    <div class="dlg-body">
+      <div class="note-box warn"><b>Tier C.</b> User-supplied data is unverified. Every derived result inherits the Tier C flag and cannot be exported as authoritative until you confirm the record in the library.</div>
+      <div class="form-grid">
+        <div><label for="cfName">Component name *</label><input id="cfName" name="name" required></div>
+        <div><label for="cfCas">CAS number</label><input id="cfCas" name="cas" placeholder="e.g. 67-64-1"></div>
+        <div><label for="cfEc">EC number</label><input id="cfEc" name="ec"></div>
+        <div><label for="cfIndex">Index number</label><input id="cfIndex" name="index"></div>
+        <div class="full"><label for="cfSyn">Synonyms (comma separated)</label><input id="cfSyn" name="synonyms"></div>
+        <div><label for="cfFormula">Formula</label><input id="cfFormula" name="formula"></div>
+        <div><label for="cfMw">Molecular weight</label><input id="cfMw" name="mw"></div>
+        <div><label for="cfForm">Physical form</label><select id="cfForm" name="form"><option value="liquid">Liquid</option><option value="paste">Paste</option><option value="powder">Powder</option><option value="solid">Solid</option><option value="gas">Gas</option><option value="aerosol">Aerosol</option></select></div>
+        <div><label for="cfRole">Role in blend</label><input id="cfRole" name="role" placeholder="solvent / corrosive / oxidiser"></div>
+        <div><label for="cfFlash">Flash point (°C)</label><input id="cfFlash" name="flash" type="number" step="0.1"></div>
+        <div><label for="cfBp">Initial boiling point (°C)</label><input id="cfBp" name="bp" type="number" step="0.1"></div>
+        <div><label for="cfStoreMin">Store min (°C)</label><input id="cfStoreMin" name="storeMin" type="number" step="0.1"></div>
+        <div><label for="cfStoreMax">Store max (°C)</label><input id="cfStoreMax" name="storeMax" type="number" step="0.1"></div>
+        <div><label for="cfFreeze">Freeze point (°C)</label><input id="cfFreeze" name="freeze" type="number" step="0.1"></div>
+        <div><label for="cfDecomp">Decomposition (°C)</label><input id="cfDecomp" name="decomp" type="number" step="0.1"></div>
+        <div class="full">
+          <label>GHS classes (select all that apply)</label>
+          <div class="checks" id="cfClasses">
+            <label><input type="checkbox" name="classes" value="eyeDam1"> Eye Dam. 1</label>
+            <label><input type="checkbox" name="classes" value="eyeIrrit2"> Eye Irrit. 2</label>
+            <label><input type="checkbox" name="classes" value="skinCorr1"> Skin Corr. 1</label>
+            <label><input type="checkbox" name="classes" value="skinIrrit2"> Skin Irrit. 2</label>
+            <label><input type="checkbox" name="classes" value="skinSens1"> Skin Sens. 1</label>
+            <label><input type="checkbox" name="classes" value="stotSe1"> STOT SE 1</label>
+            <label><input type="checkbox" name="classes" value="stotSe2"> STOT SE 2</label>
+            <label><input type="checkbox" name="classes" value="stotSe3"> STOT SE 3</label>
+            <label><input type="checkbox" name="classes" value="carc1B"> Carc. 1B</label>
+          </div>
+          <div class="sub" id="customHPreview">Auto H codes: none selected.</div>
+        </div>
+        <div>
+          <label for="cfSclClass">SCL class (optional)</label>
+          <select id="cfSclClass" name="sclClass">
+            <option value="">No SCL</option>
+            <option value="eyeIrrit2">Eye Irrit. 2</option>
+            <option value="skinCorr1A">Skin Corr. 1A</option>
+            <option value="skinCorr1B">Skin Corr. 1B</option>
+            <option value="skinIrrit2">Skin Irrit. 2</option>
+            <option value="skinSens1">Skin Sens. 1</option>
+            <option value="stotSe1">STOT SE 1</option>
+            <option value="stotSe2">STOT SE 2</option>
+            <option value="stotSe3">STOT SE 3</option>
+            <option value="carc1B">Carc. 1B</option>
+          </select>
+        </div>
+        <div>
+          <label for="cfSclH">SCL H code</label>
+          <input id="cfSclH" name="sclH" placeholder="e.g. H319">
+        </div>
+        <div><label for="cfSclMin">SCL min %</label><input id="cfSclMin" name="sclMin" type="number" step="0.01"></div>
+        <div><label for="cfSclMax">SCL max % (exclusive)</label><input id="cfSclMax" name="sclMax" type="number" step="0.01"></div>
+        <div class="full"><label for="cfTargets">Target organs for H370/H371</label><input id="cfTargets" name="targets" placeholder="e.g. eyes, central nervous system"></div>
+        <div><label for="cfAteOral">ATE oral (mg/kg)</label><input id="cfAteOral" name="ate_oral" type="number" step="0.1"></div>
+        <div><label for="cfAteDermal">ATE dermal (mg/kg)</label><input id="cfAteDermal" name="ate_dermal" type="number" step="0.1"></div>
+        <div><label for="cfAteVapour">ATE vapour (mg/L/4 h)</label><input id="cfAteVapour" name="ate_vapour" type="number" step="0.1"></div>
+        <div><label for="cfAteDust">ATE dust (mg/L/4 h)</label><input id="cfAteDust" name="ate_dust" type="number" step="0.1"></div>
+        <div><label for="cfInhibitor">Inhibitor</label><select id="cfInhibitor" name="inhibitor"><option value="">None</option><option value="MEHQ">MEHQ</option><option value="hydroquinone">Hydroquinone</option><option value="other">Other</option></select></div>
+        <div><label for="cfWaste">Waste route note</label><input id="cfWaste" name="waste" placeholder="e.g. spent solvent"></div>
+        <div class="full">
+          <label>Flags</label>
+          <div class="checks">
+            <label><input type="checkbox" name="flam" value="1"> Flammable component</label>
+            <label><input type="checkbox" name="oxidiser" value="1"> Oxidiser</label>
+            <label><input type="checkbox" name="waterReactive" value="1"> Water-reactive</label>
+            <label><input type="checkbox" name="peroxideFormer" value="1"> Peroxide former</label>
+            <label><input type="checkbox" name="noMetal" value="1"> No metal containers</label>
+            <label><input type="checkbox" name="noAluminium" value="1"> No aluminium</label>
+          </div>
+        </div>
+        <div class="full"><label for="cfSourceNote">Data source / confidence note</label><input id="cfSourceNote" name="sourceNote" placeholder="e.g. supplier technical data sheet, 2026"></div>
+        <div class="full"><label class="inline-check"><input type="checkbox" id="cfAddToBlend" name="addToBlend" checked> Add this component to the current blend after saving</label></div>
+      </div>
+    </div>
+    <div class="dlg-foot">
+      <button class="btn" type="button" data-close="customDialog">Cancel</button>
+      <button class="btn btn-primary" type="submit">Save Tier C component</button>
+    </div>
+  </form>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/js/tom-select.complete.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
+<script src="sds-dynamic-data.js?v=2026f"></script>
+<script src="sds-dynamic-components.js?v=2026f"></script>
+<script src="sds-dynamic-engine.js?v=2026f"></script>
+<script src="sds-dynamic-sections1.js?v=2026f"></script>
+<script src="sds-dynamic-sections2.js?v=2026f"></script>
+<script src="sds-dynamic-ui.js?v=2026f"></script>
+<script src="sds-dynamic-pdf.js?v=2026f"></script>
+</body>
+</html>

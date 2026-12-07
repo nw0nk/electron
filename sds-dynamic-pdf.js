@@ -1,0 +1,454 @@
+/* Dynamic SDS engine - PDF export.
+   Two outputs: a clean Sections 1-16 SDS and a separate audit report.
+   Both are gated by the DYN validation result. jsPDF 2.5.x UMD. */
+(function () {
+  'use strict';
+  var D = window.SDSD;
+  if (!D) return;
+
+  var C = {
+    navy: [15, 92, 140], ink: [22, 25, 29], grey: [90, 98, 107],
+    body: [43, 54, 66], line: [214, 219, 224], soft: [244, 246, 248],
+    red: [200, 16, 46], green: [6, 118, 71], amber: [181, 71, 8]
+  };
+
+  function getJ() { return (window.jspdf && window.jspdf.jsPDF) || window.jsPDF || null; }
+  function pdfSafe(value) {
+    var s = String(value == null ? '' : value);
+    var map = {
+      '₂': '2', '₃': '3', '₄': '4', '₅': '5', '₆': '6', '₇': '7', '₈': '8', '₉': '9', '₀': '0', '₁': '1',
+      '²': '2', '³': '3', '¹': '1', '–': '-', '—': '-', '−': '-', '≥': '>=', '≤': '<=', '×': 'x',
+      '→': '->', '←': '<-', '·': '-', '•': '-', '…': '...', '’': "'", '‘': "'", '“': '"', '”': '"',
+      'µ': 'u', '€': 'EUR', '™': '(TM)', '®': '(R)', '©': '(C)', '½': '1/2', '¼': '1/4', '¾': '3/4',
+      '\u00A0': ' '
+    };
+    s = s.replace(/[\u2080-\u2089]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0x2080 + 48); });
+    s = s.replace(/[₂₃₄₅₆₇₈₉₀₁²³¹–—−≥≤×→←·•…’‘“”µ€™®©½¼¾\u00A0]/g, function (c) { return map[c] || c; });
+    return s.replace(/[^\u0000-\u00FF\n]/g, '?');
+  }
+  function slug(s) {
+    return String(s || 'SDS').replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 64) || 'SDS';
+  }
+  function today() { return D.today(); }
+
+  function Doc(S, M, kind) {
+    var J = getJ();
+    if (!J) return null;
+    this.S = S; this.M = M; this.kind = kind;
+    this.d = new J({ unit: 'mm', format: 'a4', compress: true });
+    this.W = 210; this.H = 297; this.ML = 15; this.MR = 15; this.TOP = 20; this.BOT = 16;
+    this.CW = this.W - this.ML - this.MR; this.y = this.TOP;
+    this.product = this.productName();
+    this.d.setProperties({
+      title: (kind === 'audit' ? 'SDS audit report - ' : 'Safety data sheet - ') + this.product,
+      subject: 'Sections 1-16 - ' + (M.regionMeta.label || 'Global'),
+      author: 'Dynamic Mixture SDS Engine',
+      creator: 'Dynamic Mixture SDS Engine - Sections 1-16'
+    });
+    this.header();
+  }
+
+  Doc.prototype.fieldVal = function (no, id) {
+    var sec = (this.M.sections || []).filter(function (s) { return s.no === no; })[0];
+    if (!sec) return '';
+    var f = sec.fields.filter(function (x) { return x.id === id; })[0];
+    return f ? f.value : '';
+  };
+  Doc.prototype.productName = function () {
+    return this.fieldVal(1, 'tradeName') || 'Untitled product';
+  };
+  Doc.prototype.header = function () {
+    var d = this.d, M = this.M;
+    d.setFont('helvetica', 'bold'); d.setFontSize(7.4); d.setTextColor(C.navy[0], C.navy[1], C.navy[2]);
+    d.text(pdfSafe('SAFETY DATA SHEET  |  SECTIONS 1-16  |  ' + String(M.regionMeta.label || 'Global').toUpperCase()), this.ML, 9);
+    d.setFont('helvetica', 'normal'); d.setFontSize(6.6); d.setTextColor(C.grey[0], C.grey[1], C.grey[2]);
+    d.text(pdfSafe('Input values and derived record  |  ' + (M.regionMeta.lang || 'English')), this.W - this.MR, 9, { align: 'right' });
+    d.setDrawColor(C.line[0], C.line[1], C.line[2]); d.setLineWidth(0.2);
+    d.line(this.ML, 12, this.W - this.MR, 12);
+    this.y = this.TOP;
+  };
+  Doc.prototype.newPage = function () {
+    this.d.addPage();
+    this.header();
+  };
+  Doc.prototype.ensure = function (h) {
+    if (this.y + h > this.H - this.BOT) this.newPage();
+  };
+  Doc.prototype.para = function (text, o) {
+    o = o || {};
+    var d = this.d, size = o.size || 8.6, lh = o.lh || Math.max(3.7, size * 0.46);
+    d.setFont('helvetica', o.bold ? 'bold' : 'normal');
+    d.setFontSize(size);
+    var col = o.color || C.body;
+    d.setTextColor(col[0], col[1], col[2]);
+    var raw = pdfSafe(text == null ? '' : text).split(/\r?\n/);
+    for (var i = 0; i < raw.length; i++) {
+      var lines = d.splitTextToSize(raw[i] === '' ? ' ' : raw[i], o.width || this.CW);
+      for (var j = 0; j < lines.length; j++) {
+        this.ensure(lh);
+        d.text(lines[j], o.x == null ? this.ML : o.x, this.y);
+        this.y += lh;
+      }
+    }
+    return this.y;
+  };
+  Doc.prototype.rule = function () {
+    this.ensure(3);
+    this.d.setDrawColor(C.line[0], C.line[1], C.line[2]); this.d.setLineWidth(0.2);
+    this.d.line(this.ML, this.y, this.W - this.MR, this.y);
+    this.y += 3;
+  };
+  Doc.prototype.sectionTitle = function (no, title) {
+    this.ensure(17);
+    var d = this.d, top = this.y;
+    d.setFillColor(C.navy[0], C.navy[1], C.navy[2]);
+    d.roundedRect(this.ML, top, 10, 5.6, 1, 1, 'F');
+    d.setFont('helvetica', 'bold'); d.setFontSize(7.6); d.setTextColor(255, 255, 255);
+    d.text(String(no), this.ML + 5, top + 3.9, { align: 'center' });
+    d.setFont('helvetica', 'bold'); d.setFontSize(10.6); d.setTextColor(C.ink[0], C.ink[1], C.ink[2]);
+    d.text(pdfSafe(title), this.ML + 13, top + 4);
+    d.setDrawColor(C.line[0], C.line[1], C.line[2]); d.setLineWidth(0.25);
+    d.line(this.ML, top + 7.6, this.W - this.MR, top + 7.6);
+    this.y = top + 11.4;
+  };
+  Doc.prototype.noteBox = function (lines, tone) {
+    var d = this.d;
+    var flat = [];
+    lines.forEach(function (line) {
+      d.splitTextToSize(pdfSafe(line), this.CW - 6).forEach(function (l) { flat.push(l); });
+    }, this);
+    var h = 5 + flat.length * 3.9;
+    this.ensure(h + 2);
+    var top = this.y;
+    d.setFillColor(C.soft[0], C.soft[1], C.soft[2]);
+    d.setDrawColor(C.line[0], C.line[1], C.line[2]); d.setLineWidth(0.2);
+    d.rect(this.ML, top, this.CW, h, 'FD');
+    d.setFont('helvetica', 'normal'); d.setFontSize(7.2);
+    d.setTextColor(C.body[0], C.body[1], C.body[2]);
+    flat.forEach(function (l, i) { d.text(l, this.ML + 3, top + 4.6 + i * 3.9); }, this);
+    this.y = top + h + 3;
+  };
+  Doc.prototype.pictogram = function (x, top, code) {
+    var d = this.d, r = 7, cx = x + 7, cy = top + 7;
+    d.setDrawColor(C.red[0], C.red[1], C.red[2]); d.setLineWidth(0.65);
+    d.lines([[r, r], [r, -r], [-r, -r], [-r, r]], cx, cy - r, [1, 1], 'S', true);
+    d.setFont('helvetica', 'bold'); d.setFontSize(4.8); d.setTextColor(C.ink[0], C.ink[1], C.ink[2]);
+    d.text(code, cx, cy + 1.3, { align: 'center' });
+    d.setFont('helvetica', 'normal'); d.setFontSize(4.3); d.setTextColor(C.grey[0], C.grey[1], C.grey[2]);
+    d.text(pdfSafe((D.PICTO_LABEL[code] || code).slice(0, 22)), cx, cy + r + 3.2, { align: 'center' });
+  };
+  Doc.prototype.pictoRow = function () {
+    this.ensure(31);
+    var d = this.d, top = this.y, M = this.M;
+    var codes = M.pictos || [];
+    if (!codes.length) {
+      d.setFont('helvetica', 'normal'); d.setFontSize(7.4); d.setTextColor(C.grey[0], C.grey[1], C.grey[2]);
+      d.text('No pictogram', this.ML, top + 7);
+    } else {
+      codes.forEach(function (code, i) { this.pictogram(this.ML + i * 17, top, code); }, this);
+    }
+    var sx = this.ML + Math.max(1, codes.length) * 17 + 4;
+    d.setFont('helvetica', 'bold'); d.setFontSize(6.4); d.setTextColor(C.grey[0], C.grey[1], C.grey[2]);
+    d.text('SIGNAL WORD', sx, top + 4);
+    d.setFont('helvetica', 'bold'); d.setFontSize(13.5); d.setTextColor(C.ink[0], C.ink[1], C.ink[2]);
+    d.text(pdfSafe(D.signalWord(this.S.region, M.signal === 'none' ? 'Not classified' : M.signal)), sx, top + 11);
+    d.setFont('helvetica', 'normal'); d.setFontSize(6.6); d.setTextColor(C.grey[0], C.grey[1], C.grey[2]);
+    d.text(pdfSafe((M.hazards || []).map(function (h) { return h.label; }).join(' · ') || 'No hazard class derived.'), sx, top + 15.5);
+    this.y = top + 25;
+  };
+  Doc.prototype.footer = function () {
+    var d = this.d, M = this.M, S = this.S;
+    var n = d.getNumberOfPages();
+    var legal = pdfSafe(M.regionMeta.legal || '').slice(0, 118);
+    for (var i = 1; i <= n; i++) {
+      d.setPage(i);
+      d.setDrawColor(C.line[0], C.line[1], C.line[2]); d.setLineWidth(0.2);
+      d.line(this.ML, this.H - 13, this.W - this.MR, this.H - 13);
+      d.setFont('helvetica', 'normal'); d.setFontSize(6.1); d.setTextColor(C.grey[0], C.grey[1], C.grey[2]);
+      d.text(legal, this.ML, this.H - 9.4);
+      d.text(pdfSafe('Draft for competent-person review · ' + (S.fields.revisionDate || today()) + ' · ' + M.regionMeta.label), this.ML, this.H - 6.2);
+      d.setFont('helvetica', 'bold'); d.setFontSize(6.4);
+      d.text('Page ' + i + ' of ' + n, this.W - this.MR, this.H - 6.2, { align: 'right' });
+    }
+  };
+
+  /* ---------------- clean SDS ---------------- */
+  var CLEAN_SKIP = {
+    sumCheck: 1, tierNote: 1, labelRationale: 1, reducedLabel: 1, concentrationBasis: 1,
+    balanceNature: 1, classificationOverride: 1, overrideReason: 1
+  };
+  Doc.prototype.cleanValue = function (f) {
+    if (typeof f.value === 'boolean') return f.value ? 'Yes' : 'No';
+    if (f.type === 'select' && f.options) {
+      var hit = f.options.filter(function (o) { return String(o[0]) === String(f.value); })[0];
+      if (hit) return hit[1];
+    }
+    if (f.value === '' || f.value == null) return f.missing ? 'MISSING - DO NOT ISSUE' : '-';
+    return f.value;
+  };
+  Doc.prototype.cleanField = function (f) {
+    this.para(f.label, { bold: true, size: 8.1, color: C.ink, lh: 3.9 });
+    this.para(this.cleanValue(f), { size: 8.6, color: C.body, lh: 4.1 });
+    this.y += 1.5;
+  };
+  Doc.prototype.clean = function () {
+    var d = this.d, M = this.M, S = this.S;
+    var product = this.product;
+    this.ensure(38);
+    d.setFont('helvetica', 'bold'); d.setFontSize(17); d.setTextColor(C.ink[0], C.ink[1], C.ink[2]);
+    d.text('SAFETY DATA SHEET', this.ML, this.y + 4);
+    d.setFont('helvetica', 'bold'); d.setFontSize(11.4); d.setTextColor(C.navy[0], C.navy[1], C.navy[2]);
+    d.text(pdfSafe(product), this.ML, this.y + 12);
+    d.setFont('helvetica', 'normal'); d.setFontSize(7.8); d.setTextColor(C.grey[0], C.grey[1], C.grey[2]);
+    d.text(pdfSafe(M.regionMeta.label + '  ·  ' + M.regionMeta.schema + '  ·  ' + M.schemaCount + ' leaf fields'), this.ML, this.y + 18);
+    d.text(pdfSafe('Revision ' + (S.fields.revisionDate || today()) + '  ·  ' + (S.fields.productCode || 'no product code')), this.W - this.MR, this.y + 18, { align: 'right' });
+    this.y += 23;
+    this.noteBox([
+      'Region: ' + M.regionMeta.label + ' · language: ' + M.regionMeta.lang + ' · legal basis: ' + M.regionMeta.legal,
+      'Generated from the selected composition, measured physical data and seeded component records. This is a draft for competent-person review before issue.',
+      'Emergency route: ' + M.regionMeta.emergency
+    ]);
+    this.rule();
+
+    M.sections.forEach(function (sec) {
+      this.sectionTitle(sec.no, sec.title);
+      if (sec.no === 2) this.pictoRow();
+      var printed = 0;
+      sec.fields.forEach(function (f) {
+        if (!f.active) return;
+        if (CLEAN_SKIP[f.id]) return;
+        if (f.type === 'checkbox' && !f.value) return;
+        if ((f.value === '' || f.value == null) && f.state === 'OPTIONAL') return;
+        if ((f.value === '' || f.value == null) && f.type !== 'auto' && f.state !== 'REQUIRED' && f.state !== 'CONDITIONAL') return;
+        this.cleanField(f); printed++;
+      }, this);
+      if (!printed) this.para('No data required for this section in the selected regime.', { size: 8, color: C.grey });
+      this.y += 2;
+    }, this);
+
+    this.ensure(24);
+    this.rule();
+    this.para('Prepared / approved by: ' + (S.fields.preparer || 'Competent person (name)'), { bold: true, size: 8.4, color: C.ink });
+    this.para('Revision date: ' + (S.fields.revisionDate || today()) + ' · Document status: draft for competent-person review. The engine is a drafting aid, not the signatory.', { size: 7.6, color: C.grey });
+    this.footer();
+  };
+
+  /* ---------------- audit tables ---------------- */
+  Doc.prototype.subTitle = function (text) {
+    this.ensure(9);
+    this.para(text, { bold: true, size: 9.2, color: C.navy, lh: 4.6 });
+    this.y += 0.8;
+  };
+  Doc.prototype.kvTable = function (rows) {
+    var d = this.d;
+    rows.forEach(function (r) {
+      var label = pdfSafe(r[0]), value = pdfSafe(r[1] == null ? '' : r[1]);
+      var valueLines = d.splitTextToSize(value || '-', this.CW - 54);
+      var labelLines = d.splitTextToSize(label, 48);
+      var h = Math.max(labelLines.length * 3.3, valueLines.length * 3.45) + 2.2;
+      this.ensure(h);
+      var top = this.y;
+      d.setFillColor(C.soft[0], C.soft[1], C.soft[2]);
+      d.rect(this.ML, top, 50, h, 'F');
+      d.setDrawColor(C.line[0], C.line[1], C.line[2]); d.setLineWidth(0.15);
+      d.line(this.ML, top + h, this.ML + this.CW, top + h);
+      d.setFont('helvetica', 'bold'); d.setFontSize(6.8); d.setTextColor(C.ink[0], C.ink[1], C.ink[2]);
+      labelLines.forEach(function (l, i) { d.text(l, this.ML + 2, top + 3.4 + i * 3.3); }, this);
+      d.setFont('helvetica', 'normal'); d.setFontSize(7.2); d.setTextColor(C.body[0], C.body[1], C.body[2]);
+      valueLines.forEach(function (l, i) { d.text(l, this.ML + 52, top + 3.4 + i * 3.45); }, this);
+      this.y = top + h;
+    }, this);
+    this.y += 3;
+  };
+  Doc.prototype.table = function (headers, rows, widths) {
+    var d = this.d, self = this;
+    var total = widths.reduce(function (a, b) { return a + b; }, 0);
+    function head() {
+      self.ensure(6.5);
+      var top = self.y;
+      d.setFillColor(C.soft[0], C.soft[1], C.soft[2]);
+      d.rect(self.ML, top, total, 6, 'F');
+      d.setFont('helvetica', 'bold'); d.setFontSize(6.2); d.setTextColor(C.grey[0], C.grey[1], C.grey[2]);
+      var x = self.ML;
+      headers.forEach(function (h, i) { d.text(pdfSafe(h), x + 1.2, top + 3.9); x += widths[i]; });
+      d.setDrawColor(C.line[0], C.line[1], C.line[2]); d.setLineWidth(0.2);
+      d.line(self.ML, top + 6, self.ML + total, top + 6);
+      self.y = top + 6;
+    }
+    head();
+    rows.forEach(function (row) {
+      var cellLines = row.map(function (cell, i) {
+        return d.splitTextToSize(pdfSafe(cell == null ? '' : cell), Math.max(6, widths[i] - 2.4));
+      });
+      var maxLines = 1;
+      cellLines.forEach(function (l) { if (l.length > maxLines) maxLines = l.length; });
+      var h = Math.max(4.4, maxLines * 3.25 + 1.8);
+      if (self.y + h > self.H - self.BOT) { self.newPage(); head(); }
+      var top = self.y, x = self.ML;
+      d.setFont('helvetica', 'normal'); d.setFontSize(6.4); d.setTextColor(C.body[0], C.body[1], C.body[2]);
+      cellLines.forEach(function (lines, i) {
+        lines.forEach(function (line, j) { d.text(line, x + 1.2, top + 3.2 + j * 3.25); });
+        x += widths[i];
+      });
+      d.setDrawColor(C.line[0], C.line[1], C.line[2]); d.setLineWidth(0.15);
+      d.line(self.ML, top + h, self.ML + total, top + h);
+      self.y = top + h;
+    });
+    this.y += 3;
+  };
+  function clip(s, n) {
+    var v = String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
+    return v.length > n ? v.slice(0, n - 1) + '…' : v;
+  }
+
+  /* ---------------- audit report ---------------- */
+  Doc.prototype.audit = function () {
+    var d = this.d, M = this.M, S = this.S;
+    this.ensure(52);
+    d.setFont('helvetica', 'bold'); d.setFontSize(16); d.setTextColor(C.ink[0], C.ink[1], C.ink[2]);
+    d.text('SDS AUTHORING AUDIT REPORT', this.ML, this.y + 4);
+    d.setFont('helvetica', 'bold'); d.setFontSize(11); d.setTextColor(C.navy[0], C.navy[1], C.navy[2]);
+    d.text(pdfSafe(this.product), this.ML, this.y + 12);
+    d.setFont('helvetica', 'normal'); d.setFontSize(7.7); d.setTextColor(C.grey[0], C.grey[1], C.grey[2]);
+    d.text(pdfSafe(M.regionMeta.label + ' · ' + M.regionMeta.schema + ' · ' + M.schemaCount + ' leaf fields'), this.ML, this.y + 18);
+    d.text(pdfSafe('Generated ' + new Date().toISOString().slice(0, 19).replace('T', ' ') + ' UTC'), this.W - this.MR, this.y + 18, { align: 'right' });
+    this.y += 23;
+    this.noteBox([
+      'This report is the audit companion to the clean SDS. It prints the composition, every derived classification with its arithmetic, the state and reason for every field, the full DYN validation record and the edit trail.',
+      'Validation: ' + M.validation.passes + ' pass · ' + M.validation.warns + ' warning(s) (' + (M.validation.unacked || 0) + ' unacknowledged) · ' + M.validation.fails + ' DYN failure(s) · ' + (M.validation.missing || 0) + ' missing field(s). Export status: ' + (M.validation.exportable ? 'allowed' : 'blocked') + '.',
+      'Tier C components are user-supplied and unverified; their confirmation state is shown in the composition table and section audit.'
+    ]);
+    this.rule();
+
+    this.subTitle('A · Draft summary');
+    this.kvTable([
+      ['Product / code', this.product + ' · ' + (S.fields.productCode || 'no product code')],
+      ['Region / language', M.regionMeta.label + ' · ' + M.regionMeta.lang + ' · ' + M.regionMeta.schema],
+      ['Legal basis', M.regionMeta.legal],
+      ['OEL authority', M.regionMeta.oelAuthority + ' · ' + M.regionMeta.oelEdition],
+      ['Waste system', M.regionMeta.waste],
+      ['Transport regime', M.regionMeta.transport],
+      ['Emergency route', M.regionMeta.emergency],
+      ['Product setup', S.productType + ' · ' + S.form + ' · concentration ' + S.concMode + ' · user ' + S.user],
+      ['Pack / packaging', S.packSize + ' ' + S.packUnit + ' · ' + (D.PACKAGING[S.packaging] || {}).label + ' · storage ' + S.storageRegime],
+      ['Ambient range', S.ambientMin + ' to ' + S.ambientMax + ' °C'],
+      ['Components', M.comps.map(function (x) { return x.c.name + ' (' + D.pctLabel(x.row, S.region) + ')'; }).join('; ') || 'none'],
+      ['Σ / balance', 'Σ ' + D.fmt(M.sum, 2) + ' % · balance ' + D.fmt(M.balance, 2) + ' % · nature ' + S.balance],
+      ['Classification', (M.hazards || []).map(function (h) { return h.label + ' ' + h.h.join('+'); }).join('; ') || 'not classified'],
+      ['Signal word / pictograms', D.signalWord(S.region, M.signal) + ' · ' + (M.pictos.join(', ') || 'none')],
+      ['H / EUH codes', M.hCodes.join(', ') || 'none'],
+      ['Acute toxicity', M.acuteSummary],
+      ['Component tiers', 'A ' + M.tierCounts.A + ' · B ' + M.tierCounts.B + ' · C ' + M.tierCounts.C + (M.tierC.length ? ' · ' + M.tierC.map(function (c) { return c.name + (c.confirmed ? ' confirmed' : ' unconfirmed'); }).join(', ') : '')],
+      ['DYN validation', M.validation.passes + ' pass · ' + M.validation.warns + ' warning(s) (' + (M.validation.unacked || 0) + ' unacknowledged) · ' + M.validation.fails + ' DYN failure(s) · ' + (M.validation.missing || 0) + ' missing field(s) · export ' + (M.validation.exportable ? 'allowed' : 'blocked')],
+      ['Data confidence', S.dataConfidence + ' · cascade ' + (S.cascade || 0) + ' updates · revision ' + (S.fields.revisionDate || today())]
+    ]);
+
+    this.subTitle('B · Composition and provenance');
+    if (M.comps.length) {
+      this.table(['Component', 'CAS', 'Concentration', 'Mode', 'Tier', 'Role', 'Provenance'],
+        M.comps.map(function (x) {
+          return [x.c.name, x.c.cas || '-', D.pctLabel(x.row, S.region), x.row.mode, x.c.tier, x.c.role || '-', clip(x.c.source, 90)];
+        }),
+        [38, 22, 27, 22, 12, 20, 39]);
+    } else {
+      this.para('No components selected.', { size: 8, color: C.grey });
+    }
+
+    this.subTitle('C · Classification derivation');
+    if (!M.hazards.length) this.para('No hazard class was derived for this composition.', { size: 8, color: C.grey });
+    M.hazards.forEach(function (h) {
+      this.ensure(13);
+      this.para(h.label + '  ·  ' + h.h.join(' + ') + '  ·  ' + h.signal, { bold: true, size: 8.3, color: C.ink, lh: 4.1 });
+      this.para('Basis: ' + (h.basis || 'engine rule'), { size: 7.5, color: C.body, lh: 3.7 });
+      this.para('Arithmetic: ' + (h.arithmetic || 'rule applied directly'), { size: 7.4, color: C.ink, lh: 3.7 });
+      if (h.targets && h.targets.length) this.para('Target organs: ' + h.targets.join(', '), { size: 7.4, color: C.grey, lh: 3.6 });
+      this.y += 1.5;
+    }, this);
+
+    this.subTitle('C.1 · Acute toxicity arithmetic');
+    if (!M.acute.any) {
+      this.para('No component has an acute toxicity estimate (ATE) in the verified set. No ATE_mix number is invented; supplier reference LD/LC values remain in §11.3.', { size: 7.6, color: C.grey });
+    } else {
+      M.acute.routes.forEach(function (r) {
+        this.ensure(10);
+        this.para(r.label + ': ATE_mix = 100 / Σ(C/ATE) = ' + D.fmt(r.ate, r.ate < 10 ? 2 : 1) + ' ' + r.unit + ' → ' + (r.cat ? 'Acute Tox. ' + r.cat + ' ' + r.h : 'not classified'), { bold: true, size: 7.6, color: C.ink, lh: 3.7 });
+        this.para(r.parts.map(function (p) { return p.name + ' ' + D.fmt(p.pct, 2) + ' % / ' + p.ate; }).join(' + '), { size: 7.2, color: C.grey, lh: 3.5 });
+        this.y += 1;
+      }, this);
+    }
+
+    this.subTitle('D · Section-by-section field audit');
+    M.sections.forEach(function (sec) {
+      this.sectionTitle(sec.no, sec.title);
+      sec.fields.forEach(function (f) {
+        var flags = f.state + (f.stale ? ', STALE' : '') + (f.missing ? ', MISSING' : '') + (!f.active ? ', INACTIVE' : '') + (f.reviewed ? ', REVIEWED' : '');
+        this.ensure(9);
+        this.para('[' + flags + '] ' + f.label + '  (' + f.id + ')', { bold: true, size: 7.1, color: C.ink, lh: 3.5 });
+        if (!f.active) {
+          this.para('Inactive — trigger not met. ' + (f.reason || ''), { size: 6.7, color: C.grey, lh: 3.2 });
+        } else {
+          this.para('Value: ' + clip(typeof f.value === 'boolean' ? (f.value ? 'Yes' : 'No') : (f.value || '-'), 700), { size: 6.9, color: C.body, lh: 3.3 });
+          this.para('Why: ' + (f.reason || '-'), { size: 6.7, color: C.grey, lh: 3.2 });
+          this.para('Source: ' + (f.source || '-') + ' · derives: ' + ((f.derives || []).join('; ') || '-') + ' · feeds: ' + ((f.feeds || []).map(function (x) { return '§' + x; }).join(', ') || '-'), { size: 6.4, color: C.grey, lh: 3.1 });
+        }
+        this.y += 1.1;
+      }, this);
+      this.y += 1;
+    }, this);
+
+    this.subTitle('E · DYN validation record');
+    this.kvTable([
+      ['Export gate', (M.validation.exportable ? 'ALLOWED' : 'BLOCKED') + ' · ' + M.validation.passes + ' pass · ' + M.validation.warns + ' warning(s) (' + (M.validation.unacked || 0) + ' unacknowledged) · ' + M.validation.fails + ' DYN fail · ' + (M.validation.missing || 0) + ' missing field(s)'],
+      ['Rule catalogue', D.DYN.length + ' DYN rules DYN1-DYN' + D.DYN.length + ' plus the required-field gate']
+    ]);
+    this.table(['ID', 'Rule', 'Status', 'Ack', 'Evidence', 'Remedy'],
+      M.validation.rules.map(function (r) {
+        return [r.id, r.title, String(r.status).toUpperCase(), r.ack ? 'ACK ' + String(r.ack).slice(0, 10) : (r.status === 'warn' ? 'pending' : '-'), r.evidence, r.remedy];
+      }),
+      [11, 33, 12, 20, 54, 50]);
+
+    this.subTitle('F · Edit and confirmation trail');
+    if (!S.audit || !S.audit.length) {
+      this.para('No edit entries recorded. The draft is the engine output plus the supplied setup values.', { size: 7.6, color: C.grey });
+    } else {
+      this.table(['Time', 'Action', '§', 'Field', 'Before', 'After', 'Note'],
+        S.audit.slice(0, 140).map(function (a) {
+          return [String(a.at || '').slice(0, 19).replace('T', ' '), a.action, a.section == null ? '' : a.section, a.field || '', clip(a.before, 120), clip(a.after, 120), clip(a.note, 120)];
+        }),
+        [24, 20, 8, 28, 34, 34, 32]);
+    }
+
+    this.subTitle('G · Acceptance fixtures');
+    var tests = D.runTests();
+    this.table(['Fixture', 'Result', 'Detail'],
+      tests.map(function (t) { return [t.title, t.pass ? 'PASS' : 'FAIL', String(t.detail).replace(/\n/g, ' · ')]; }),
+      [42, 14, 124]);
+
+    this.rule();
+    this.para('Audit report generated by the dynamic mixture engine. The clean SDS is a separate document. Neither document replaces a laboratory determination, a DGSA, a poisons-centre opinion or the issuer’s legal responsibility.', { size: 7.1, color: C.grey });
+    this.footer();
+  };
+
+  /* ---------------- export entry point ---------------- */
+  D.exportPdf = function (kind, S, M) {
+    if (!getJ()) return { ok: false, message: 'jsPDF is not loaded. Check the CDN connection and reload.' };
+    if (!M || !M.sections) return { ok: false, message: 'No computed record is available to export.' };
+    var val = D.validate(M);
+    if (!val.exportable) {
+      var parts = [];
+      if (val.fails) parts.push(val.fails + ' DYN failure(s)');
+      if (val.missing) parts.push(val.missing + ' missing field(s)');
+      if (val.unacked) parts.push(val.unacked + ' unacknowledged warning(s)');
+      return { ok: false, message: 'Export blocked: ' + parts.join(', ') + '.' };
+    }
+    kind = kind === 'audit' ? 'audit' : 'clean';
+    var doc = new Doc(S, M, kind);
+    if (!doc) return { ok: false, message: 'The PDF document could not be created.' };
+    if (kind === 'audit') doc.audit(); else doc.clean();
+    var pages = doc.d.getNumberOfPages();
+    if (!pages || pages < 1) return { ok: false, message: 'The PDF has no pages.' };
+    var filename = (kind === 'audit' ? 'SDS_Audit_' : 'SDS_') + slug(doc.product) + '_' + slug(S.region) + '_' + slug(S.fields.revisionDate || today()) + '.pdf';
+    doc.d.save(filename);
+    return { ok: true, pages: pages, filename: filename };
+  };
+})();
