@@ -131,13 +131,22 @@
     this.y = top + h + 3;
   };
   Doc.prototype.pictogram = function (x, top, code) {
-    var d = this.d, r = 7, cx = x + 7, cy = top + 7;
-    d.setDrawColor(C.red[0], C.red[1], C.red[2]); d.setLineWidth(0.65);
-    d.lines([[r, r], [r, -r], [-r, -r], [-r, r]], cx, cy - r, [1, 1], 'S', true);
-    d.setFont('helvetica', 'bold'); d.setFontSize(4.8); d.setTextColor(C.ink[0], C.ink[1], C.ink[2]);
-    d.text(code, cx, cy + 1.3, { align: 'center' });
-    d.setFont('helvetica', 'normal'); d.setFontSize(4.2); d.setTextColor(C.grey[0], C.grey[1], C.grey[2]);
-    d.text(pdfSafe((D.PICTO_LABEL[code] || code).slice(0, 20)), cx, cy + r + 3, { align: 'center' });
+    var d = this.d, r = 8.5, cx = x + r, cy = top + r;
+    /* Draw a clean GHS-style red diamond outline */
+    d.setFillColor(255, 255, 255);
+    d.setDrawColor(C.red[0], C.red[1], C.red[2]); d.setLineWidth(1.0);
+    d.path([
+      ['M', cx - r, cy],
+      ['L', cx, cy - r],
+      ['L', cx + r, cy],
+      ['L', cx, cy + r],
+      ['L', cx - r, cy]
+    ], 'DF');
+    /* Center the GHS code inside the diamond */
+    d.setFont('helvetica', 'bold'); d.setFontSize(6.4); d.setTextColor(C.ink[0], C.ink[1], C.ink[2]);
+    d.text(code, cx, cy + 1.8, { align: 'center' });
+    d.setFont('helvetica', 'normal'); d.setFontSize(4.4); d.setTextColor(C.grey[0], C.grey[1], C.grey[2]);
+    d.text(pdfSafe((D.PICTO_LABEL[code] || code).slice(0, 18)), cx, cy + r + 3.4, { align: 'center' });
   };
 
   /* ---------- clean SDS ---------- */
@@ -186,11 +195,11 @@
     this.y = top + h + 1.8;
   };
   Doc.prototype.pictoRow = function () {
-    this.ensure(27);
+    this.ensure(34);
     var d = this.d, top = this.y, M = this.M;
     var codes = M.pictos || [];
-    codes.forEach(function (code, i) { this.pictogram(this.ML + i * 17, top, code); }, this);
-    var sx = this.ML + Math.max(1, codes.length) * 17 + 6;
+    codes.forEach(function (code, i) { this.pictogram(this.ML + i * 20, top, code); }, this);
+    var sx = this.ML + Math.max(1, codes.length) * 20 + 8;
     d.setFont('helvetica', 'bold'); d.setFontSize(6.2); d.setTextColor(C.grey[0], C.grey[1], C.grey[2]);
     d.text('SIGNAL WORD', sx, top + 4);
     d.setFont('helvetica', 'bold'); d.setFontSize(13); d.setTextColor(C.ink[0], C.ink[1], C.ink[2]);
@@ -202,7 +211,7 @@
     d.text('H / EUH CODES', hc, top + 18.5);
     d.setFont('helvetica', 'normal'); d.setFontSize(7.4); d.setTextColor(C.body[0], C.body[1], C.body[2]);
     d.text(pdfSafe(M.hCodes.join(', ') || 'none'), hc, top + 22);
-    this.y = top + 27 + 2.6;
+    this.y = top + 30 + 2.6;
   };
   Doc.prototype.clean = function () {
     var d = this.d, M = this.M, S = this.S;
