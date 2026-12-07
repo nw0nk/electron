@@ -133,15 +133,14 @@
   Doc.prototype.pictogram = function (x, top, code) {
     var d = this.d, r = 8.5, cx = x + r, cy = top + r;
     /* Draw a clean GHS-style red diamond outline */
+    var pd = 'M ' + (cx - r) + ' ' + cy +
+             ' L ' + cx + ' ' + (cy - r) +
+             ' L ' + (cx + r) + ' ' + cy +
+             ' L ' + cx + ' ' + (cy + r) +
+             ' Z';
     d.setFillColor(255, 255, 255);
     d.setDrawColor(C.red[0], C.red[1], C.red[2]); d.setLineWidth(1.0);
-    d.path([
-      ['M', cx - r, cy],
-      ['L', cx, cy - r],
-      ['L', cx + r, cy],
-      ['L', cx, cy + r],
-      ['L', cx - r, cy]
-    ], 'DF');
+    d.path(pd, 'DF');
     /* Center the GHS code inside the diamond */
     d.setFont('helvetica', 'bold'); d.setFontSize(6.4); d.setTextColor(C.ink[0], C.ink[1], C.ink[2]);
     d.text(code, cx, cy + 1.8, { align: 'center' });
