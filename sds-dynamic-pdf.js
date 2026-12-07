@@ -16,14 +16,15 @@
   function pdfSafe(value) {
     var s = String(value == null ? '' : value);
     var map = {
-      '–': '-', '—': '-', '−': '-', '≥': '>=', '≤': '<=', '×': 'x',
-      '→': '->', '←': '<-', '·': '-', '•': '-', '…': '...',
+      '–': '-', '—': '-', '−': '-', '≥': '>=', '≤': '<=', '×': 'x', '≈': '~', '≠': '!=',
+      '→': '->', '←': '<-', '·': '-', '•': '-', '●': '-', '○': 'o', '…': '...',
       '’': "'", '‘': "'", '“': '"', '”': '"',
-      'µ': 'u', '€': 'EUR', '™': '(TM)', '®': '(R)', '©': '(C)',
+      'µ': 'u', 'Σ': 'Sum', '∑': 'Sum', 'Δ': 'd', '€': 'EUR', '™': '(TM)', '®': '(R)', '©': '(C)',
+      '✓': '[OK]', '✔': '[OK]', '✗': '[X]', '✘': '[X]',
       '½': '1/2', '¼': '1/4', '¾': '3/4', '\u00A0': ' '
     };
     s = s.replace(/[\u2080-\u2089]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0x2080 + 48); });
-    s = s.replace(/[₁₂₃₄₅₆₇₈₉₀⁰¹²³⁴⁵⁶₇₈₉–—−≥≤×→←·•…’‘“”µ€™®©½¼¾\u00A0]/g, function (c) { return map[c] || c; });
+    s = s.replace(/[₁₂₃₄₅₆₇₈₉₀⁰¹²³⁴⁵⁶₇₈₉–—−≥≤×≈≠→←·•●○…’‘“”µΣ∑Δ€™®©✓✔✗✘½¼¾\u00A0]/g, function (c) { return map[c] || c; });
     return s.replace(/[^\u0000-\u00FF\n]/g, '?');
   }
   function slug(s) {
@@ -130,22 +131,168 @@
     flat.forEach(function (l, i) { d.text(l, this.ML + 3, top + 4.6 + i * 3.9); }, this);
     this.y = top + h + 3;
   };
-  Doc.prototype.pictogram = function (x, top, code) {
-    var d = this.d, r = 8.5, cx = x + r, cy = top + r;
-    /* Draw a clean GHS-style red diamond outline */
-    var pd = 'M ' + (cx - r) + ' ' + cy +
-             ' L ' + cx + ' ' + (cy - r) +
-             ' L ' + (cx + r) + ' ' + cy +
-             ' L ' + cx + ' ' + (cy + r) +
-             ' Z';
+  function svgPathToOps(dStr, ox, oy, scale) {
+    var tokens = String(dStr || '').match(/[a-zA-Z]|[-+]?(?:\d*\.\d+|\d+)(?:[eE][-+]?\d+)?/g) || [];
+    var ops = [], i = 0, cmd = '', cx = 0, cy = 0, sx = 0, sy = 0, px = 0, py = 0, prevCmd = '';
+    function n() { return parseFloat(tokens[i++]); }
+    function hasNum() { return i < tokens.length && !/^[a-zA-Z]$/.test(tokens[i]); }
+    function tx(x) { return ox + x * scale; }
+    function ty(y) { return oy + y * scale; }
+    while (i < tokens.length) {
+      if (/^[a-zA-Z]$/.test(tokens[i])) cmd = tokens[i++];
+      switch (cmd) {
+        case 'M': case 'm': {
+          var rel = cmd === 'm', first = true;
+          while (hasNum()) {
+            var nx = n() + (rel ? cx : 0), ny = n() + (rel ? cy : 0);
+            if (first) { ops.push({ op: 'm', c: [tx(nx), ty(ny)] }); sx = nx; sy = ny; first = false; }
+            else { ops.push({ op: 'l', c: [tx(nx), ty(ny)] }); }
+            cx = nx; cy = ny; prevCmd = cmd;
+          }
+          cmd = rel ? 'l' : 'L';
+          break;
+        }
+        case 'L': case 'l': {
+          var rel = cmd === 'l';
+          while (hasNum()) {
+            var nx = n() + (rel ? cx : 0), ny = n() + (rel ? cy : 0);
+            ops.push({ op: 'l', c: [tx(nx), ty(ny)] });
+            cx = nx; cy = ny; prevCmd = cmd;
+          }
+          break;
+        }
+        case 'H': case 'h': {
+          var rel = cmd === 'h';
+          while (hasNum()) {
+            var nx = n() + (rel ? cx : 0);
+            ops.push({ op: 'l', c: [tx(nx), ty(cy)] });
+            cx = nx; prevCmd = cmd;
+          }
+          break;
+        }
+        case 'V': case 'v': {
+          var rel = cmd === 'v';
+          while (hasNum()) {
+            var ny = n() + (rel ? cy : 0);
+            ops.push({ op: 'l', c: [tx(cx), ty(ny)] });
+            cy = ny; prevCmd = cmd;
+          }
+          break;
+        }
+        case 'C': case 'c': {
+          var rel = cmd === 'c';
+          while (hasNum()) {
+            var x1 = n() + (rel ? cx : 0), y1 = n() + (rel ? cy : 0);
+            var x2 = n() + (rel ? cx : 0), y2 = n() + (rel ? cy : 0);
+            var nx = n() + (rel ? cx : 0), ny = n() + (rel ? cy : 0);
+            ops.push({ op: 'c', c: [tx(x1), ty(y1), tx(x2), ty(y2), tx(nx), ty(ny)] });
+            px = x2; py = y2; cx = nx; cy = ny; prevCmd = cmd;
+          }
+          break;
+        }
+        case 'S': case 's': {
+          var rel = cmd === 's';
+          while (hasNum()) {
+            var x1 = (/[CcSs]/.test(prevCmd)) ? 2 * cx - px : cx;
+            var y1 = (/[CcSs]/.test(prevCmd)) ? 2 * cy - py : cy;
+            var x2 = n() + (rel ? cx : 0), y2 = n() + (rel ? cy : 0);
+            var nx = n() + (rel ? cx : 0), ny = n() + (rel ? cy : 0);
+            ops.push({ op: 'c', c: [tx(x1), ty(y1), tx(x2), ty(y2), tx(nx), ty(ny)] });
+            px = x2; py = y2; cx = nx; cy = ny; prevCmd = cmd;
+          }
+          break;
+        }
+        case 'Q': case 'q': {
+          var rel = cmd === 'q';
+          while (hasNum()) {
+            var qx = n() + (rel ? cx : 0), qy = n() + (rel ? cy : 0);
+            var nx = n() + (rel ? cx : 0), ny = n() + (rel ? cy : 0);
+            var x1 = cx + 2 / 3 * (qx - cx), y1 = cy + 2 / 3 * (qy - cy);
+            var x2 = nx + 2 / 3 * (qx - nx), y2 = ny + 2 / 3 * (qy - ny);
+            ops.push({ op: 'c', c: [tx(x1), ty(y1), tx(x2), ty(y2), tx(nx), ty(ny)] });
+            px = qx; py = qy; cx = nx; cy = ny; prevCmd = cmd;
+          }
+          break;
+        }
+        case 'T': case 't': {
+          var rel = cmd === 't';
+          while (hasNum()) {
+            var qx = (/[QqTt]/.test(prevCmd)) ? 2 * cx - px : cx;
+            var qy = (/[QqTt]/.test(prevCmd)) ? 2 * cy - py : cy;
+            var nx = n() + (rel ? cx : 0), ny = n() + (rel ? cy : 0);
+            var x1 = cx + 2 / 3 * (qx - cx), y1 = cy + 2 / 3 * (qy - cy);
+            var x2 = nx + 2 / 3 * (qx - nx), y2 = ny + 2 / 3 * (qy - ny);
+            ops.push({ op: 'c', c: [tx(x1), ty(y1), tx(x2), ty(y2), tx(nx), ty(ny)] });
+            px = qx; py = qy; cx = nx; cy = ny; prevCmd = cmd;
+          }
+          break;
+        }
+        case 'Z': case 'z': {
+          ops.push({ op: 'h' });
+          cx = sx; cy = sy; prevCmd = cmd;
+          break;
+        }
+        default: {
+          if (hasNum()) n(); else i++;
+        }
+      }
+    }
+    return ops;
+  }
+
+  Doc.prototype.pictogram = function (x, top, code, sz) {
+    var d = this.d;
+    sz = sz || 18;
+    var s = sz / 64, cx = x + sz / 2, cy = top + sz / 2, r = sz * 0.455;
+    /* Outer white-filled GHS red diamond with sharp mitered corners */
+    d.setLineJoin(0);
+    d.setLineCap(0);
     d.setFillColor(255, 255, 255);
-    d.setDrawColor(C.red[0], C.red[1], C.red[2]); d.setLineWidth(1.0);
-    d.path(pd, 'DF');
-    /* Center the GHS code inside the diamond */
-    d.setFont('helvetica', 'bold'); d.setFontSize(6.4); d.setTextColor(C.ink[0], C.ink[1], C.ink[2]);
-    d.text(code, cx, cy + 1.8, { align: 'center' });
+    d.setDrawColor(C.red[0], C.red[1], C.red[2]);
+    d.setLineWidth(sz * 0.072);
+    d.path([
+      { op: 'm', c: [cx, cy - r] },
+      { op: 'l', c: [cx + r, cy] },
+      { op: 'l', c: [cx, cy + r] },
+      { op: 'l', c: [cx - r, cy] },
+      { op: 'h' }
+    ]);
+    d.fillStroke();
+    /* Vector symbol icon from D.PICTO_SHAPES */
+    var shapes = (D.PICTO_SHAPES && D.PICTO_SHAPES[code]) || [];
+    if (shapes.length) {
+      shapes.forEach(function (sh) {
+        var col = (sh.fill === 'white' || sh.stroke === 'white') ? [255, 255, 255] : [17, 17, 17];
+        if (sh.kind === 'circle') {
+          d.setFillColor(col[0], col[1], col[2]);
+          d.circle(x + sh.cx * s, top + sh.cy * s, sh.r * s, 'F');
+        } else if (sh.kind === 'path') {
+          var ops = svgPathToOps(sh.d, x, top, s);
+          if (!ops.length) return;
+          d.path(ops);
+          if (sh.stroke) {
+            d.setDrawColor(col[0], col[1], col[2]);
+            d.setLineWidth((sh.width || 2) * s);
+            d.setLineCap(1);
+            d.setLineJoin(1);
+            d.stroke();
+          } else {
+            d.setFillColor(col[0], col[1], col[2]);
+            d.fill();
+          }
+        }
+      });
+    } else {
+      d.setFont('helvetica', 'bold'); d.setFontSize(6.4); d.setTextColor(C.ink[0], C.ink[1], C.ink[2]);
+      d.text(code, cx, cy + 1.8, { align: 'center' });
+    }
+    /* Restore line join/cap for layout borders */
+    d.setLineJoin(0);
+    d.setLineCap(0);
+    d.setFont('helvetica', 'bold'); d.setFontSize(5.4); d.setTextColor(C.ink[0], C.ink[1], C.ink[2]);
+    d.text(code, cx, top + sz + 1.8, { align: 'center' });
     d.setFont('helvetica', 'normal'); d.setFontSize(4.4); d.setTextColor(C.grey[0], C.grey[1], C.grey[2]);
-    d.text(pdfSafe((D.PICTO_LABEL[code] || code).slice(0, 18)), cx, cy + r + 3.4, { align: 'center' });
+    d.text(pdfSafe((D.PICTO_LABEL[code] || '').slice(0, 18)), cx, top + sz + 4.3, { align: 'center' });
   };
 
   /* ---------- clean SDS ---------- */
@@ -194,23 +341,47 @@
     this.y = top + h + 1.8;
   };
   Doc.prototype.pictoRow = function () {
-    this.ensure(34);
-    var d = this.d, top = this.y, M = this.M;
+    var d = this.d, M = this.M;
     var codes = M.pictos || [];
-    codes.forEach(function (code, i) { this.pictogram(this.ML + i * 20, top, code); }, this);
-    var sx = this.ML + Math.max(1, codes.length) * 20 + 8;
+    var sz = 18, stepX = 20.5, rowH = sz + 7;
+    var perRow = Math.min(4, Math.max(1, codes.length));
+    var rows = codes.length ? Math.ceil(codes.length / perRow) : 0;
+    var pictoBlockH = rows ? rows * rowH : 0;
+
+    var sx = codes.length ? (this.ML + perRow * stepX + 5) : this.ML;
+    var textW = Math.max(50, this.W - this.MR - sx);
+    var hazText = pdfSafe((M.hazards || []).map(function (h) { return h.label; }).join(' · ') || 'No hazard class derived.');
+    var hText = pdfSafe(M.hCodes.join(', ') || 'none');
+    d.setFont('helvetica', 'normal'); d.setFontSize(6.6);
+    var hazLines = d.splitTextToSize(hazText, textW);
+    d.setFont('helvetica', 'normal'); d.setFontSize(7.4);
+    var hLines = d.splitTextToSize(hText, textW);
+    var textBlockH = 14 + hazLines.length * 3.1 + 4.5 + hLines.length * 3.4;
+
+    this.ensure(Math.max(pictoBlockH, textBlockH) + 3);
+    var top = this.y;
+    codes.forEach(function (code, i) {
+      var col = i % perRow, row = Math.floor(i / perRow);
+      this.pictogram(this.ML + col * stepX, top + row * rowH, code, sz);
+    }, this);
+
+    var ty = top + 3.5;
     d.setFont('helvetica', 'bold'); d.setFontSize(6.2); d.setTextColor(C.grey[0], C.grey[1], C.grey[2]);
-    d.text('SIGNAL WORD', sx, top + 4);
+    d.text('SIGNAL WORD', sx, ty);
+    ty += 5.5;
     d.setFont('helvetica', 'bold'); d.setFontSize(13); d.setTextColor(C.ink[0], C.ink[1], C.ink[2]);
-    d.text(pdfSafe(D.signalWord(this.S.region, M.signal === 'none' ? 'Not classified' : M.signal)), sx, top + 9.5);
-    d.setFont('helvetica', 'normal'); d.setFontSize(6.4); d.setTextColor(C.grey[0], C.grey[1], C.grey[2]);
-    d.text(pdfSafe((M.hazards || []).map(function (h) { return h.label; }).join(' · ') || 'No hazard class derived.'), sx, top + 14);
-    var hc = sx;
+    d.text(pdfSafe(D.signalWord(this.S.region, M.signal === 'none' ? 'Not classified' : M.signal)), sx, ty);
+    ty += 4.5;
+    d.setFont('helvetica', 'normal'); d.setFontSize(6.6); d.setTextColor(C.grey[0], C.grey[1], C.grey[2]);
+    hazLines.forEach(function (l) { d.text(l, sx, ty); ty += 3.1; });
+    ty += 1.6;
     d.setFont('helvetica', 'bold'); d.setFontSize(6.2); d.setTextColor(C.grey[0], C.grey[1], C.grey[2]);
-    d.text('H / EUH CODES', hc, top + 18.5);
+    d.text('H / EUH CODES', sx, ty);
+    ty += 3.6;
     d.setFont('helvetica', 'normal'); d.setFontSize(7.4); d.setTextColor(C.body[0], C.body[1], C.body[2]);
-    d.text(pdfSafe(M.hCodes.join(', ') || 'none'), hc, top + 22);
-    this.y = top + 30 + 2.6;
+    hLines.forEach(function (l) { d.text(l, sx, ty); ty += 3.4; });
+
+    this.y = top + Math.max(pictoBlockH, ty - top) + 2.5;
   };
   Doc.prototype.clean = function () {
     var d = this.d, M = this.M, S = this.S;

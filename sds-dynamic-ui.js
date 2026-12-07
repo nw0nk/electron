@@ -358,45 +358,20 @@
     toast('Blend cleared');
   }
 
-  /* ---------------- pictograms (inline SVG, no external assets) ---------------- */
+  /* ---------------- pictograms (inline SVG from D.PICTO_SHAPES) ---------------- */
   function pictoSvg(code) {
     var head = '<svg viewBox="0 0 64 64" role="img" aria-label="' + esc(D.PICTO_LABEL[code] || code) + '">' +
-      '<path d="M32 2 L62 32 L32 62 L2 32 Z" fill="#fff" stroke="#C8102E" stroke-width="4"/>';
-    var tail = '</svg>';
-    var sym = '';
-    if (code === 'GHS01') {
-      sym = '<g stroke="#111" stroke-width="3" stroke-linecap="round"><path d="M32 8v10M18 13l6 8M46 13l-6 8M9 32h9M55 32h-9M14 48l8-6M50 48l-8-6"/></g>' +
-        '<circle cx="32" cy="36" r="13" fill="#111"/>';
-    } else if (code === 'GHS02') {
-      sym = '<path d="M32 9c3 8 10 11 10 20a11 11 0 0 1-22 0c0-6 3-10 8-15 0 4 1 6 3 8-1-5 0-9 1-13z" fill="#111"/>' +
-        '<path d="M32 30c2 4 5 6 5 10a6 6 0 0 1-12 0c0-3 2-5 4-8 0 2 1 3 2 4-1-2-1-4 1-6z" fill="#fff"/>';
-    } else if (code === 'GHS03') {
-      sym = '<circle cx="32" cy="44" r="9" fill="none" stroke="#111" stroke-width="3"/>' +
-        '<path d="M32 7c3 6 8 10 8 16a8 8 0 0 1-16 0c0-5 3-8 6-12 0 3 1 5 2 6-1-4 0-7 0-10z" fill="#111"/>';
-    } else if (code === 'GHS04') {
-      sym = '<rect x="24" y="12" width="16" height="36" rx="8" fill="none" stroke="#111" stroke-width="4"/>' +
-        '<path d="M32 8v10M28 8h8" stroke="#111" stroke-width="4" stroke-linecap="round"/>';
-    } else if (code === 'GHS05') {
-      sym = '<path d="M20 9l8-4 13 23-8 4z" fill="#111"/>' +
-        '<path d="M44 33c2 4 5 6 5 10a5 5 0 0 1-10 0c0-4 3-6 5-10z" fill="#111"/>' +
-        '<path d="M15 51h34v4H15z" fill="#111"/>';
-    } else if (code === 'GHS06') {
-      sym = '<g stroke="#111" stroke-width="4" stroke-linecap="round"><path d="M19 39l26 12M45 39L19 51"/></g>' +
-        '<ellipse cx="32" cy="27" rx="13" ry="12" fill="#111"/>' +
-        '<g fill="#fff"><circle cx="26" cy="25" r="3"/><circle cx="38" cy="25" r="3"/><path d="M32 30l2.5 4h-5z"/></g>' +
-        '<path d="M26 36h12v5H26z" fill="#111"/>';
-    } else if (code === 'GHS07') {
-      sym = '<rect x="29" y="11" width="6" height="27" rx="3" fill="#111"/><circle cx="32" cy="48" r="4.2" fill="#111"/>';
-    } else if (code === 'GHS08') {
-      sym = '<circle cx="32" cy="17" r="8" fill="#111"/>' +
-        '<path d="M17 55c0-13 6-21 15-21s15 8 15 21z" fill="#111"/>' +
-        '<path d="M32 27l2.6 6.8 7.2.7-5.5 4.8 1.6 7.1-5.9-4.3-5.9 4.3 1.6-7.1-5.5-4.8 7.2-.7z" fill="#fff"/>';
-    } else if (code === 'GHS09') {
-      sym = '<path d="M20 54V31l-6-6 2-2 5 4V18l5-6 4 6v9l6-4 1 2-7 8v21z" fill="#111"/>' +
-        '<path d="M36 38c8 0 12 5 15 8-4 4-9 6-15 6-4 0-7-2-9-5 2-5 5-9 9-9z" fill="#111"/>' +
-        '<circle cx="48" cy="43" r="1.6" fill="#fff"/>';
-    }
-    return head + sym + tail;
+      '<path d="M32 3 L61 32 L32 61 L3 32 Z" fill="#fff" stroke="#C8102E" stroke-width="4.4" stroke-linejoin="miter"/>';
+    var sym = (D.PICTO_SHAPES && D.PICTO_SHAPES[code] || []).map(function (sh) {
+      if (sh.kind === 'circle') {
+        return '<circle cx="' + sh.cx + '" cy="' + sh.cy + '" r="' + sh.r + '" fill="' + (sh.fill === 'white' ? '#fff' : '#111') + '"/>';
+      }
+      if (sh.stroke) {
+        return '<path d="' + sh.d + '" fill="none" stroke="' + (sh.stroke === 'white' ? '#fff' : '#111') + '" stroke-width="' + (sh.width || 2) + '" stroke-linecap="round" stroke-linejoin="round"/>';
+      }
+      return '<path d="' + sh.d + '" fill="' + (sh.fill === 'white' ? '#fff' : '#111') + '"/>';
+    }).join('');
+    return head + sym + '</svg>';
   }
   function pictoHtml(code) {
     return '<div class="picto" title="' + esc(D.PICTO_LABEL[code] || code) + '">' + pictoSvg(code) +
