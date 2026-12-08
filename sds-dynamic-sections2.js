@@ -588,7 +588,7 @@
 
     rules.push(R2('DYN16', M.tierC.some(function (c) { return !c.confirmed; }) ? 'fail' : 'pass',
       M.tierC.length ? 'Tier C components: ' + M.tierC.map(function (c) { return c.name + (c.confirmed ? ' (confirmed)' : ' (unconfirmed)'); }).join(', ') : 'No Tier C component selected.',
-      'Confirm the user-supplied component data in the Library view, or replace it with a verified record.', 3));
+      'Confirm the user-supplied component data with the button below, on its composition row, or in the Library view; or replace it with a verified record.', 3));
 
     rules.push(R2('DYN17', (S.productType === 'substance' && M.euh.indexOf('EUH210') >= 0) ? 'warn' : 'pass',
       S.productType === 'substance' && M.euh.indexOf('EUH210') >= 0 ? 'EUH210 (mixture-only statement) is present on a substance.' : 'EUH210 is not applied to a substance.',

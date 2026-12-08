@@ -216,7 +216,10 @@
     }
     return '<div class="comp-row" data-comp="' + i + '">' +
       '<div class="comp-id"><b title="' + esc(c.name) + '">' + esc(c.name) + (c.tier === 'C' ? ' <span class="tier-c">[C]</span>' : '') + '</b>' +
-      '<span>' + (c.cas ? 'CAS ' + esc(c.cas) : 'no CAS') + ' · ' + esc(c.form) + ' · Tier ' + esc(c.tier) + '</span></div>' +
+      '<span>' + (c.cas ? 'CAS ' + esc(c.cas) : 'no CAS') + ' · ' + esc(c.form) + ' · Tier ' + esc(c.tier) + '</span>' +
+      (c.custom && !c.confirmed ? '<button class="btn-ghost btn-xs confirm-inline" type="button" data-confirmcomp="' + esc(c.id) + '">Confirm Tier C</button>' : '') +
+      (c.custom && c.confirmed ? '<span class="pill ok confirm-inline">confirmed</span>' : '') +
+      '</div>' +
       '<div class="pct-box"><input type="number" min="0" max="100" step="0.01" data-row="' + i + '" data-part="pct" value="' + esc(pct) + '" aria-label="Percentage for ' + esc(c.name) + '"><span>%</span></div>' +
       '<div class="range-cell"><input type="range" min="0" max="100" step="0.1" data-row="' + i + '" data-part="slider" value="' + esc(pct) + '" aria-label="Slider for ' + esc(c.name) + '"></div>' +
       '<select class="comp-mode" data-row="' + i + '" data-part="mode" aria-label="Concentration mode for ' + esc(c.name) + '">' +
@@ -606,8 +609,17 @@
             ? '<span class="pill ok" title="Acknowledged ' + esc(r.ack) + '">acknowledged</span>'
             : '<button class="btn-ghost btn-xs" type="button" data-ack="' + esc(r.id) + '">Acknowledge warning</button>';
         }
+        var fix = '';
+        if (r.id === 'DYN16' && r.status === 'fail') {
+          var unconf = (S.custom || []).filter(function (x) { return !x.confirmed; });
+          if (unconf.length) {
+            fix = '<div class="val-fix">' + unconf.map(function (x) {
+              return '<button class="btn btn-sm" type="button" data-confirmcomp="' + esc(x.id) + '">Confirm ' + esc(x.name) + '</button>';
+            }).join('') + '</div>';
+          }
+        }
         return '<div class="val-item"><span class="val-id">' + esc(r.id) + '</span>' +
-          '<div class="val-main"><b>' + esc(r.title) + '</b><span>' + esc(r.evidence) + '</span><span class="remedy">' + esc(r.remedy) + '</span>' + ack + '</div>' +
+          '<div class="val-main"><b>' + esc(r.title) + '</b><span>' + esc(r.evidence) + '</span><span class="remedy">' + esc(r.remedy) + '</span>' + ack + fix + '</div>' +
           '<span class="val-state ' + st + '">' + st + '</span>' +
           '<button class="btn-ghost btn-xs jump" type="button" data-jump="' + r.section + '">Open §' + r.section + '</button></div>';
       }).join('');
@@ -866,7 +878,7 @@
     closeDialog('customDialog');
     initPicker();
     recompute({ upstream: true, control: 'components', impact: 16, note: 'Tier C component added' });
-    toast('Tier C component saved. Confirm it in the library before export.');
+    toast('Tier C component saved. Use the Confirm button on its composition row, in validation, or in the library before export.');
   }
 
   /* ---------------- actions ---------------- */

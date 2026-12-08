@@ -130,6 +130,7 @@ body{background:var(--bg);}
 .comp-id b{display:block;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .comp-id span{display:block;font-family:var(--font-mono);font-size:10px;color:var(--text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .comp-id .tier-c{color:var(--st-required);font-weight:600}
+.comp-id .confirm-inline{display:inline-block;margin-top:3px;font-family:inherit;font-size:9.5px;padding:1px 6px;min-height:19px;line-height:1.5}
 .pct-box{position:relative}
 .pct-box input{width:100%;border:1px solid var(--border-strong);border-radius:4px;padding:5px 20px 5px 6px;font-family:var(--font-mono);font-size:12px;text-align:right;background:var(--surface)}
 .pct-box span{position:absolute;right:6px;top:50%;transform:translateY(-50%);font-size:10.5px;color:var(--text-secondary)}
@@ -282,6 +283,7 @@ body{background:var(--bg);}
 .val-main b{display:block;font-size:11.5px;margin-bottom:1px}
 .val-main span{display:block;font-size:10.5px;color:var(--text-secondary);line-height:1.45}
 .val-main .remedy{color:var(--text-primary);margin-top:2px}
+.val-fix{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .val-state{font-family:var(--font-mono);font-size:9px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;border:1px solid;border-radius:3px;padding:2px 5px;text-align:center}
 .val-state.pass{color:var(--ok);background:var(--pass-bg);border-color:var(--pass-border)}
 .val-state.fail{color:var(--bad);background:var(--fail-bg);border-color:var(--fail-border)}
