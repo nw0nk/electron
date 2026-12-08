@@ -430,6 +430,103 @@ dialog.dlg::backdrop{background:rgba(22,25,29,.36)}
 .toast.bad{background:var(--bad)}
 .toast.ok{background:var(--ok)}
 
+/* ---------- dark theme ---------- */
+html[data-theme="dark"]{
+  color-scheme:dark;
+  scrollbar-color:#3D4753 #0E1217;
+  --bg:#0E1217;
+  --surface:#161B22;
+  --surface-sunken:#11161C;
+  --border-subtle:#29313B;
+  --border-strong:#3D4753;
+  --text-primary:#E6EBF1;
+  --text-secondary:#A5B0BC;
+  --text-disabled:#6E7985;
+
+  --canvas:var(--bg);--paper:var(--surface);--soft:var(--surface-sunken);
+  --line:var(--border-subtle);--line-strong:var(--border-strong);
+  --ink:var(--text-primary);--ink-2:var(--text-secondary);--muted:var(--text-secondary);
+  --navy:#6FB7E3;--navy-2:#8BC9EC;--navy-3:#6FB7E3;--cyan:#6FB7E3;
+
+  --accent:#6FB7E3;
+  --accent-hover:#8BC9EC;
+  --accent-subtle:#14303F;
+  --accent-strong:#236E97;
+  --accent-strong-hover:#2C81AF;
+
+  --fail:#F98B82;--fail-bg:#331714;--fail-border:#6E2A24;
+  --warn:#F5B54A;--warn-bg:#2E2210;--warn-border:#6E5119;
+  --pass:#5CD39A;--pass-bg:#0E2A1E;--pass-border:#1F6645;
+  --info:#8AB8FF;--info-bg:#15243B;--info-border:#2C4A78;
+
+  --green:var(--pass);--green-soft:var(--pass-bg);--green-border:var(--pass-border);
+  --amber:var(--warn);--amber-soft:var(--warn-bg);--amber-border:var(--warn-border);
+  --red:var(--fail);--red-soft:var(--fail-bg);--red-border:var(--fail-border);
+
+  --india:#F5B54A;--india-soft:#2E2210;--india-border:#6E5119;
+  --uk:#8AB8FF;--uk-soft:#15243B;--uk-border:#2C4A78;
+  --fr:#6FB7E3;--fr-soft:#14303F;--fr-border:#2B536B;
+  --us:#F98B82;--us-soft:#331714;--us-border:#6E2A24;
+  --de:#E8A94E;--de-soft:#2E2210;--de-border:#6E5119;
+  --es:#E8A94E;--es-soft:#2E2210;--es-border:#6E5119;
+  --ca:#F78FB4;--ca-soft:#331522;--ca-border:#6E2C45;
+  --blue:var(--accent);
+
+  --shadow-xs:0 1px 2px rgba(0,0,0,.5);
+  --shadow-sm:0 1px 2px rgba(0,0,0,.5);
+  --shadow:0 1px 2px rgba(0,0,0,.5);
+  --shadow-lg:0 12px 30px rgba(0,0,0,.6);
+
+  --st-auto:#67E8F9;--st-auto-bg:#0B2A30;--st-auto-bd:#175D68;
+  --st-confirm:#F5B54A;--st-confirm-bg:#2E2210;--st-confirm-bd:#6E5119;
+  --st-required:#FDA29B;--st-required-bg:#331714;--st-required-bd:#6E2A24;
+  --st-cond:#C9B8FF;--st-cond-bg:#221A38;--st-cond-bd:#463578;
+  --st-opt:#B9C2CD;--st-opt-bg:#20262E;--st-opt-bd:#3D4753;
+  --ok:#5CD39A;--bad:#F98B82;
+}
+html[data-theme="dark"] .btn-primary,
+html[data-theme="dark"] .nav-in::before,
+html[data-theme="dark"] button.primary,
+html[data-theme="dark"] button.ok,
+html[data-theme="dark"] .reg-btn.active,
+html[data-theme="dark"] .cmp-toggle.active{background:var(--accent-strong);border-color:var(--accent-strong);color:#fff}
+html[data-theme="dark"] .btn-primary:hover,
+html[data-theme="dark"] button.primary:hover{background:var(--accent-strong-hover);border-color:var(--accent-strong-hover)}
+html[data-theme="dark"] .btn-primary:disabled{background:var(--border-strong);border-color:var(--border-strong);color:var(--text-secondary)}
+html[data-theme="dark"] .btn-danger:hover{background:#451C18}
+html[data-theme="dark"] .comp-row:nth-child(even){background:#191F27}
+html[data-theme="dark"] .field-input .auto-value.locked{background:#0E252B}
+html[data-theme="dark"] .region-card:hover{background:#1A212A}
+html[data-theme="dark"] .sec-head-dyn .n{background:var(--text-primary);color:#0E1217}
+html[data-theme="dark"] .toast{color:#0E1217}
+html[data-theme="dark"] .toast.bad{background:#B42318;color:#fff}
+html[data-theme="dark"] .toast.ok{background:#067647;color:#fff}
+html[data-theme="dark"] .signal{color:#fff}
+html[data-theme="dark"] .signal.danger{background:#B42318}
+html[data-theme="dark"] .signal.warning{background:#B54708}
+html[data-theme="dark"] .chip.i{border-color:var(--fr-border)}
+html[data-theme="dark"] .flag.ok,
+html[data-theme="dark"] .master-badge,
+html[data-theme="dark"] .sec-badge{border-color:var(--pass-border)}
+html[data-theme="dark"] .ci.full{border-color:var(--pass-border)}
+html[data-theme="dark"] .ci.part{border-color:var(--warn-border)}
+html[data-theme="dark"] table.src tbody tr:hover td,
+html[data-theme="dark"] table.cmp tbody tr:hover td{background:var(--surface-sunken)}
+html[data-theme="dark"] table.cmp th.v{color:var(--text-secondary)}
+html[data-theme="dark"] table.cmp td.use{background:var(--pass-bg)}
+html[data-theme="dark"] .ts-control,
+html[data-theme="dark"] .ts-dropdown{background:var(--surface)!important;color:var(--text-primary)!important;border-color:var(--border-strong)!important}
+html[data-theme="dark"] ::placeholder{color:var(--text-secondary);opacity:1}
+html[data-theme="dark"] .ts-control input{color:var(--text-primary)!important}
+html[data-theme="dark"] .ts-dropdown .option{color:var(--text-primary)!important}
+html[data-theme="dark"] .ts-dropdown .option:hover,
+html[data-theme="dark"] .ts-dropdown .option.active{background:var(--accent-subtle)!important;color:var(--text-primary)!important}
+
+/* ---------- theme toggle ---------- */
+.theme-toggle .icon-sun{display:none}
+html[data-theme="dark"] .theme-toggle .icon-sun{display:block}
+html[data-theme="dark"] .theme-toggle .icon-moon{display:none}
+
 /* ---------- responsive ---------- */
 @media (max-width:1180px){
   .dyn-grid{grid-template-columns:286px minmax(0,1fr)}

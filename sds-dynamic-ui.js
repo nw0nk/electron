@@ -38,6 +38,32 @@
     toastTimer = setTimeout(function () { el.className = 'toast' + (kind ? ' ' + kind : ''); }, 3400);
   }
 
+  /* ---------------- theme ---------------- */
+  function syncThemeButton() {
+    var dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    var btn = $('#btnTheme');
+    if (btn) {
+      btn.setAttribute('aria-pressed', dark ? 'true' : 'false');
+      btn.title = dark ? 'Switch to light mode' : 'Switch to dark mode';
+    }
+    var label = $('#btnThemeLabel');
+    if (label) label.textContent = dark ? 'Light mode' : 'Dark mode';
+  }
+  function applyTheme(theme, opts) {
+    opts = opts || {};
+    var dark = theme === 'dark';
+    if (dark) document.documentElement.setAttribute('data-theme', 'dark');
+    else document.documentElement.removeAttribute('data-theme');
+    if (opts.persist !== false) {
+      try { localStorage.setItem('sdsd_theme', dark ? 'dark' : 'light'); } catch (e) { /* private mode */ }
+    }
+    syncThemeButton();
+    if (opts.announce) toast(dark ? 'Dark mode on' : 'Light mode on');
+  }
+  function toggleTheme() {
+    applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark', { announce: true });
+  }
+
   /* ---------------- state ---------------- */
   function loadState() {
     try {
@@ -1231,6 +1257,7 @@
       if (el) el.addEventListener('click', function () { doExport(p[1]); });
     });
     var reset = $('#btnReset'); if (reset) reset.addEventListener('click', resetState);
+    var theme = $('#btnTheme'); if (theme) theme.addEventListener('click', toggleTheme);
     var norm = $('#normaliseBtn'); if (norm) norm.addEventListener('click', normaliseBlend);
     var clear = $('#btnClearBlend'); if (clear) clear.addEventListener('click', clearBlend);
     ['btnAddCustom', 'btnAddCustom2'].forEach(function (id) {
@@ -1400,6 +1427,17 @@
     S.audit = S.audit || [];
     S.regionMeta = D.REGIONS[S.region] || D.REGIONS.global;
     if (!S.regionMeta) { S.region = 'global'; S.regionMeta = D.REGIONS.global; }
+    syncThemeButton();
+    if (window.matchMedia) {
+      var mq = window.matchMedia('(prefers-color-scheme: dark)');
+      var onScheme = function (e) {
+        var saved = null;
+        try { saved = localStorage.getItem('sdsd_theme'); } catch (err) { /* private mode */ }
+        if (!saved) applyTheme(e.matches ? 'dark' : 'light', { persist: false });
+      };
+      if (mq.addEventListener) mq.addEventListener('change', onScheme);
+      else if (mq.addListener) mq.addListener(onScheme);
+    }
     bindEvents();
     initPicker();
     recompute({ noRender: true });
