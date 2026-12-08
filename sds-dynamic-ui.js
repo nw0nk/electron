@@ -72,9 +72,13 @@
       var st = JSON.parse(raw);
       if (!st || !Array.isArray(st.components)) return D.defaultState();
       var base = D.defaultState();
-      Object.keys(base).forEach(function (k) { if (!(k in st)) st[k] = base[k]; });
       if (!st.fields || typeof st.fields !== 'object') st.fields = base.fields;
       if (!Array.isArray(st.custom)) st.custom = [];
+      if (!st.identity || typeof st.identity !== 'object') st.identity = D.migrateIdentity(st);
+      if (typeof st.identity.nameAuto !== 'boolean') st.identity.nameAuto = true;
+      if (typeof st.identity.codeAuto !== 'boolean') st.identity.codeAuto = true;
+      if (typeof st.identity.useAuto !== 'boolean') st.identity.useAuto = true;
+      Object.keys(base).forEach(function (k) { if (!(k in st)) st[k] = base[k]; });
       if (!Array.isArray(st.audit)) st.audit = [];
       if (!st.acks || typeof st.acks !== 'object') st.acks = {};
       st.components.forEach(function (r) {
@@ -119,6 +123,7 @@
       logAudit('upstream', { field: opts.control || 'composition', note: opts.note || 'Upstream change re-derived downstream fields' });
     }
     M = D.compute(S);
+    D.applyIdentity(S, M);
     S.regionMeta = M.regionMeta;
     D.buildSections(M);
     applyConfirmState(M);
@@ -460,6 +465,13 @@
     if (!S.components.length) return;
     logAudit('clear', { field: 'components', before: M.comps.length + ' components', after: 'empty' });
     S.components = [];
+    S.identity = { nameAuto: true, codeAuto: true, useAuto: true };
+    delete S.fields.tradeName;
+    delete S.fields.productCode;
+    delete S.fields.recommendedUse;
+    delete S.confirmed.tradeName;
+    delete S.confirmed.productCode;
+    delete S.confirmed.recommendedUse;
     recompute({ upstream: true, control: 'components', impact: 16, note: 'Blend cleared' });
     toast('Blend cleared');
   }
@@ -584,7 +596,9 @@
   }
   function fieldHtml(sec, f) {
     var cls = 'field-block' + (f.missing ? ' field-missing' : '') + (!f.active ? ' field-inactive' : '');
+    var autoOn = f.autoKey ? (!S.identity || S.identity[f.autoKey] !== false) : null;
     var chips = chip(f.state);
+    if (f.autoKey) chips += '<span class="chip-state ' + (autoOn ? 'auto' : 'optional') + '">' + (autoOn ? 'AUTO FROM BLEND' : 'MANUAL') + '</span>';
     if (f.stale) chips += chip('STALE');
     if (f.missing) chips += '<span class="chip-state missing">MISSING</span>';
     if (!f.active) chips += '<span class="pill">inactive</span>';
@@ -594,7 +608,9 @@
       if (f.stale) tools += '<button class="btn btn-sm" type="button" data-accept="' + sec.no + ':' + f.id + '">Accept suggestion</button>';
       else if (!f.reviewed) tools += '<button class="btn btn-sm" type="button" data-accept="' + sec.no + ':' + f.id + '">Mark reviewed</button>';
     }
-    if (f.active && hasOwn(S.fields, f.id)) {
+    if (f.active && f.autoKey) {
+      if (!autoOn) tools += '<button class="btn-ghost btn-xs" type="button" data-auto="' + sec.no + ':' + f.id + '">Auto from blend</button>';
+    } else if (f.active && hasOwn(S.fields, f.id)) {
       tools += '<button class="btn-ghost btn-xs" type="button" data-revert="' + sec.no + ':' + f.id + '">Revert to suggestion</button>';
     }
     var xref = '';
@@ -907,12 +923,17 @@
     var f = sec.fields.filter(function (x) { return x.id === fieldId; })[0];
     if (!f) return;
     $('#inspectorTitle').textContent = '§' + sec.no + ' · ' + f.label;
+    var autoOn = f.autoKey ? (!S.identity || S.identity[f.autoKey] !== false) : null;
     var tools = '';
     if (f.state === 'CONFIRM') tools += '<button class="btn btn-sm" type="button" data-accept="' + sec.no + ':' + f.id + '">Accept suggestion</button>';
-    if (hasOwn(S.fields, f.id)) tools += '<button class="btn" type="button" data-revert="' + sec.no + ':' + f.id + '">Revert to suggestion</button>';
+    if (f.autoKey) {
+      if (!autoOn) tools += '<button class="btn" type="button" data-auto="' + sec.no + ':' + f.id + '">Auto from blend</button>';
+    } else if (hasOwn(S.fields, f.id)) {
+      tools += '<button class="btn" type="button" data-revert="' + sec.no + ':' + f.id + '">Revert to suggestion</button>';
+    }
     tools += '<button class="btn btn-sm" type="button" data-jump="' + sec.no + '">Open §' + sec.no + '</button>';
     $('#inspectorBody').innerHTML =
-      '<div class="state-legend" style="margin-bottom:8px">' + chip(f.state) + (f.stale ? chip('STALE') : '') + (f.missing ? '<span class="chip-state missing">MISSING</span>' : '') + (f.reviewed ? '<span class="pill ok">reviewed</span>' : '') + '</div>' +
+      '<div class="state-legend" style="margin-bottom:8px">' + chip(f.state) + (f.autoKey ? '<span class="chip-state ' + (autoOn ? 'auto' : 'optional') + '">' + (autoOn ? 'AUTO FROM BLEND' : 'MANUAL') + '</span>' : '') + (f.stale ? chip('STALE') : '') + (f.missing ? '<span class="chip-state missing">MISSING</span>' : '') + (f.reviewed ? '<span class="pill ok">reviewed</span>' : '') + '</div>' +
       '<p class="small"><b>Why this state:</b> ' + esc(f.reason || 'No reason recorded.') + '</p>' +
       '<div class="kv"><div>Source</div><div>' + esc(f.source || '—') + '</div>' +
       '<div>Required if</div><div>' + esc(f.requiredIf || 'always active') + '</div>' +
@@ -1003,6 +1024,12 @@
   }
 
   /* ---------------- actions ---------------- */
+  function identityFlag(id) {
+    if (id === 'tradeName') return 'nameAuto';
+    if (id === 'productCode') return 'codeAuto';
+    if (id === 'recommendedUse') return 'useAuto';
+    return '';
+  }
   function setView(name, skipHash) {
     var ids = ['builder', 'sections', 'validation', 'library', 'matrix', 'regions', 'guide'];
     if (ids.indexOf(name) < 0) name = 'builder';
@@ -1027,9 +1054,15 @@
   }
   function acceptField(key) {
     var parts = String(key).split(':'), sec = Number(parts[0]), id = parts[1];
+    var flag = identityFlag(id);
+    if (flag) {
+      S.identity = S.identity || { nameAuto: true, codeAuto: true, useAuto: true };
+      S.identity[flag] = true;
+      delete S.fields[id];
+    }
     S.confirmed[id] = true;
     S.acks = {};
-    logAudit('accept', { section: sec, field: id, after: 'suggestion accepted' });
+    logAudit('accept', { section: sec, field: id, after: flag ? 'suggestion accepted (auto from blend)' : 'suggestion accepted' });
     recompute({});
     closeDialog('inspector');
     toast('Suggestion accepted', 'ok');
@@ -1038,13 +1071,31 @@
     var parts = String(key).split(':'), sec = Number(parts[0]), id = parts[1];
     if (!hasOwn(S.fields, id)) return;
     var before = S.fields[id];
+    var flag = identityFlag(id);
+    if (flag) {
+      S.identity = S.identity || { nameAuto: true, codeAuto: true, useAuto: true };
+      S.identity[flag] = true;
+    }
     delete S.fields[id];
     delete S.confirmed[id];
     S.acks = {};
-    logAudit('revert', { section: sec, field: id, before: before, after: 'engine suggestion' });
+    logAudit('revert', { section: sec, field: id, before: before, after: flag ? 'auto from blend' : 'engine suggestion' });
     recompute({});
     closeDialog('inspector');
-    toast('Field reverted to the engine suggestion');
+    toast(flag ? 'Field back on Auto from blend' : 'Field reverted to the engine suggestion');
+  }
+  function setIdentityAuto(key) {
+    var parts = String(key).split(':'), sec = Number(parts[0]), id = parts[1];
+    var flag = identityFlag(id);
+    if (!flag) return;
+    S.identity = S.identity || { nameAuto: true, codeAuto: true, useAuto: true };
+    S.identity[flag] = true;
+    delete S.fields[id];
+    delete S.confirmed[id];
+    S.acks = {};
+    logAudit('identity-auto', { section: sec, field: id, after: 'auto from blend' });
+    recompute({});
+    toast('Field back on Auto from blend', 'ok');
   }
   function acceptAll() {
     var n = 0;
@@ -1119,6 +1170,11 @@
     var id = el.getAttribute('data-field'), sec = Number(el.getAttribute('data-sec'));
     if (!id) return;
     var val = el.type === 'checkbox' ? el.checked : el.value;
+    var flag = identityFlag(id);
+    if (flag) {
+      S.identity = S.identity || { nameAuto: true, codeAuto: true, useAuto: true };
+      S.identity[flag] = false;
+    }
     if (id === 'balanceNature') {
       S.balance = val;
       S.lastChanged = 'balance';
@@ -1172,6 +1228,10 @@
     st.custom = clone(S.custom || []);
     st.audit = S.audit || [];
     st.cascade = S.cascade || 0;
+    st.identity = clone(S.identity || { nameAuto: true, codeAuto: true, useAuto: true });
+    if (st.identity.nameAuto === false) st.fields.tradeName = S.fields.tradeName;
+    if (st.identity.codeAuto === false) st.fields.productCode = S.fields.productCode;
+    if (st.identity.useAuto === false) st.fields.recommendedUse = S.fields.recommendedUse;
     st.productType = 'mixture';
     st.form = 'liquid';
     st.confirmed = {};
@@ -1183,26 +1243,21 @@
     if (id === 'ae') {
       st.components = [{ id: 'acetone', pct: 70, lo: '', hi: '', mode: 'exact' }, { id: 'ethanol', pct: 30, lo: '', hi: '', mode: 'exact' }];
       st.flash = -18; st.balance = 'unknown';
-      st.fields.tradeName = 'Solvent blend AE-70/30'; st.fields.productCode = 'AE-7030';
     } else if (id === 'aem') {
       st.components = [{ id: 'acetone', pct: 60, lo: '', hi: '', mode: 'exact' }, { id: 'ethanol', pct: 38, lo: '', hi: '', mode: 'exact' }, { id: 'methanol', pct: 2, lo: '', hi: '', mode: 'exact' }];
       st.flash = -18; st.balance = 'unknown';
-      st.fields.tradeName = 'Solvent blend AEM-60/38/2'; st.fields.productCode = 'AEM-60382';
     } else if (id.indexOf('h2o2-') === 0) {
       var pct = Number(id.split('-')[1]);
       st.components = [{ id: 'h2o2', pct: pct, lo: '', hi: '', mode: 'exact' }];
       st.balance = 'water'; st.flash = '';
       st.fields.wasteCode = '16 09 03*';
-      st.fields.tradeName = 'Hydrogen peroxide ' + pct + ' % aqueous solution'; st.fields.productCode = 'H2O2-' + pct;
     } else if (id === 'caustic') {
       st.components = [{ id: 'acetone', pct: 70, lo: '', hi: '', mode: 'exact' }, { id: 'naoh', pct: 30, lo: '', hi: '', mode: 'exact' }];
       st.flash = -18; st.balance = 'unknown';
-      st.fields.tradeName = 'Acetone / sodium hydroxide 70/30'; st.fields.productCode = 'AE-NaOH-7030';
     } else if (id === 'caustic-h2o2') {
       st.components = [{ id: 'h2o2', pct: 30, lo: '', hi: '', mode: 'exact' }, { id: 'naoh', pct: 20, lo: '', hi: '', mode: 'exact' }];
       st.flash = ''; st.balance = 'water';
       st.fields.wasteCode = '06 02 04*';
-      st.fields.tradeName = 'Hydrogen peroxide / sodium hydroxide 30/20'; st.fields.productCode = 'H2O2-NaOH-3020';
     }
     S = st;
     logAudit('demo', { field: 'state', after: id, note: 'Demonstration blend loaded' });
@@ -1333,6 +1388,8 @@
     if (ack) { ackWarning(ack.getAttribute('data-ack')); return; }
     var rev = t.closest ? t.closest('[data-revert]') : null;
     if (rev) { revertField(rev.getAttribute('data-revert')); return; }
+    var auto = t.closest ? t.closest('[data-auto]') : null;
+    if (auto) { setIdentityAuto(auto.getAttribute('data-auto')); return; }
     var add = t.closest ? t.closest('[data-addcomp]') : null;
     if (add) { addComponent(add.getAttribute('data-addcomp')); return; }
     var conf = t.closest ? t.closest('[data-confirmcomp]') : null;

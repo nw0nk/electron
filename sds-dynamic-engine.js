@@ -40,7 +40,7 @@
 
   /* ---------- default authoring state ---------- */
   D.defaultState = function () {
-    return {
+    var st = {
       version: 1,
       region: 'global',
       productType: 'mixture',
@@ -71,9 +71,10 @@
         { id: 'ethanol', pct: 30, lo: '', hi: '', mode: 'exact' }
       ],
       custom: [],
+      identity: { nameAuto: true, codeAuto: true, useAuto: true },
       fields: {
-        tradeName: 'Solvent blend AE-70/30',
-        productCode: 'AE-7030',
+        tradeName: '',
+        productCode: '',
         supplier: 'Example Formulations Ltd. — replace with your legal entity',
         preparer: 'Competent person (name)',
         revisionDate: D.today(),
@@ -86,6 +87,11 @@
       cascade: 0,
       impact: {}
     };
+    var idn = D.suggestIdentity(st);
+    st.fields.tradeName = idn.tradeName;
+    st.fields.productCode = idn.productCode;
+    st.fields.recommendedUse = idn.recommendedUse;
+    return st;
   };
 
   D.effPct = function (row) {
@@ -113,6 +119,164 @@
     var lo = num(row.lo), hi = num(row.hi);
     if (lo == null && hi == null) return fmt(num(row.pct) || 0, 2) + ' %';
     return fmt(lo, 2) + '–' + fmt(hi, 2) + ' %' + (row.mode === 'trade' ? ' (trade secret)' : '');
+  };
+
+  /* ---------- product identity derived from the blend ---------- */
+  var ID_ABBREV = {
+    acetone: 'A', ethanol: 'E', methanol: 'M', ipa: 'IPA', h2o2: 'H2O2',
+    naoh: 'NaOH', koh: 'KOH', butyl_acrylate: 'BA', melamine: 'MEL',
+    tio2: 'TiO2', quinoline: 'Q', ammonium_nitrate: 'AN'
+  };
+  var ID_ROLE_NAME = {
+    solvent: 'Solvent', oxidiser: 'Oxidiser', corrosive: 'Corrosive',
+    monomer: 'Monomer', powder: 'Powder', pigment: 'Pigment',
+    carcinogen: 'Specialty chemical', component: 'Chemical'
+  };
+  var ID_ROLE_USE = {
+    solvent: 'solvent and degreasing',
+    oxidiser: 'oxidising, bleaching and disinfection',
+    monomer: 'polymerisation and resin manufacture',
+    powder: 'powder formulation and coating',
+    pigment: 'pigment dispersion and coating',
+    carcinogen: 'contained industrial processing',
+    component: 'chemical processing'
+  };
+  function identityComps(S, M) {
+    if (M && M.comps && M.comps.length) {
+      return M.comps.map(function (x) { return { c: x.c, pct: x.pct }; });
+    }
+    var out = [];
+    (S.components || []).forEach(function (row) {
+      var c = D.compById ? D.compById(row.id, S.custom) : null;
+      if (c) out.push({ c: c, pct: D.effPct(row) });
+    });
+    return out;
+  }
+  function identityRole(c) {
+    var r = String((c && c.role) || 'component').toLowerCase();
+    if (/solvent/.test(r)) return 'solvent';
+    if (/oxid/.test(r)) return 'oxidiser';
+    if (/corros|acid|alkali|base/.test(r)) return 'corrosive';
+    if (/monomer/.test(r)) return 'monomer';
+    if (/powder/.test(r)) return 'powder';
+    if (/pigment|filler/.test(r)) return 'pigment';
+    if (/carcin/.test(r)) return 'carcinogen';
+    if (/component|unassigned|unknown|other/.test(r) || !r) {
+      var hay = String(c.name || '') + ' ' + (c.synonyms || []).join(' ') + ' ' + String(c.formula || '');
+      if (/acid|hydrochloric|sulfuric|sulphuric|nitric|phosphoric/.test(hay)) return 'corrosive';
+      if (/hydroxide|alkali|\bbase\b/.test(hay)) return 'corrosive';
+      if (/peroxide|oxid/.test(hay)) return 'oxidiser';
+      if (/solvent|alcohol|acetone|ethanol|methanol|propanol|isopropanol/.test(hay)) return 'solvent';
+      if (/acrylate|monomer|styrene/.test(hay)) return 'monomer';
+      if (/titanium dioxide|pigment|filler/.test(hay)) return 'pigment';
+      if (/powder|dust/.test(hay)) return 'powder';
+      if (/carcinogen/.test(hay)) return 'carcinogen';
+    }
+    return 'component';
+  }
+  function identityAcid(c) {
+    return /acid/i.test(String(c.name || '') + ' ' + String(c.role || '') + ' ' + (c.synonyms || []).join(' '));
+  }
+  function identityUsePhrase(c) {
+    var role = identityRole(c);
+    if (role === 'corrosive') return identityAcid(c) ? 'acid cleaning and pH adjustment' : 'alkaline cleaning and pH adjustment';
+    return ID_ROLE_USE[role];
+  }
+  function identityAbbrev(c) {
+    if (ID_ABBREV[c.id]) return ID_ABBREV[c.id];
+    if (c.formula && /^[A-Za-z0-9]+$/.test(c.formula) && c.formula.length <= 8) return c.formula;
+    var words = String(c.name || '').replace(/[^A-Za-z0-9 ]/g, ' ').split(/\s+/).filter(Boolean);
+    if (words.length > 1) return words.map(function (w) { return w.charAt(0).toUpperCase(); }).join('').slice(0, 4);
+    return String(c.name || 'X').replace(/[^A-Za-z0-9]/g, '').slice(0, 3).toUpperCase() || 'X';
+  }
+  function identityPct(p) { return String(Math.round((Number(p) || 0) * 100) / 100); }
+  function identityCodePct(p) { return identityPct(p).replace(/[.,]/g, ''); }
+  function identityCodeStem(codes) {
+    if (codes.length === 1) return codes[0];
+    if (codes.every(function (c) { return c.length === 1; })) return codes.join('');
+    return codes.join('-');
+  }
+  function identityBaseName(name) {
+    return String(name || '').replace(/\s+\d+(?:[.,]\d+)?\s*%\s*$/, '').trim();
+  }
+  D.suggestIdentity = function (S, M) {
+    S = S || {};
+    var comps = identityComps(S, M);
+    var descriptors = [S.su || 'SU3', S.proc || 'PROC7', S.pc || 'PC35', S.erc || 'ERC7'].join(' / ');
+    if (!comps.length) {
+      return {
+        tradeName: 'Untitled mixture',
+        productCode: 'NEW-MIX',
+        recommendedUse: 'No components selected. Add components to generate the identified use. Descriptors: ' + descriptors + '.'
+      };
+    }
+    var pcts = comps.map(function (x) { return identityPct(x.pct); });
+    var codes = comps.map(function (x) { return identityAbbrev(x.c); });
+    var codeStem = identityCodeStem(codes);
+    var roles = uniq(comps.map(function (x) { return identityRole(x.c); }));
+    var tradeName;
+    if (comps.length === 1) {
+      var c0 = comps[0].c, p0 = Number(comps[0].pct) || 0;
+      var base = identityBaseName(c0.name);
+      if (p0 > 0 && p0 < 99.995) {
+        var formWord = '';
+        if (c0.id === 'h2o2' || (identityRole(c0) === 'oxidiser' && S.balance === 'water')) formWord = ' aqueous solution';
+        else if (S.form === 'powder' || c0.form === 'powder') formWord = ' powder';
+        else if (S.form === 'solid' || c0.form === 'solid') formWord = ' solid';
+        else if (S.form === 'gas' || c0.form === 'gas') formWord = ' gas';
+        else formWord = ' solution';
+        tradeName = base + ' ' + pcts[0] + ' %' + formWord;
+      } else {
+        tradeName = c0.name;
+      }
+    } else if (roles.length === 1) {
+      tradeName = ID_ROLE_NAME[roles[0]] + ' blend ' + codeStem + '-' + pcts.join('/');
+    } else if (comps.length === 2) {
+      tradeName = identityBaseName(comps[0].c.name) + ' / ' + identityBaseName(comps[1].c.name) + ' ' + pcts.join('/');
+    } else {
+      tradeName = 'Chemical blend ' + codeStem + '-' + pcts.join('/');
+    }
+    var productCode = codeStem + '-' + pcts.map(function (p) { return identityCodePct(Number(p)); }).join('');
+    var phrases = uniq(comps.map(function (x) { return identityUsePhrase(x.c); }));
+    var useLead = phrases.length === 1
+      ? 'Industrial ' + phrases[0] + ' use.'
+      : 'Industrial use: ' + phrases.join('; ') + '.';
+    return {
+      tradeName: tradeName,
+      productCode: productCode,
+      recommendedUse: useLead + ' Descriptors: ' + descriptors + '.'
+    };
+  };
+  D.applyIdentity = function (S, M) {
+    var idn = D.suggestIdentity(S, M);
+    S.fields = S.fields || {};
+    S.identity = S.identity || { nameAuto: true, codeAuto: true, useAuto: true };
+    if (S.identity.nameAuto !== false) S.fields.tradeName = idn.tradeName;
+    if (S.identity.codeAuto !== false) S.fields.productCode = idn.productCode;
+    if (S.identity.useAuto !== false) S.fields.recommendedUse = idn.recommendedUse;
+    return idn;
+  };
+  D.migrateIdentity = function (S) {
+    var sug = D.suggestIdentity(S);
+    var name = String((S.fields && S.fields.tradeName) || '');
+    var code = String((S.fields && S.fields.productCode) || '');
+    var use = String((S.fields && S.fields.recommendedUse) || '');
+    function legacyName(v) {
+      return !v || v === sug.tradeName ||
+        /^Solvent blend [A-Z]+-\d/.test(v) ||
+        /^Hydrogen peroxide \d+(?:[.,]\d+)? % aqueous solution$/.test(v) ||
+        /^Acetone \/ sodium hydroxide 70\/30$/.test(v) ||
+        /^Hydrogen peroxide \/ sodium hydroxide 30\/20$/.test(v);
+    }
+    function legacyCode(v) {
+      return !v || v === sug.productCode ||
+        /^(AE|AEM|H2O2|AE-NaOH|H2O2-NaOH)-/.test(v);
+    }
+    return {
+      nameAuto: legacyName(name),
+      codeAuto: legacyCode(code),
+      useAuto: !use || use === sug.recommendedUse || /^Industrial solvent and degreasing use\. Descriptors:/.test(use)
+    };
   };
 
   /* ---------- hazard add / merge helpers ---------- */

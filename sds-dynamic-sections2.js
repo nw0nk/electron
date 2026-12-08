@@ -779,6 +779,48 @@
     push('unlisted', 'Any unlisted component can be confirmed without blocking export', unOk,
       'Tier C confirmed · DYN16 ' + (un16 ? un16.status : 'missing') + ' · blend ' + un.blend.verdict + ' · sections ' + un.sections.length);
 
+    var idAe = D.fixtures.ae();
+    var idAeSug = D.applyIdentity(idAe, D.compute(idAe));
+    var idAeOk = idAeSug.tradeName === 'Solvent blend AE-70/30' && idAeSug.productCode === 'AE-7030' &&
+      idAeSug.recommendedUse.indexOf('Industrial solvent and degreasing use.') === 0;
+    push('identity-ae', 'Section 1 identity follows the acetone / ethanol blend', idAeOk,
+      'Name ' + idAeSug.tradeName + ' · code ' + idAeSug.productCode + ' · use ' + idAeSug.recommendedUse.slice(0, 48) + '…');
+
+    var idH = D.fixtures.h2o2(30);
+    var idHSug = D.applyIdentity(idH, D.compute(idH));
+    var idHOk = idHSug.tradeName === 'Hydrogen peroxide 30 % aqueous solution' && idHSug.productCode === 'H2O2-30';
+    push('identity-h2o2', 'Section 1 identity follows the hydrogen peroxide blend', idHOk,
+      'Name ' + idHSug.tradeName + ' · code ' + idHSug.productCode);
+
+    var idMove = D.fixtures.ae();
+    D.applyIdentity(idMove, D.compute(idMove));
+    idMove.components = [{ id: 'h2o2', pct: 30, lo: '', hi: '', mode: 'exact' }];
+    idMove.balance = 'water'; idMove.flash = '';
+    var idMoveSug = D.applyIdentity(idMove, D.compute(idMove));
+    var idMoveOk = idMoveSug.tradeName === 'Hydrogen peroxide 30 % aqueous solution' && idMoveSug.productCode === 'H2O2-30';
+    push('identity-follow', 'Section 1 identity updates when the blend changes', idMoveOk,
+      'AE → ' + idMoveSug.tradeName + ' · code ' + idMoveSug.productCode);
+
+    var idManual = D.fixtures.ae();
+    D.applyIdentity(idManual, D.compute(idManual));
+    idManual.identity.nameAuto = false;
+    idManual.fields.tradeName = 'My brand solvent';
+    idManual.components = [{ id: 'h2o2', pct: 30, lo: '', hi: '', mode: 'exact' }];
+    idManual.balance = 'water'; idManual.flash = '';
+    var idManualSug = D.applyIdentity(idManual, D.compute(idManual));
+    var idManualOk = idManual.fields.tradeName === 'My brand solvent' && idManualSug.tradeName === 'Hydrogen peroxide 30 % aqueous solution';
+    push('identity-manual', 'A manual trade name survives a composition change', idManualOk,
+      'Name retained: ' + idManual.fields.tradeName + ' · suggestion ignored: ' + idManualSug.tradeName);
+
+    var idEmpty = D.fixtures.ae();
+    D.applyIdentity(idEmpty, D.compute(idEmpty));
+    idEmpty.components = [];
+    var idEmptySug = D.applyIdentity(idEmpty, D.compute(idEmpty));
+    var idEmptyOk = idEmptySug.tradeName === 'Untitled mixture' && idEmptySug.productCode === 'NEW-MIX' &&
+      idEmptySug.recommendedUse.indexOf('No components selected.') === 0;
+    push('identity-empty', 'Clearing the blend resets Section 1 to an untitled identity', idEmptyOk,
+      'Name ' + idEmptySug.tradeName + ' · code ' + idEmptySug.productCode);
+
     return out;
   };
 })();

@@ -20,7 +20,7 @@
       placeholder: o.placeholder || '', missing: missing, stale: stale,
       locked: state === 'AUTO', unit: o.unit || '', rows: o.rows || null,
       requiresValue: o.requiresValue !== false, note: o.note || '', bind: o.bind || null,
-      cols: o.cols || null, requiredIf: o.requiredIf || ''
+      cols: o.cols || null, requiredIf: o.requiredIf || '', autoKey: o.autoKey || ''
     };
   }
   function compNames(M) { return M.comps.map(function (x) { return x.c.name; }); }
@@ -112,6 +112,7 @@
 
   D.part1 = function (M) {
     var S = M.S, R = M.region, RM = M.regionMeta;
+    var idn = D.suggestIdentity(S, M);
     var secs = [];
     var props = D.REGIONS[R];
     var eu = R === 'fr' || R === 'de' || R === 'es';
@@ -123,15 +124,15 @@
     var s1 = [];
     s1.push(field({
       id: 'tradeName', label: 'Trade name / product identifier', state: 'REQUIRED', type: 'text',
-      value: val(S, 'tradeName', 'Solvent blend AE-70/30'),
-      reason: 'Only the issuer knows the commercial product name. It is the primary identifier on the label and in transport documents.',
-      source: 'User input', feeds: ['2', '3', '14', '16']
+      value: val(S, 'tradeName', idn.tradeName), autoKey: 'nameAuto',
+      reason: 'Proposed from the current components, percentages and roles. Edit it to set a commercial name; use Auto from blend to resume the derivation.',
+      source: 'Blend identity engine', derives: ['§3 composition'], feeds: ['2', '3', '14', '16']
     }));
     s1.push(field({
       id: 'productCode', label: 'Product code / batch identifier', state: 'REQUIRED', type: 'text',
-      value: val(S, 'productCode', 'AE-7030'),
-      reason: 'Links the SDS to the exact formulation and batch. The composition engine cannot invent it.',
-      source: 'User input', feeds: ['3', '16']
+      value: val(S, 'productCode', idn.productCode), autoKey: 'codeAuto',
+      reason: 'Proposed from the current component abbreviations and percentages. Edit it to use your own coding scheme; use Auto from blend to resume.',
+      source: 'Blend identity engine', derives: ['§3 composition'], feeds: ['3', '16']
     }));
     s1.push(field({
       id: 'supplier', label: 'Supplier / manufacturer (legal entity, address, telephone)', state: 'REQUIRED', type: 'textarea',
@@ -147,9 +148,9 @@
     }));
     s1.push(field({
       id: 'recommendedUse', label: 'Identified uses / recommended use', state: 'CONFIRM', type: 'textarea',
-      value: v(S, 'recommendedUse', 'Industrial solvent and degreasing use. Descriptors: ' + S.su + ' / ' + S.proc + ' / ' + S.pc + ' / ' + S.erc + '.'),
-      reason: 'The engine proposes a use from the REACH descriptors. A competent person must confirm the actual marketed use.',
-      source: 'SU/PROC/PC/ERC controls', derives: ['use descriptors'], feeds: ['8', '15'], stale: S.stale
+      value: v(S, 'recommendedUse', idn.recommendedUse), autoKey: 'useAuto',
+      reason: 'Proposed from the current component roles and the REACH descriptors. A competent person must confirm the actual marketed use; edit it to set a manual use.',
+      source: 'Blend identity engine + SU/PROC/PC/ERC controls', derives: ['§3 composition', 'use descriptors'], feeds: ['8', '15'], stale: S.stale
     }));
     s1.push(field({
       id: 'ufi', label: 'UFI (unique formula identifier)', state: 'CONDITIONAL', active: needsUfi, type: 'text',
@@ -163,7 +164,7 @@
       reason: langRequired ? RM.label + ' requires the SDS and label in the local language. Enter the translation reference or state where it is attached.' : 'Inactive: no local-language obligation triggered.',
       source: RM.label + ' language overlay', requiredIf: 'Region requires a local language (FR/DE/ES/CA)', feeds: ['15', '16']
     }));
-    secs.push({ no: 1, title: D.sectionTitle(R, 1), fields: s1, autoNote: 'Identifiers and emergency route are region-overlaid; the issuer supplies the legal identity.' });
+    secs.push({ no: 1, title: D.sectionTitle(R, 1), fields: s1, autoNote: 'Trade name, product code and identified use follow the current blend automatically. Edit any of them to switch that field to manual; use Auto from blend to resume.' });
 
     /* ---------------- 2 ---------------- */
     var s2 = [];
