@@ -256,6 +256,25 @@
     });
   };
 
+  /* reactive-group inference for user-supplied components */
+  D.inferReactive = function (f) {
+    f = f || {};
+    var hay = [f.name, f.formula, f.cas, (f.synonyms || []).join(' ')].join(' ').toLowerCase();
+    var g = [];
+    function add(x) { if (g.indexOf(x) < 0) g.push(x); }
+    if (/(hydrochloric|muriatic|\bhcl\b|sulfuric|sulphuric|h2so4|nitric|hno3|phosphoric|h3po4|acetic acid|formic acid|\bacid\b)/.test(hay)) add('acid');
+    if (/(hydroxide|\bnaoh\b|\bkoh\b|caustic|\blye\b|\bammonia\b|\bamine\b)/.test(hay)) add('base');
+    if (/(hypochlorite|bleach|\bnaocl\b)/.test(hay)) add('hypochlorite');
+    if (/(cyanide|\bhcn\b|\bnacn\b|\bkcn\b)/.test(hay)) add('cyanide');
+    if (/(sulfide|sulphide|\bh2s\b|\bna2s\b)/.test(hay)) add('sulfide');
+    if (/(peroxide|\bh2o2\b)/.test(hay)) add('peroxide');
+    if (/(nitrate|permanganate|dichromate|chlorate|perchlorate|hypochlorite|peroxide|ozone|oxidiser|oxidizer)/.test(hay)) add('oxidiser');
+    if (/(acetone|ethanol|methanol|propanol|isopropanol|\bipa\b|solvent|toluene|xylene|hexane|heptane|benzene|ether|ester|ketone|aldehyde|acrylate|alcohol|organic)/.test(hay)) add('organic');
+    if (/(^|\b)water(\b|$)|\bh2o\b/.test(hay)) add('water');
+    if (/(sodium metal|potassium metal|lithium metal|calcium carbide|metal hydride|sodium hydride|acid chloride|thionyl chloride|phosphorus pentachloride)/.test(hay)) add('waterReactive');
+    return g;
+  };
+
   /* custom component factory - every custom row starts Tier C */
   D.makeCustom = function (f) {
     f = f || {};
@@ -302,6 +321,7 @@
         inhibitor: f.inhibitor || null, noAluminium: !!f.noAluminium, noMetal: !!f.noMetal
       },
       incompat: [], waste: f.waste || 'User to determine', role: f.role || 'component',
+      reactive: (f.groups && f.groups.length) ? f.groups.slice() : D.inferReactive(f),
       custom: true, confirmed: false
     };
   };

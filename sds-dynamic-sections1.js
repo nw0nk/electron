@@ -193,6 +193,12 @@
       source: 'Prudence rule', derives: ['P-code union'], feeds: ['2'], stale: S.stale
     }));
     s2.push(field({
+      id: 'blendFeasibility', label: 'Blend feasibility / exceptional protocol', state: 'AUTO', type: 'auto',
+      value: (M.blend ? M.blend.summary : 'Blend feasibility not computed.'),
+      reason: 'Derived from the percentage-aware blend-feasibility rules. A prohibited combination is labelled NOT POSSIBLE and blocks export unless an exceptional protocol is recorded.',
+      source: 'Blend feasibility engine', derives: ['§3 composition'], feeds: ['2', '10', '16']
+    }));
+    s2.push(field({
       id: 'additionalEuh', label: 'Additional EUH statements (optional)', state: 'OPTIONAL', type: 'text',
       value: val(S, 'additionalEuh', ''),
       reason: 'Use only for a verified supplemental statement. EUH210 on a substance is flagged by DYN17.',

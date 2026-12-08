@@ -130,11 +130,12 @@ A second, composition-driven tool built on the same design system but with a dif
 
 - **Multi-file vanilla JS** (`sds-dynamic-*.js`) loaded as plain scripts, no build step. Namespace `window.SDSD`.
 - **12 seeded components** (acetone, ethanol, methanol, IPA, H₂O₂, NaOH 50%, KOH 45%, butyl acrylate, melamine, TiO₂, quinoline, ammonium nitrate) plus a Tier C custom-component factory.
-- **19 rail controls**: region, product type, form, concentration mode, balance nature, intended user, pack size, packaging, storage regime, ambient range, REACH descriptors, water-reactive, peroxide former, inhibitor, nanoform, waste route, transport mode, measured flash point & method, data confidence.
+- **19 rail controls**: region, product type, form, concentration mode, balance nature, intended user, pack size, packaging, storage regime, ambient range, REACH descriptors, water-reactive, peroxide former, inhibitor, nanoform, waste route, transport mode, measured flash point and method, data confidence.
 - **Five field states** (AUTO, CONFIRM, REQUIRED, CONDITIONAL, OPTIONAL) with plain-language reasons and audit trail.
 - **Region schema registry** computes section counts (global 54, EU 57, UK 50, US 53, CA 48, India 58) — never hardcoded.
 - **H₂O₂ SCL ladder** (30/35/50/70%) with distinct H335 respiratory entry; SCL override then generic additivity; ATE_mix additive formula with route-specific Cat 4 ceilings via exported `D.ROUTES`.
-- **Validation**: DYN1–DYN20 + explicit `REQ` gate for active required/conditional fields; warnings require explicit acknowledgement (`S.acks`) before export; stale confirmations cleared by upstream changes or field edits.
+- **Validation**: DYN1–DYN22 + explicit `REQ` gate for active required/conditional fields; warnings require explicit acknowledgement (`S.acks`) before export; stale confirmations cleared by upstream changes or field edits.
+- **Blend feasibility**: reactive groups are seeded or inferred for custom components; nine percentage-aware rules (BR01–BR09) classify each pair as prohibited, conditional or below threshold. A prohibited pair is labelled **NOT POSSIBLE** and blocks export. A complete exceptional protocol (`S.blendException`: protocol, reason, controls, authorisation) converts the verdict to **EXCEPTIONAL BLEND**, prints a warning in the clean PDF and adds a blend-feasibility section to the audit report.
 - **Two PDF outputs** (clean SDS + audit report) both gated by validation; jsPDF 2.5.x UMD from CDN.
 - **US trade-secret mode** displays HCS 2024 bands (0.1–1, 1–5, 5–10, 10–30, 30–60, 60–100%) with upper-bound classification.
 - **Demo blends** load with trade name/product code isolation and `stale=true` flag triggering DYN5.

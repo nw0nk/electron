@@ -89,7 +89,7 @@
     india: {
       label: 'India', short: 'India', schemaKey: 'in',
       schema: 'BIS IS 17889:2022 / MSIHC Schedule 9 (named elements)', lang: 'English', langCode: 'en',
-      legal: 'BIS IS 17889:2022; Manufacture, Storage and Import of Hazardous Chemical Rules 1989 (MSIHC) Schedule 9; OSH&WC Code 2020',
+      legal: 'BIS IS 17889:2022; Manufacture, Storage and Import of Hazardous Chemical Rules 1989 (MSIHC) Schedule 9; OSH and WC Code 2020',
       oel: 'No single statutory OEL table in IS 17889; ACGIH TLV as guidance (NON-STATUTORY)',
       oelAuthority: 'IS 17889 / MSIHC (no statutory OEL); ACGIH guidance', oelEdition: 'IS 17889:2022; ACGIH 2025',
       waste: 'HOWM Rules 2016 / CPCB hazardous-waste categories',
@@ -103,7 +103,7 @@
       legal: 'GB CLP Regulation (as retained); UK REACH; COSHH 2002; Poisons Act 1972 precursors',
       oel: 'EH40/2005 workplace exposure limits (as amended)',
       oelAuthority: 'HSE EH40/2005 (as amended)', oelEdition: '2020 consolidated, accessed 2026-12-07',
-      waste: 'Environmental Protection Act 1990 / EWC via England & Wales waste regs',
+      waste: 'Environmental Protection Act 1990 / EWC via England and Wales waste regs',
       transport: 'ADR / RID / IMDG / IATA as applicable to GB',
       emergency: '999 / NHS 111; supplier 24 h number required',
       note: 'GB only - not for Northern Ireland or the EU. No ED/PBT fields and no §11.2 in the GB 2015/830-style layout.'
@@ -381,7 +381,7 @@
   D.WASTE = {
     global: { system: 'Local hazardous-waste determination', suggested: 'Determine locally (ignitable / corrosive / toxic)' },
     eu: { system: 'European Waste Catalogue (EWC)', suggested: '07 01 04* — waste solvents (verify)' },
-    uk: { system: 'EWC via England & Wales waste regulations', suggested: '07 01 04* — waste solvents (verify)' },
+    uk: { system: 'EWC via England and Wales waste regulations', suggested: '07 01 04* — waste solvents (verify)' },
     us: { system: 'RCRA (40 CFR 261)', suggested: 'D001 ignitable / D002 corrosive (verify)' },
     ca: { system: 'Provincial hazardous-waste rules', suggested: 'Provincial code — generator determination' },
     in: { system: 'HOWM Rules 2016 / CPCB categories', suggested: 'Schedule 1 category — verify with SPCB' }
@@ -416,7 +416,9 @@
     { id: 'DYN17', title: 'EUH210 on a substance', short: 'Mixture-only statement detected on a substance' },
     { id: 'DYN18', title: 'More than six label P-statements', short: 'No recorded label-selection rationale' },
     { id: 'DYN19', title: '"No data" for a non-applicable property', short: 'Use "not applicable" for physically impossible properties' },
-    { id: 'DYN20', title: 'Documented incompatibility not written into §10', short: 'A seeded pair is missing from the reactivity text' }
+    { id: 'DYN20', title: 'Documented incompatibility not written into §10', short: 'A seeded pair is missing from the reactivity text' },
+    { id: 'DYN21', title: 'Blend feasibility at the stated percentages', short: 'A prohibited combination above its standard threshold' },
+    { id: 'DYN22', title: 'Exceptional blend protocol completeness', short: 'Protocol, reason, controls or authorisation missing' }
   ];
 
   /* ---------- acceptance fixtures ---------- */

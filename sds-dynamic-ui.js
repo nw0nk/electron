@@ -80,6 +80,13 @@
       S.stale = true;
       S.confirmed = {};
       S.acks = {};
+      if (opts.control === 'components') {
+        var bex = S.blendException;
+        if (bex && (bex.protocol || bex.reason || bex.controls || bex.confirmed)) {
+          S.blendException = { protocol: '', reason: '', controls: '', confirmed: false };
+          logAudit('blend-exception', { field: 'exception', before: 'recorded', after: 'cleared — composition changed', note: 'Exceptional protocol invalidated by a composition change' });
+        }
+      }
       S.cascade = (S.cascade || 0) + (opts.impact || 1);
       S.impact = S.impact || {};
       if (opts.control) S.impact[opts.control] = (S.impact[opts.control] || 0) + 1;
@@ -130,7 +137,7 @@
     var regionList = D.REGION_ORDER.map(function (k) { return [k, D.REGIONS[k].label + ' — ' + D.REGIONS[k].lang]; });
     var html = '';
 
-    html += '<div class="rail-group"><h4>Market &amp; product</h4>';
+    html += '<div class="rail-group"><h4>Market and product</h4>';
     html += ctrlSelect('region', 'Region / regulatory regime', regionList, 'Swaps schema, language, legal basis, OEL authority, waste system and transport regime.');
     html += ctrlSelect('productType', 'Product type', [['mixture', 'Mixture'], ['substance', 'Substance']], 'Substance uses component physical data when exactly one component is present.');
     html += ctrlSelect('form', 'Physical form', [['liquid', 'Liquid'], ['paste', 'Paste'], ['powder', 'Powder'], ['solid', 'Solid'], ['gas', 'Gas'], ['aerosol', 'Aerosol']], 'Form gates the flash-point fields, P-code wording and dust controls.');
@@ -141,7 +148,7 @@
     html += ctrlSelect('balance', 'Nature of the balance', [['unknown', 'Unknown — blocks export'], ['water', 'Water'], ['inert', 'Inert carrier'], ['organic', 'Non-hazardous organic']], 'A gap in the percentage total must be declared.');
     html += '</div>';
 
-    html += '<div class="rail-group"><h4>Use &amp; packaging</h4>';
+    html += '<div class="rail-group"><h4>Use and packaging</h4>';
     html += ctrlSelect('user', 'Intended user', [['industrial', 'Industrial'], ['professional', 'Professional'], ['consumer', 'Consumer']], 'Consumer use adds EUH210 and P102 where applicable.');
     html += '<div class="ctrl"><label for="ctrl-packSize">Pack size ' + impactBadge('packSize') + '</label><div class="ctrl-row">' +
       '<input id="ctrl-packSize" data-ctrl="packSize" type="number" min="0" step="0.01" value="' + esc(S.packSize) + '">' +
@@ -150,7 +157,7 @@
     html += ctrlSelect('packaging', 'Packaging material', Object.keys(D.PACKAGING).map(function (k) { return [k, D.PACKAGING[k].label]; }), 'Checked against no-metal, no-aluminium and oxidiser constraints.');
     html += '</div>';
 
-    html += '<div class="rail-group"><h4>Storage &amp; environment</h4>';
+    html += '<div class="rail-group"><h4>Storage and environment</h4>';
     html += ctrlSelect('storageRegime', 'Storage regime', [['ambient', 'Ambient warehouse'], ['controlled', 'Controlled 15–25 °C'], ['cold', 'Cold room 2–8 °C'], ['warehouse', 'Unheated warehouse 5–30 °C']], 'Sets the site ambient range; the derived band is the component intersection.');
     html += '<div class="ctrl"><label>Site ambient range ' + impactBadge('ambient') + '</label><div class="two">' +
       '<input data-ctrl="ambientMin" type="number" step="0.1" aria-label="Ambient minimum °C" value="' + esc(S.ambientMin) + '">' +
@@ -177,13 +184,13 @@
     html += ctrlSelect('nano', 'Nanoform present', [['no', 'No'], ['yes', 'Yes']], 'Yes activates nanoform characterisation in §3, §9 and §15.');
     html += '</div>';
 
-    html += '<div class="rail-group"><h4>Waste &amp; transport</h4>';
+    html += '<div class="rail-group"><h4>Waste and transport</h4>';
     html += ctrlSelect('wasteRoute', 'Waste route', [['reclaim', 'Recover / regenerate'], ['incinerate', 'Incinerate with energy recovery'], ['landfill', 'Licensed contractor / landfill']], 'The route wording in §13 follows this choice.');
     html += ctrlSelect('transportMode', 'Transport mode', Object.keys(D.TRANSPORT).map(function (k) { return [k, D.TRANSPORT[k].label]; }), 'Swaps the §14 modal columns and packing instructions.');
     html += '</div>';
 
     html += '<div class="rail-group"><h4>Physical data</h4>';
-    html += '<div class="ctrl"><label for="ctrl-flash">Measured flash point &amp; initial boiling point ' + impactBadge('flash') + '</label><div class="two">' +
+    html += '<div class="ctrl"><label for="ctrl-flash">Measured flash point and initial boiling point ' + impactBadge('flash') + '</label><div class="two">' +
       '<input id="ctrl-flash" data-ctrl="flash" type="number" step="0.1" placeholder="Flash point °C" aria-label="Measured mixture flash point °C" value="' + esc(S.flash == null ? '' : S.flash) + '">' +
       '<select data-ctrl="flashMethod" aria-label="Flash-point method">' + opts([['closed cup (ASTM D56)', 'Closed cup D56'], ['closed cup (ASTM D93)', 'Closed cup D93'], ['open cup (ASTM D1310)', 'Open cup D1310'], ['other — state in §9', 'Other']], S.flashMethod) + '</select></div>' +
       '<div class="ctrl-row" style="margin-top:4px"><input id="ctrl-mixtureBp" data-ctrl="mixtureBp" type="number" step="0.1" placeholder="Initial boiling point °C (optional)" aria-label="Measured initial boiling point °C" value="' + esc(S.mixtureBp == null ? '' : S.mixtureBp) + '"></div>' +
@@ -242,6 +249,76 @@
     var fill = $('#sumFill'); if (fill) { fill.style.width = sm.width + '%'; fill.className = 'sum-fill' + (M.sum > 100.5 ? ' over' : ''); }
     var side = $('#sumSide'); if (side) side.textContent = sm.side;
   }
+  /* ---------------- blend feasibility panel ---------------- */
+  function blendMeta() {
+    var b = M.blend || { verdict: 'standard', prohibited: [], conditional: [], info: [], summary: '' };
+    if (b.verdict === 'prohibited') return { kind: 'prohibited', cls: 'bad', label: 'NOT POSSIBLE', text: b.summary };
+    if (b.verdict === 'exceptional') return { kind: 'exceptional', cls: 'warn', label: 'EXCEPTIONAL BLEND', text: b.summary };
+    if (b.verdict === 'conditional') return { kind: 'conditional', cls: 'warn', label: 'EXPERT PROTOCOL', text: b.summary };
+    return { kind: 'standard', cls: 'ok', label: 'STANDARD BLEND', text: b.summary };
+  }
+  function blendExplain(kind) {
+    if (kind === 'prohibited') return 'A standard formulation cannot contain this pair at these percentages. Remove one component, dilute below the stated limit, or record an exceptional protocol. Export stays blocked until one of those is done.';
+    if (kind === 'exceptional') return 'The prohibited pair is authorised only by the recorded protocol. The clean SDS is labelled as an exceptional blend, not a standard formulation.';
+    if (kind === 'conditional') return 'This pair is possible only with documented controls. Acknowledge the expert-protocol warning in validation before export.';
+    return 'No prohibited or conditional pair is above its standard threshold. This check is not a substitute for a full chemical-safety assessment.';
+  }
+  function blendFindingHtml(f) {
+    var cls = f.severity === 'prohibited' ? 'bad' : (f.severity === 'conditional' ? 'warn' : 'info');
+    var label = f.severity === 'prohibited' ? 'NOT POSSIBLE' : (f.severity === 'conditional' ? 'EXPERT PROTOCOL' : 'BELOW THRESHOLD');
+    return '<div class="blend-finding ' + cls + '">' +
+      '<div class="blend-finding-head"><b>' + esc(f.a) + ' ' + fmt(f.aPct, 2) + ' % + ' + esc(f.b) + ' ' + fmt(f.bPct, 2) + ' %</b>' +
+      '<span class="pill ' + cls + '">' + esc(label) + '</span><span class="tiny muted">Rule ' + esc(f.ruleId) + '</span></div>' +
+      '<p class="blend-effect"><b>' + esc(f.title) + '.</b> ' + esc(f.effect) + '</p>' +
+      '<div class="blend-limit"><b>Standard limit:</b> ' + esc(f.standard) + ' <span class="muted">The rule fires at ' + esc(f.threshold) + '.</span></div>' +
+      '<div class="blend-protocol"><b>Protocol required:</b> ' + esc(f.protocol) + '</div>' +
+      '</div>';
+  }
+  function blendExceptionHtml(b) {
+    if (!b.prohibited || !b.prohibited.length) return '';
+    var ex = b.exception || {};
+    return '<div class="blend-exception">' +
+      '<div class="blend-exception-head"><h4>Exceptional blend protocol</h4>' +
+      (b.exceptionComplete ? '<span class="pill ok">protocol recorded</span>' : '<span class="pill bad">protocol incomplete</span>') +
+      '<span class="spacer"></span><button class="btn-ghost btn-xs" type="button" data-blendclear="1">Clear protocol</button></div>' +
+      '<p class="small muted">A prohibited combination is not a standard blend. It can be issued only after the protocol, reason, engineering controls and authorisation are recorded. The clean SDS will carry an exceptional-blend statement.</p>' +
+      '<div class="blend-form">' +
+        '<label>Protocol / permit reference<input type="text" data-blend="protocol" value="' + esc(ex.protocol || '') + '" placeholder="e.g. HAZOP-2026-014 / permit 1234"></label>' +
+        '<label>Why is this blend necessary?<textarea data-blend="reason" rows="2" placeholder="Process reason, alternative assessment, customer requirement">' + esc(ex.reason || '') + '</textarea></label>' +
+        '<label>Engineering controls and emergency arrangements<textarea data-blend="controls" rows="2" placeholder="Closed reactor, scrubbing, gas detection, emergency plan">' + esc(ex.controls || '') + '</textarea></label>' +
+        '<label class="inline-check"><input type="checkbox" data-blend="confirmed"' + (ex.confirmed ? ' checked' : '') + '> I have read the protocol and confirm this exceptional blend is authorised.</label>' +
+      '</div>' +
+      (b.exceptionComplete
+        ? '<div class="note-box warn" style="margin-top:8px"><b>Protocol recorded.</b> ' + esc(ex.protocol) + ' — the clean SDS will be labelled as an exceptional blend, not a standard formulation.</div>'
+        : '<div class="note-box fail" style="margin-top:8px"><b>Protocol incomplete.</b> Export stays blocked until every field is filled and the authorisation is ticked.</div>') +
+      '</div>';
+  }
+  function blendPanelHtml() {
+    var b = M.blend || { findings: [], prohibited: [], conditional: [], info: [], exception: {} };
+    var meta = blendMeta();
+    var findings = (b.findings || []).map(blendFindingHtml).join('');
+    var ack = (b.conditional && b.conditional.length && !(S.acks || {}).DYN21)
+      ? '<button class="btn btn-sm" type="button" data-ack="DYN21">Acknowledge expert protocol</button>' : '';
+    return '<div class="blend-banner ' + meta.cls + '">' +
+        '<span class="blend-verdict ' + meta.cls + '">' + esc(meta.label) + '</span>' +
+        '<div class="blend-banner-body"><b>' + esc(meta.text) + '</b>' +
+        '<div class="small muted" style="margin-top:3px">' + esc(blendExplain(meta.kind)) + '</div></div>' +
+        '<div class="blend-banner-actions">' + ack + '<button class="btn-ghost btn-sm" type="button" data-goview="validation">Open validation</button></div>' +
+      '</div>' +
+      (findings ? '<div class="blend-findings">' + findings + '</div>'
+        : '<div class="note-box"><b>No rule fired.</b> Every pair was checked against its reactive groups and the standard percentage thresholds. Undetermined pairs are still not a compatibility guarantee.</div>') +
+      '<div class="blend-legend"><span><b>NOT POSSIBLE</b> — not a standard blend; export blocked.</span><span><b>EXPERT PROTOCOL</b> — possible only with documented controls; warning must be acknowledged.</span><span><b>BELOW THRESHOLD</b> — outside the rule threshold but still review.</span></div>' +
+      blendExceptionHtml(b);
+  }
+  function renderBlend() {
+    var html = blendPanelHtml();
+    ['blendPanel', 'blendWrap'].forEach(function (id) {
+      var el = document.getElementById(id); if (el) el.innerHTML = html;
+    });
+    var pill = $('#blendPill');
+    if (pill) { var meta = blendMeta(); pill.textContent = meta.label; pill.className = 'pill ' + meta.cls; }
+  }
+
   function renderComposer() {
     var list = $('#compList');
     if (list) {
@@ -618,6 +695,9 @@
             }).join('') + '</div>';
           }
         }
+        if (r.id === 'DYN21' && (r.status === 'fail' || r.status === 'warn')) {
+          fix = '<div class="val-fix"><button class="btn btn-sm" type="button" data-blendgoto="1">Open blend check</button></div>';
+        }
         return '<div class="val-item"><span class="val-id">' + esc(r.id) + '</span>' +
           '<div class="val-main"><b>' + esc(r.title) + '</b><span>' + esc(r.evidence) + '</span><span class="remedy">' + esc(r.remedy) + '</span>' + ack + fix + '</div>' +
           '<span class="val-state ' + st + '">' + st + '</span>' +
@@ -846,6 +926,18 @@
       extra = ' · SCL ' + scl.value + ' ' + min + (max ? '–<' + max : '+') + ' %';
     }
     box.textContent = 'Auto H codes: ' + (codes.length ? D.util.uniq(codes).join(', ') : 'none selected') + extra + '. Custom data stays Tier C until confirmed.';
+    var gh = $('#cfGroupHint');
+    if (gh) {
+      var picked = $$('#cfGroups input:checked').map(function (i) { return i.value; });
+      var inferred = D.inferReactive({
+        name: ($('#cfName') || {}).value || '',
+        formula: ($('#cfFormula') || {}).value || '',
+        synonyms: ($('#cfSyn') || {}).value || ''
+      });
+      gh.textContent = picked.length
+        ? 'Selected groups override detection: ' + picked.join(', ') + '.'
+        : (inferred.length ? 'Detected groups: ' + inferred.join(', ') + '. Tick a box to override.' : 'No reactive group detected. Tick the group that applies if this substance is acidic, basic, oxidising, etc.');
+    }
   }
   function onCustomSubmit(e) {
     e.preventDefault();
@@ -862,12 +954,15 @@
       ate_oral: g('ate_oral'), ate_dermal: g('ate_dermal'), ate_vapour: g('ate_vapour'), ate_dust: g('ate_dust'),
       inhibitor: g('inhibitor'), waste: g('waste'), sourceNote: g('sourceNote'),
       flam: !!fd.get('flam'), oxidiser: !!fd.get('oxidiser'), waterReactive: !!fd.get('waterReactive'),
-      peroxideFormer: !!fd.get('peroxideFormer'), noMetal: !!fd.get('noMetal'), noAluminium: !!fd.get('noAluminium')
+      peroxideFormer: !!fd.get('peroxideFormer'), noMetal: !!fd.get('noMetal'), noAluminium: !!fd.get('noAluminium'),
+      groups: fd.getAll('groups')
     };
     var comp = D.makeCustom(f);
+    comp.confirmed = !!fd.get('confirmData');
     S.custom = S.custom || [];
     S.custom.push(comp);
-    logAudit('component-library', { field: 'custom', after: comp.name + ' (' + comp.id + ')', note: 'Tier C user-supplied component created' });
+    logAudit('component-library', { field: 'custom', after: comp.name + ' (' + comp.id + ')', note: comp.confirmed ? 'Tier C user-supplied component created and confirmed' : 'Tier C user-supplied component created' });
+    if (comp.confirmed) logAudit('component-confirm', { field: 'custom:' + comp.id, after: 'Tier C confirmed at creation', note: 'User confirmed the unverified record while adding it' });
     if (fd.get('addToBlend')) {
       var remaining = Math.max(0, 100 - M.sum);
       var pct = remaining > 0 ? Math.min(10, Math.round(remaining * 100) / 100) : 10;
@@ -878,7 +973,7 @@
     closeDialog('customDialog');
     initPicker();
     recompute({ upstream: true, control: 'components', impact: 16, note: 'Tier C component added' });
-    toast('Tier C component saved. Use the Confirm button on its composition row, in validation, or in the library before export.');
+    toast(comp.confirmed ? 'Unlisted component saved and confirmed. Reactive groups: ' + (comp.reactive.join(', ') || 'none detected') + '.' : 'Unlisted component saved. Confirm it before export. Reactive groups: ' + (comp.reactive.join(', ') || 'none detected') + '.', comp.confirmed ? 'ok' : '');
   }
 
   /* ---------------- actions ---------------- */
@@ -943,6 +1038,30 @@
     logAudit('warning-ack', { field: id, after: 'warning acknowledged' });
     recompute({});
     toast('Warning ' + id + ' acknowledged', 'ok');
+  }
+  function blendExceptionChanged(el) {
+    var key = el.getAttribute('data-blend');
+    if (!key) return;
+    var val = el.type === 'checkbox' ? el.checked : el.value;
+    S.blendException = S.blendException || { protocol: '', reason: '', controls: '', confirmed: false };
+    var before = S.blendException[key];
+    S.blendException[key] = val;
+    logAudit('blend-exception', { field: key, before: before, after: val });
+    var active = document.activeElement;
+    var activeKey = active && active.getAttribute ? active.getAttribute('data-blend') : null;
+    var selStart = active && active.selectionStart != null ? active.selectionStart : null;
+    var selEnd = active && active.selectionEnd != null ? active.selectionEnd : null;
+    recompute({});
+    if (activeKey) {
+      var next = document.querySelector('[data-blend="' + activeKey + '"]');
+      if (next && next.focus) {
+        next.focus();
+        if (selStart != null && next.setSelectionRange) {
+          try { next.setSelectionRange(selStart, selEnd); } catch (e) { /* not a text field */ }
+        }
+      }
+    }
+    if (key === 'confirmed' && val) toast('Exceptional blend protocol recorded', 'ok');
   }
   function controlChanged(el) {
     var key = el.getAttribute('data-ctrl'); if (!key) return;
@@ -1094,6 +1213,7 @@
     updateChrome();
     renderRail();
     renderComposer();
+    renderBlend();
     renderClassification();
     renderContext();
     renderLedger();
@@ -1125,6 +1245,12 @@
     var filter = $('#libFilter'); if (filter) filter.addEventListener('change', renderLibrary);
     var form = $('#customForm'); if (form) form.addEventListener('submit', onCustomSubmit);
     var classes = $('#cfClasses'); if (classes) classes.addEventListener('change', updateCustomPreview);
+    var groups = $('#cfGroups'); if (groups) groups.addEventListener('change', updateCustomPreview);
+    ['cfName', 'cfFormula', 'cfSyn'].forEach(function (id) {
+      var el = $('#' + id);
+      if (el) el.addEventListener('input', updateCustomPreview);
+      if (el) el.addEventListener('change', updateCustomPreview);
+    });
     ['cfSclClass', 'cfSclMin', 'cfSclMax'].forEach(function (id) {
       var el = $('#' + id);
       if (el) el.addEventListener('input', updateCustomPreview);
@@ -1139,6 +1265,21 @@
     if (demo) { loadDemo(demo.getAttribute('data-demo')); return; }
     var go = t.closest ? t.closest('[data-goview]') : null;
     if (go) { setView(go.getAttribute('data-goview')); return; }
+    var bg = t.closest ? t.closest('[data-blendgoto]') : null;
+    if (bg) {
+      setView('builder');
+      var card = document.getElementById('blendCard');
+      if (card && card.scrollIntoView) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+    var bc = t.closest ? t.closest('[data-blendclear]') : null;
+    if (bc) {
+      S.blendException = { protocol: '', reason: '', controls: '', confirmed: false };
+      logAudit('blend-exception', { field: 'exception', before: 'recorded', after: 'cleared' });
+      recompute({});
+      toast('Exceptional blend protocol cleared');
+      return;
+    }
     var insp = t.closest ? t.closest('[data-inspect]') : null;
     if (insp) { var p = insp.getAttribute('data-inspect').split(':'); openInspector(p[0], p[1]); return; }
     var deriv = t.closest ? t.closest('[data-deriv]') : null;
@@ -1227,6 +1368,8 @@
   function onChange(e) {
     var ctl = e.target.closest ? e.target.closest('[data-ctrl]') : null;
     if (ctl) { controlChanged(ctl); return; }
+    var blend = e.target.closest ? e.target.closest('[data-blend]') : null;
+    if (blend) { blendExceptionChanged(blend); return; }
     var fld = e.target.closest ? e.target.closest('[data-field]') : null;
     if (fld) { fieldChanged(fld); return; }
     var row = e.target.closest ? e.target.closest('[data-row]') : null;

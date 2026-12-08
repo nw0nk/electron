@@ -612,6 +612,40 @@
       M.pairs.length ? (pairBad ? 'A documented pair is missing from the §10 text.' : 'Every documented pair is written into §10.3 and §10.5.') : 'No documented cross-component pair selected.',
       pairBad ? 'Restore the missing pair(s) to §10.3 and §10.5.' : 'No action.', 10));
 
+    /* percentage-aware blend feasibility */
+    var blend = M.blend || { prohibited: [], conditional: [], info: [], exception: {}, exceptionComplete: false, verdict: 'standard' };
+    var bex = blend.exception || {};
+    var blendPairText = function (list) {
+      return list.map(function (f) { return f.a + ' ' + D.fmt(f.aPct, 2) + ' % + ' + f.b + ' ' + D.fmt(f.bPct, 2) + ' % (' + f.title + ')'; }).join('; ');
+    };
+    var blendAck = (S.acks || {})['DYN21'];
+    var blendFail = blend.prohibited.length > 0 && !blend.exceptionComplete;
+    var blendWarn = blend.conditional.length > 0;
+    rules.push(R2('DYN21', blendFail ? 'fail' : ((blendWarn && !blendAck) ? 'warn' : 'pass'),
+      blend.prohibited.length
+        ? (blend.exceptionComplete
+          ? 'Exceptional blend authorised under protocol ' + bex.protocol + ': ' + blendPairText(blend.prohibited) + '. This is not a standard formulation.'
+          : 'NOT POSSIBLE: ' + blendPairText(blend.prohibited) + '. Export is blocked until the composition is changed or an exceptional protocol is recorded.' + (blend.conditional.length ? ' Also requires an expert protocol: ' + blendPairText(blend.conditional) + '.' : ''))
+        : (blend.conditional.length
+          ? 'EXPERT PROTOCOL REQUIRED: ' + blendPairText(blend.conditional) + '. ' + (blendAck ? 'Warning acknowledged.' : 'Acknowledge the warning or change the composition.')
+          : (blend.info.length ? 'No pair is above its standard threshold. ' + blend.info.length + ' pair(s) are below threshold and still need review.' : 'No prohibited or conditional combination above its standard threshold.')),
+      blendFail ? 'Remove one component, dilute below the stated threshold, or record the exceptional blend protocol in the blend-feasibility panel.' : ((blendWarn && !blendAck) ? 'Acknowledge the expert-protocol warning, or change the composition.' : 'Follow the controls named in the protocol.'), 10));
+
+    var exAny = !!(String(bex.protocol || '').trim() || String(bex.reason || '').trim() || String(bex.controls || '').trim() || bex.confirmed);
+    var exMissing = [];
+    if (exAny) {
+      if (!String(bex.protocol || '').trim()) exMissing.push('protocol reference');
+      if (!String(bex.reason || '').trim()) exMissing.push('reason');
+      if (!String(bex.controls || '').trim()) exMissing.push('engineering controls');
+      if (!bex.confirmed) exMissing.push('authorisation tick');
+    }
+    var exBad = blend.prohibited.length > 0 && exAny && !blend.exceptionComplete;
+    rules.push(R2('DYN22', exBad ? 'fail' : 'pass',
+      blend.prohibited.length
+        ? (blend.exceptionComplete ? 'Exceptional protocol complete: ' + bex.protocol + '.' : (exAny ? 'Exceptional protocol incomplete: missing ' + exMissing.join(', ') + '.' : 'No exceptional protocol claimed; DYN21 blocks the prohibited combination.'))
+        : 'No exceptional blend protocol is claimed.',
+      exBad ? 'Complete every protocol field and tick the authorisation before export.' : 'No action.', 10));
+
     var fails = rules.filter(function (r) { return r.status === 'fail'; });
     var warns = rules.filter(function (r) { return r.status === 'warn'; });
     var acks = S.acks || {};
@@ -655,7 +689,36 @@
     ae: function () { return testState([{ id: 'acetone', pct: 70, mode: 'exact' }, { id: 'ethanol', pct: 30, mode: 'exact' }], { flash: -18 }); },
     aem: function () { return testState([{ id: 'acetone', pct: 60, mode: 'exact' }, { id: 'ethanol', pct: 38, mode: 'exact' }, { id: 'methanol', pct: 2, mode: 'exact' }], { flash: -18 }); },
     h2o2: function (pct) { return testState([{ id: 'h2o2', pct: pct, mode: 'exact' }], { flash: '', balance: 'water', fields: { wasteCode: '16 09 03*' } }); },
-    meoh: function (pct) { return testState([{ id: 'acetone', pct: 100 - pct, mode: 'exact' }, { id: 'methanol', pct: pct, mode: 'exact' }], { flash: -18 }); }
+    meoh: function (pct) { return testState([{ id: 'acetone', pct: 100 - pct, mode: 'exact' }, { id: 'methanol', pct: pct, mode: 'exact' }], { flash: -18 }); },
+    blendPeroxideAcid: function () {
+      var hcl = D.makeCustom({ name: 'Hydrochloric acid', formula: 'HCl', cas: '7647-01-0', form: 'liquid', classes: ['skinCorr1'], groups: ['acid'] });
+      hcl.confirmed = true;
+      var st = testState([{ id: 'h2o2', pct: 30, mode: 'exact' }, { id: hcl.id, pct: 10, mode: 'exact' }], { flash: '', balance: 'water' });
+      st.custom = [hcl];
+      return st;
+    },
+    blendPeroxideAcidBelow: function () {
+      var hcl = D.makeCustom({ name: 'Hydrochloric acid', formula: 'HCl', cas: '7647-01-0', form: 'liquid', classes: ['skinCorr1'], groups: ['acid'] });
+      hcl.confirmed = true;
+      var st = testState([{ id: 'h2o2', pct: 2, mode: 'exact' }, { id: hcl.id, pct: 0.5, mode: 'exact' }], { flash: '', balance: 'water' });
+      st.custom = [hcl];
+      return st;
+    },
+    blendPeroxideAcetone: function () {
+      return testState([{ id: 'h2o2', pct: 30, mode: 'exact' }, { id: 'acetone', pct: 20, mode: 'exact' }], { flash: '', balance: 'water' });
+    },
+    blendException: function () {
+      var st = D.fixtures.blendPeroxideAcid();
+      st.blendException = { protocol: 'HAZOP-2026-014', reason: 'Closed process, no alternative chemistry', controls: 'Closed reactor, chlorine detection, scrubbing, emergency plan', confirmed: true };
+      return st;
+    },
+    unlisted: function () {
+      var c = D.makeCustom({ name: 'Unlisted test substance', formula: 'Xx', cas: '000-00-0', form: 'liquid' });
+      c.confirmed = true;
+      var st = testState([{ id: 'acetone', pct: 80, mode: 'exact' }, { id: c.id, pct: 20, mode: 'exact' }], { flash: -18 });
+      st.custom = [c];
+      return st;
+    }
   };
 
   D.runTests = function () {
@@ -687,6 +750,34 @@
     var mOk = m3.hCodes.indexOf('H371') >= 0 && m10.hCodes.indexOf('H370') >= 0 && m10.pictos.indexOf('GHS08') >= 0 && hasHCode(m16, 'H332') && hasHCode(m34, 'H301');
     push('meoh', 'Methanol ladder in acetone', mOk,
       '3 %: ' + m3.hCodes.join(', ') + '\n10 %: ' + m10.hCodes.join(', ') + '\n16 %: ' + m16.hCodes.join(', ') + '\n34 %: ' + m34.hCodes.join(', '));
+
+    var bpa = D.compute(D.fixtures.blendPeroxideAcid());
+    var bpaRule = bpa.blend.prohibited.filter(function (f) { return f.ruleId === 'BR01'; })[0];
+    var bpaOk = bpa.blend.verdict === 'prohibited' && !!bpaRule && bpaRule.aPct === 30 && bpaRule.bPct === 10;
+    push('blend-hcl', 'H₂O₂ 30 % + HCl 10 % is NOT POSSIBLE', bpaOk,
+      'Verdict ' + bpa.blend.verdict + ' · ' + bpa.blend.prohibited.map(function (f) { return f.ruleId + ' ' + f.a + ' ' + D.fmt(f.aPct, 2) + ' % / ' + f.b + ' ' + D.fmt(f.bPct, 2) + ' %'; }).join('; '));
+
+    var bpb = D.compute(D.fixtures.blendPeroxideAcidBelow());
+    var bpbOk = bpb.blend.verdict === 'standard' && bpb.blend.prohibited.length === 0 && bpb.blend.info.length > 0;
+    push('blend-hcl-below', 'H₂O₂ 2 % + HCl 0.5 % below the prohibition threshold', bpbOk,
+      'Verdict ' + bpb.blend.verdict + ' · ' + bpb.blend.info.length + ' below-threshold finding(s) · prohibited ' + bpb.blend.prohibited.length);
+
+    var bacet = D.compute(D.fixtures.blendPeroxideAcetone());
+    var bacetOk = bacet.blend.verdict === 'prohibited' && bacet.blend.prohibited.some(function (f) { return f.ruleId === 'BR05'; });
+    push('blend-acetone', 'H₂O₂ 30 % + acetone 20 % is NOT POSSIBLE', bacetOk,
+      'Verdict ' + bacet.blend.verdict + ' · ' + bacet.blend.prohibited.map(function (f) { return f.ruleId + ' ' + f.title; }).join('; '));
+
+    var bex = D.compute(D.fixtures.blendException());
+    var bexOk = bex.blend.verdict === 'exceptional' && bex.blend.exceptionComplete && bex.blend.prohibited.length > 0;
+    push('blend-exception', 'Exceptional protocol converts NOT POSSIBLE to EXCEPTIONAL', bexOk,
+      'Verdict ' + bex.blend.verdict + ' · protocol ' + (bex.blend.exception.protocol || '-') + ' · complete ' + bex.blend.exceptionComplete);
+
+    var un = D.compute(D.fixtures.unlisted());
+    var unV = D.validate(un);
+    var un16 = unV.rules.filter(function (r) { return r.id === 'DYN16'; })[0];
+    var unOk = unV.rules.length === 23 && un16 && un16.status === 'pass' && un.blend.verdict === 'standard' && un.sections.length === 16;
+    push('unlisted', 'Any unlisted component can be confirmed without blocking export', unOk,
+      'Tier C confirmed · DYN16 ' + (un16 ? un16.status : 'missing') + ' · blend ' + un.blend.verdict + ' · sections ' + un.sections.length);
 
     return out;
   };

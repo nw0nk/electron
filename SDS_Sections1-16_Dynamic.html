@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/css/tom-select.min.css">
 <link rel="stylesheet" href="sds-theme.css?v=2026c">
-<link rel="stylesheet" href="sds-dynamic.css?v=2026k">
+<link rel="stylesheet" href="sds-dynamic.css?v=2026l">
 </head>
 <body>
 
@@ -44,7 +44,7 @@
     <button class="nav-btn active" data-view="builder" type="button">Builder</button>
     <button class="nav-btn" data-view="sections" type="button">Sections 1-16</button>
     <button class="nav-btn" data-view="validation" type="button">Validation</button>
-    <button class="nav-btn" data-view="library" type="button">Library &amp; reactivity</button>
+    <button class="nav-btn" data-view="library" type="button">Library and reactivity</button>
     <button class="nav-btn" data-view="matrix" type="button">Matrix</button>
     <button class="nav-btn" data-view="regions" type="button">Regions</button>
     <button class="nav-btn" data-view="guide" type="button">How to use</button>
@@ -127,9 +127,19 @@
           </div>
         </section>
 
+        <section class="dcard" id="blendCard">
+          <div class="dcard-head">
+            <h3>2 · Blend feasibility</h3>
+            <span class="sub">Percentage-aware compatibility check before the SDS is written</span>
+            <span class="spacer"></span>
+            <span class="pill" id="blendPill">—</span>
+          </div>
+          <div class="dcard-body" id="blendPanel"></div>
+        </section>
+
         <section class="dcard" id="labelCard">
           <div class="dcard-head">
-            <h3>2 · Classification &amp; label</h3>
+            <h3>3 · Classification and label</h3>
             <span class="sub">Derived from composition, SCL bands, ATE and measured physical data</span>
             <span class="spacer"></span>
             <span class="state-legend">
@@ -142,7 +152,7 @@
 
         <section class="dcard" id="contextCard">
           <div class="dcard-head">
-            <h3>3 · Storage, reactivity &amp; export gate</h3>
+            <h3>4 · Storage, reactivity and export gate</h3>
             <span class="sub">The same composition, read through §7, §10 and the validation rules</span>
             <span class="spacer"></span>
             <button class="btn-ghost btn-sm" id="btnOpenVal" type="button">Open validation</button>
@@ -152,7 +162,7 @@
 
         <section class="dcard" id="ledgerCard">
           <div class="dcard-head">
-            <h3>4 · Section automation ledger</h3>
+            <h3>5 · Section automation ledger</h3>
             <span class="sub">What is locked, what needs a person, and where it goes next</span>
             <span class="spacer"></span>
             <span class="hint">Click a row to open the section.</span>
@@ -235,7 +245,7 @@
       </div>
     </div>
     <div class="dcard">
-      <div class="dcard-head"><h3>Storage constraints &amp; special handling</h3><span class="sub">Seeded from the component records</span></div>
+      <div class="dcard-head"><h3>Storage constraints and special handling</h3><span class="sub">Seeded from the component records</span></div>
       <div class="dcard-body tbl-wrap"><table class="dtbl" id="libStorage"></table></div>
     </div>
   </div>
@@ -245,6 +255,10 @@
     <div class="note-box">
       The matrix is symmetric. <b>HIGH</b> = documented fire/explosion risk; <b>EXO</b> = documented exothermic reaction;
       <b>?</b> = no data — never read that as compatible.
+    </div>
+    <div class="dcard">
+      <div class="dcard-head"><h3>Blend feasibility check</h3><span class="sub">Standard limits, percentage thresholds and the exceptional protocol</span></div>
+      <div class="dcard-body" id="blendWrap"></div>
     </div>
     <div class="dcard">
       <div class="dcard-head"><h3>Selected-component incompatibility matrix</h3><span class="sub">Seeded only from documented pairs</span></div>
@@ -348,7 +362,7 @@
   <form id="customForm" method="dialog">
     <div class="dlg-head"><h3>Add an unlisted component</h3><button class="icon-btn" data-close="customDialog" type="button" aria-label="Close">×</button></div>
     <div class="dlg-body">
-      <div class="note-box warn"><b>Tier C.</b> User-supplied data is unverified. Every derived result inherits the Tier C flag and cannot be exported as authoritative until you confirm the record — use the Confirm button on the composition row, in validation, or in the library.</div>
+      <div class="note-box warn"><b>Tier C.</b> User-supplied data is unverified. Tick the confirmation box at the bottom to clear the Tier C export block now; leave it unticked to keep the record flagged. The blend-feasibility check also uses the reactive groups below.</div>
       <div class="form-grid">
         <div><label for="cfName">Component name *</label><input id="cfName" name="name" required></div>
         <div><label for="cfCas">CAS number</label><input id="cfCas" name="cas" placeholder="e.g. 67-64-1"></div>
@@ -420,6 +434,22 @@
           </div>
         </div>
         <div class="full"><label for="cfSourceNote">Data source / confidence note</label><input id="cfSourceNote" name="sourceNote" placeholder="e.g. supplier technical data sheet, 2026"></div>
+        <div class="full">
+          <label>Reactive groups (auto-detected; tick to override)</label>
+          <div class="checks" id="cfGroups">
+            <label><input type="checkbox" name="groups" value="acid"> Acid</label>
+            <label><input type="checkbox" name="groups" value="base"> Base / alkali</label>
+            <label><input type="checkbox" name="groups" value="oxidiser"> Oxidiser</label>
+            <label><input type="checkbox" name="groups" value="peroxide"> Peroxide</label>
+            <label><input type="checkbox" name="groups" value="hypochlorite"> Hypochlorite / bleach</label>
+            <label><input type="checkbox" name="groups" value="cyanide"> Cyanide</label>
+            <label><input type="checkbox" name="groups" value="sulfide"> Sulfide</label>
+            <label><input type="checkbox" name="groups" value="organic"> Organic fuel / solvent</label>
+            <label><input type="checkbox" name="groups" value="waterReactive"> Water-reactive</label>
+          </div>
+          <div class="sub" id="cfGroupHint">Detected groups will appear here as you type the name or formula.</div>
+        </div>
+        <div class="full"><label class="inline-check"><input type="checkbox" id="cfConfirm" name="confirmData" checked> I have verified this component record and take responsibility for it (confirms Tier C now)</label></div>
         <div class="full"><label class="inline-check"><input type="checkbox" id="cfAddToBlend" name="addToBlend" checked> Add this component to the current blend after saving</label></div>
       </div>
     </div>
@@ -434,12 +464,12 @@
 
 <script src="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/js/tom-select.complete.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
-<script src="sds-dynamic-data.js?v=2026k"></script>
-<script src="sds-dynamic-components.js?v=2026k"></script>
-<script src="sds-dynamic-engine.js?v=2026k"></script>
-<script src="sds-dynamic-sections1.js?v=2026k"></script>
-<script src="sds-dynamic-sections2.js?v=2026k"></script>
-<script src="sds-dynamic-ui.js?v=2026k"></script>
-<script src="sds-dynamic-pdf.js?v=2026k"></script>
+<script src="sds-dynamic-data.js?v=2026l"></script>
+<script src="sds-dynamic-components.js?v=2026l"></script>
+<script src="sds-dynamic-engine.js?v=2026l"></script>
+<script src="sds-dynamic-sections1.js?v=2026l"></script>
+<script src="sds-dynamic-sections2.js?v=2026l"></script>
+<script src="sds-dynamic-ui.js?v=2026l"></script>
+<script src="sds-dynamic-pdf.js?v=2026l"></script>
 </body>
 </html>

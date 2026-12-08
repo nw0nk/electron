@@ -401,6 +401,21 @@
       'Generated from the selected composition, measured physical data and seeded component records. Draft for competent-person review before issue.',
       'Emergency route: ' + M.regionMeta.emergency
     ]);
+    var b = M.blend || {};
+    if (b.verdict === 'exceptional' || b.verdict === 'conditional' || b.verdict === 'prohibited') {
+      var blendLines = [];
+      if (b.verdict === 'exceptional') {
+        blendLines.push('EXCEPTIONAL BLEND — NOT A STANDARD FORMULATION. A combination that is normally not possible at these percentages is present.');
+        blendLines.push('Protocol: ' + ((b.exception || {}).protocol || '-') + ' · Reason: ' + ((b.exception || {}).reason || '-'));
+        blendLines.push('Engineering controls: ' + ((b.exception || {}).controls || '-'));
+        blendLines.push('The issuer confirms that this protocol authorises the blend. This sheet must not be read as evidence of a standard formulation.');
+      } else if (b.verdict === 'conditional') {
+        blendLines.push('EXPERT PROTOCOL REQUIRED — ' + b.summary);
+      } else {
+        blendLines.push('NOT POSSIBLE — ' + b.summary);
+      }
+      this.noteBox(blendLines, 'warn');
+    }
     this.rule();
 
     /* ---------- sections 1-16 ---------- */
@@ -523,6 +538,7 @@
     this.noteBox([
       'This report is the audit companion to the clean SDS. It prints the composition, every derived classification with its arithmetic, the state and reason for every field, the full DYN validation record and the edit trail.',
       'Validation: ' + M.validation.passes + ' pass · ' + M.validation.warns + ' warning(s) (' + (M.validation.unacked || 0) + ' unacknowledged) · ' + M.validation.fails + ' DYN failure(s) · ' + (M.validation.missing || 0) + ' missing field(s). Export status: ' + (M.validation.exportable ? 'allowed' : 'blocked') + '.',
+      'Blend feasibility: ' + ((M.blend || {}).verdict || 'not computed') + ' · ' + ((M.blend || {}).summary || 'no result') + '.',
       'Tier C components are user-supplied and unverified; their confirmation state is shown in the composition table and section audit.'
     ]);
     this.rule();
@@ -582,6 +598,28 @@
         this.para(r.parts.map(function (p) { return p.name + ' ' + D.fmt(p.pct, 2) + ' % / ' + p.ate; }).join(' + '), { size: 7.2, color: C.grey, lh: 3.5 });
         this.y += 1;
       }, this);
+    }
+
+    this.subTitle('C.2 · Blend feasibility');
+    var b = M.blend || { findings: [], prohibited: [], conditional: [], info: [], exception: {}, exceptionComplete: false, verdict: 'not computed', summary: '' };
+    var verdictLabel = b.verdict === 'prohibited' ? 'NOT POSSIBLE' : (b.verdict === 'exceptional' ? 'EXCEPTIONAL BLEND' : (b.verdict === 'conditional' ? 'EXPERT PROTOCOL REQUIRED' : 'STANDARD BLEND'));
+    this.kvTable([
+      ['Verdict', (b.summary || verdictLabel)],
+      ['Rule engine', D.BLEND_RULES.length + ' percentage-aware rules BR01-BR' + (D.BLEND_RULES.length < 10 ? '0' : '') + D.BLEND_RULES.length + ' · ' + b.prohibited.length + ' prohibited · ' + b.conditional.length + ' conditional · ' + b.info.length + ' below threshold'],
+      ['Exceptional protocol', b.exceptionComplete ? ('Recorded · ' + b.exception.protocol + ' · reason: ' + b.exception.reason + ' · controls: ' + b.exception.controls + ' · authorised') : (b.prohibited.length ? 'Not recorded or incomplete — export remains blocked' : 'Not required')]
+    ]);
+    this.table(['Component', 'Reactive groups', 'Concentration'],
+      M.comps.map(function (x) { return [x.c.name, (D.reactiveGroups(x.c).join(', ') || 'none detected'), D.pctLabel(x.row, S.region)]; }),
+      [80, 60, 40]);
+    if (b.findings && b.findings.length) {
+      this.table(['Combination', 'Entered %', 'Verdict', 'Rule', 'Standard limit and effect', 'Required protocol'],
+        b.findings.map(function (f) {
+          var v = f.severity === 'prohibited' ? 'NOT POSSIBLE' : (f.severity === 'conditional' ? 'EXPERT PROTOCOL' : 'BELOW THRESHOLD');
+          return [f.a + ' + ' + f.b, D.fmt(f.aPct, 2) + ' % / ' + D.fmt(f.bPct, 2) + ' %', v, f.ruleId, f.standard + ' ' + f.effect, f.protocol];
+        }),
+        [30, 20, 20, 10, 55, 45]);
+    } else {
+      this.para('No blend rule fired. Every pair was checked against its reactive groups and the standard percentage thresholds; undetermined pairs are not a compatibility guarantee.', { size: 7.6, color: C.grey });
     }
 
     this.subTitle('D · Section-by-section field audit');
