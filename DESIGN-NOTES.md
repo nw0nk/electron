@@ -288,4 +288,7 @@ distinct from an SDS, is prefixed `ProductInfo_Not_SDS_`, and omits classificati
 transport hazard and first-aid measures entirely. It is the only output available while the gate is
 closed, and it is also offered as a preview while the gate is pending. Neither the clean SDS nor the
 audit report is rendered from a closed or pending gate, even if the DYN rules alone would be
-exportable.
+exportable. Every page header carries the Electron mark at the top-left. The image is embedded in
+`sds-dynamic-logo.js` as a data URI, so the export is identical offline and on GitHub Pages and does
+not depend on an asynchronous image load. The static A1 reference export loads the same file and
+draws the mark in its page header, so the two tools stay visually consistent.

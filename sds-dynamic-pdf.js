@@ -63,19 +63,37 @@
 
   Doc.prototype.pageHeader = function () {
     var d = this.d, M = this.M;
-    d.setFont('helvetica', 'bold'); d.setFontSize(7.2);
+    var textX = this.ML;
+    if (D.LOGO && D.LOGO.dataUri) {
+      try {
+        var lw = 22, lh = lw / (D.LOGO.aspect || (D.LOGO.width / D.LOGO.height) || 2.45);
+        d.addImage(D.LOGO.dataUri, 'JPEG', this.ML, 3.4, lw, lh, undefined, 'FAST');
+        textX = this.ML + lw + 4;
+      } catch (e) { textX = this.ML; }
+    }
+    d.setFont('helvetica', 'bold'); d.setFontSize(this.kind === 'voluntary' ? 6.7 : 7.2);
     if (this.kind === 'voluntary') {
       d.setTextColor(C.red[0], C.red[1], C.red[2]);
-      d.text(pdfSafe('PRODUCT INFORMATION SHEET  |  VOLUNTARY  |  NOT A SAFETY DATA SHEET  |  ' + String(M.regionMeta.label || 'Global').toUpperCase()), this.ML, 8);
+      d.text(pdfSafe('PRODUCT INFORMATION SHEET  |  VOLUNTARY  |  NOT AN SDS  |  ' + String(M.regionMeta.label || 'Global').toUpperCase()), textX, 8);
     } else {
       d.setTextColor(C.navy[0], C.navy[1], C.navy[2]);
-      d.text(pdfSafe('SAFETY DATA SHEET  |  SECTIONS 1-16  |  ' + String(M.regionMeta.label || 'Global').toUpperCase()), this.ML, 8);
+      d.text(pdfSafe('SAFETY DATA SHEET  |  SECTIONS 1-16  |  ' + String(M.regionMeta.label || 'Global').toUpperCase()), textX, 8);
     }
     d.setFont('helvetica', 'normal'); d.setFontSize(6.2); d.setTextColor(C.grey[0], C.grey[1], C.grey[2]);
     d.text(pdfSafe('Input values and derived record  |  ' + (M.regionMeta.lang || 'English')), this.W - this.MR, 8, { align: 'right' });
     d.setDrawColor(C.line[0], C.line[1], C.line[2]); d.setLineWidth(0.2);
-    d.line(this.ML, 10.5, this.W - this.MR, 10.5);
+    d.line(this.ML, 14, this.W - this.MR, 14);
+    this.companyBlock();
     this.y = this.TOP;
+  };
+
+  /* Electron company contact block printed on every page header, below the rule. */
+  Doc.prototype.companyBlock = function () {
+    var d = this.d;
+    d.setFont('helvetica', 'normal'); d.setFontSize(5.6);
+    d.setTextColor(C.body[0], C.body[1], C.body[2]);
+    d.text(pdfSafe('Electron  ·  230, New Apollo Estate, Mogra Lane, Andheri (E), Mumbai – 400069'), this.ML, 15.2);
+    d.text(pdfSafe('Ph: +91 99200 77766   |   Email: info@electrongroup.com   |   Web: www.electrongroup.com'), this.ML, 16.6);
   };
   Doc.prototype.newPage = function () {
     this.d.addPage();

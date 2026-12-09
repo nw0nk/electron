@@ -1033,6 +1033,7 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="sds-dynamic-logo.js?v=2026x"></script>
 <script>
 (function(){
   'use strict';
@@ -4075,19 +4076,30 @@
     var NAVY=[18,58,99], INK=[29,39,51], GREY=[91,107,124], BODY=[43,54,66], LINE=[212,221,230], SOFT=[244,247,250];
 
     function hdr(){
-      var m=REGION_META[REGION];
-      d.setFont('helvetica','bold'); d.setFontSize(8.6);
+      var m=REGION_META[REGION], textX=ML;
+      var logo=window.SDSD&&window.SDSD.LOGO;
+      if(logo&&logo.dataUri){
+        try{
+          d.addImage(logo.dataUri,'JPEG',ML,2.2,20,20/(logo.aspect||2.45));
+          textX=ML+24;
+        }catch(e){ textX=ML; }
+      }
+      d.setFont('helvetica','bold'); d.setFontSize(MODE==='voluntary'?7.0:8.0);
       if(MODE==='voluntary'){
         d.setTextColor(180,35,24);
-        d.text('PRODUCT INFORMATION SHEET  |  VOLUNTARY  |  NOT A SAFETY DATA SHEET  |  '+m.label.toUpperCase(),ML,9);
+        d.text('PRODUCT INFORMATION SHEET  |  VOLUNTARY  |  NOT AN SDS  |  '+m.label.toUpperCase(),textX,8.2);
       } else {
         d.setTextColor(NAVY[0],NAVY[1],NAVY[2]);
-        d.text('SAFETY DATA SHEET  |  SECTIONS 1-16  |  '+m.label.toUpperCase(),ML,9);
+        d.text('SAFETY DATA SHEET  |  SECTIONS 1-16  |  '+m.label.toUpperCase(),textX,8.2);
       }
       d.setFont('helvetica','normal'); d.setFontSize(7.0); d.setTextColor(GREY[0],GREY[1],GREY[2]);
-      d.text(m.lang+'  |  input values only',W-MR,9,{align:'right'});
+      d.text(m.lang+'  |  input values only',W-MR,8.2,{align:'right'});
       d.setDrawColor(LINE[0],LINE[1],LINE[2]); d.setLineWidth(.2);
-      d.line(ML,11.5,W-MR,11.5); y=TOP;
+      d.line(ML,12,W-MR,12);
+      d.setFont('helvetica','normal'); d.setFontSize(5.6); d.setTextColor(GREY[0],GREY[1],GREY[2]);
+      d.text('Electron  ·  230, New Apollo Estate, Mogra Lane, Andheri (E), Mumbai – 400069',ML,13.4);
+      d.text('Ph: +91 99200 77766   |   Email: info@electrongroup.com   |   Web: www.electrongroup.com',ML,14.8);
+      y=TOP;
     }
     function newPage(){ d.addPage(); hdr(); }
     function need(h){ if(y+h>H-BOT) newPage(); }
