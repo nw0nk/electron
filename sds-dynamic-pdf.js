@@ -42,7 +42,7 @@
     this.y = this.TOP;
     this.product = this.productName();
     this.d.setProperties({
-      title: (kind === 'audit' ? 'SDS audit report - ' : 'Safety data sheet - ') + this.product,
+      title: (kind === 'audit' ? 'SDS audit report - ' : (kind === 'voluntary' ? 'Product information sheet (not an SDS) - ' : 'Safety data sheet - ')) + this.product,
       subject: 'Sections 1-16 - ' + (M.regionMeta.label || 'Global'),
       author: 'Dynamic Mixture SDS Engine',
       creator: 'Dynamic Mixture SDS Engine - Sections 1-16'
@@ -63,8 +63,14 @@
 
   Doc.prototype.pageHeader = function () {
     var d = this.d, M = this.M;
-    d.setFont('helvetica', 'bold'); d.setFontSize(7.2); d.setTextColor(C.navy[0], C.navy[1], C.navy[2]);
-    d.text(pdfSafe('SAFETY DATA SHEET  |  SECTIONS 1-16  |  ' + String(M.regionMeta.label || 'Global').toUpperCase()), this.ML, 8);
+    d.setFont('helvetica', 'bold'); d.setFontSize(7.2);
+    if (this.kind === 'voluntary') {
+      d.setTextColor(C.red[0], C.red[1], C.red[2]);
+      d.text(pdfSafe('PRODUCT INFORMATION SHEET  |  VOLUNTARY  |  NOT A SAFETY DATA SHEET  |  ' + String(M.regionMeta.label || 'Global').toUpperCase()), this.ML, 8);
+    } else {
+      d.setTextColor(C.navy[0], C.navy[1], C.navy[2]);
+      d.text(pdfSafe('SAFETY DATA SHEET  |  SECTIONS 1-16  |  ' + String(M.regionMeta.label || 'Global').toUpperCase()), this.ML, 8);
+    }
     d.setFont('helvetica', 'normal'); d.setFontSize(6.2); d.setTextColor(C.grey[0], C.grey[1], C.grey[2]);
     d.text(pdfSafe('Input values and derived record  |  ' + (M.regionMeta.lang || 'English')), this.W - this.MR, 8, { align: 'right' });
     d.setDrawColor(C.line[0], C.line[1], C.line[2]); d.setLineWidth(0.2);
@@ -451,6 +457,93 @@
     this.footer();
   };
 
+  /* ---------- voluntary product information sheet ---------- */
+  Doc.prototype.voluntary = function () {
+    var d = this.d, M = this.M, S = this.S, g = M.gate || {};
+    var pack = (D.A1_REGION_PACK || {})[g.region || S.region] || (D.A1_REGION_PACK || {}).global || {};
+    var product = this.product || 'Untitled product';
+
+    this.ensure(48);
+    d.setFillColor(C.red[0], C.red[1], C.red[2]);
+    d.rect(this.ML, this.y, this.CW, 17, 'F');
+    d.setFont('helvetica', 'bold'); d.setFontSize(15); d.setTextColor(255, 255, 255);
+    d.text('PRODUCT INFORMATION SHEET', this.ML + 4, this.y + 7);
+    d.setFont('helvetica', 'bold'); d.setFontSize(8.2);
+    d.text('VOLUNTARY  -  NOT A SAFETY DATA SHEET', this.ML + 4, this.y + 13);
+    this.y += 21;
+
+    d.setFont('helvetica', 'bold'); d.setFontSize(12); d.setTextColor(C.ink[0], C.ink[1], C.ink[2]);
+    d.text(pdfSafe(product), this.ML, this.y + 2);
+    d.setFont('helvetica', 'normal'); d.setFontSize(7.4); d.setTextColor(C.grey[0], C.grey[1], C.grey[2]);
+    d.text(pdfSafe((M.regionMeta.label || g.regionLabel || 'Global') + '  ·  revision ' + (S.fields.revisionDate || today()) + '  ·  ' + (S.fields.productCode || 'no product code')), this.ML, this.y + 8);
+    this.y += 13;
+
+    var statusLine = g.closed
+      ? 'No SDS is legally required for this product in ' + (g.regionLabel || M.regionMeta.label) + '. This sheet is voluntary and does not replace an SDS.'
+      : (g.status === 'pending'
+        ? 'An SDS is required, but the export gate is not cleared (' + ((g.blocks || []).join('; ') || 'input pending') + '). This sheet is a preview only - it is not an SDS and must not be used as one.'
+        : 'This product is subject to an SDS duty. This voluntary sheet is an additional plain-language summary and does not replace the SDS.');
+    this.noteBox([
+      'LEGAL BASIS: ' + (g.instrument || pack.instrument || '') + ' - ' + (g.article || pack.article || ''),
+      statusLine,
+      'This sheet does not assert a hazard classification, H/P statements or first-aid measures. None are fabricated or inherited from another product.'
+    ], 'warn');
+    this.rule();
+
+    this.para('1. Product and company identification', { bold: true, size: 9.4, color: C.navy, lh: 4.8 });
+    this.fieldRow('Trade name / identifier', this.fieldVal(1, 'tradeName') || product, false);
+    this.fieldRow('Product code / batch', this.fieldVal(1, 'productCode') || '-', false);
+    this.fieldRow('Supplier / manufacturer', this.fieldVal(1, 'supplier') || '-', false);
+    this.fieldRow('Identified use', this.fieldVal(1, 'recommendedUse') || '-', false);
+    this.y += 2;
+
+    this.para('2. Composition for identification', { bold: true, size: 9.4, color: C.navy, lh: 4.8 });
+    if (!M.comps.length) {
+      this.fieldRow('Components', 'No components selected.', false);
+    } else {
+      M.comps.forEach(function (x) {
+        this.fieldRow(x.c.name + ' (CAS ' + (x.c.cas || '-') + ')', D.pctLabel(x.row, S.region) + '  ·  EC ' + (x.c.ec || '-'), false);
+      }, this);
+    }
+    this.fieldRow('Composition statement', 'Listed for identification only. No hazard classification is asserted in this voluntary sheet.', false);
+    this.y += 2;
+
+    this.para('3. Physical description', { bold: true, size: 9.4, color: C.navy, lh: 4.8 });
+    this.fieldRow('Physical form', S.form || '-', false);
+    this.fieldRow('Appearance / odour', this.fieldVal(9, 'appearance') || 'Not stated', false);
+    this.fieldRow('pH / density', [this.fieldVal(9, 'ph'), this.fieldVal(9, 'density')].filter(function (v) { return v; }).join('  ·  ') || 'Not stated', false);
+    this.fieldRow('Flash point', M.physical && M.physical.applicable
+      ? (M.physical.flash == null
+        ? (M.physical.required ? 'Not determined for this composition' : 'Not applicable - not combustible; no flammable component is present')
+        : D.fmt(M.physical.flash, 1) + ' °C (' + (S.flashMethod || 'method not stated') + ')')
+      : 'Not applicable - not a combustible product', false);
+    this.y += 2;
+
+    this.para('4. Handling, storage and disposal', { bold: true, size: 9.4, color: C.navy, lh: 4.8 });
+    this.fieldRow('Handling and storage', M.a1 === 'water'
+      ? 'Ambient, closed container. No special storage hazard.'
+      : 'Handle in accordance with good industrial hygiene and safety practice. Keep the container closed when not in use and store in a cool, dry, well-ventilated place.', false);
+    this.fieldRow('Disposal', M.a1 === 'water'
+      ? 'Not a hazardous waste. Discharge to drain only under a trade-effluent permit.'
+      : 'Dispose of in accordance with ' + (pack.waste || 'local waste regulations') + '.', false);
+    this.y += 2;
+
+    this.para('5. Regulatory and emergency information', { bold: true, size: 9.4, color: C.navy, lh: 4.8 });
+    this.fieldRow('Regulatory block', pack.sec15 || '-', false);
+    this.fieldRow('Emergency route', pack.emergency || M.regionMeta.emergency || '-', false);
+    this.fieldRow('Region', (g.regionLabel || M.regionMeta.label) + '  ·  ' + (pack.basis || M.regionMeta.legal || '-'), false);
+    this.y += 2;
+
+    this.rule();
+    this.para('Important notice', { bold: true, size: 9.2, color: C.red, lh: 4.6 });
+    this.para('This is a voluntary product information sheet. It is not a safety data sheet and must not be used as one. It contains no hazard classification, no H or P statements, no transport classification and no first-aid measures. Where an SDS is required, obtain the supplier SDS. The issuer remains responsible for the accuracy of the product identity and composition shown here.', { size: 7.6, color: C.body });
+    this.ensure(16);
+    this.rule();
+    this.para('Issued by: ' + (S.fields.preparer || 'Competent person (name)'), { bold: true, size: 8.2, color: C.ink });
+    this.para('Revision date: ' + (S.fields.revisionDate || today()) + ' · Voluntary sheet - no SDS duty is discharged by this document.', { size: 7.2, color: C.grey });
+    this.footer();
+  };
+
   /* ---------- audit report ---------- */
   Doc.prototype.subTitle = function (text) {
     this.ensure(9);
@@ -684,7 +777,11 @@
       d.line(this.ML, this.H - 13, this.W - this.MR, this.H - 13);
       d.setFont('helvetica', 'normal'); d.setFontSize(6.1); d.setTextColor(C.grey[0], C.grey[1], C.grey[2]);
       d.text(legal, this.ML, this.H - 9.4);
-      d.text(pdfSafe('Draft for competent-person review · ' + (S.fields.revisionDate || today()) + ' · ' + M.regionMeta.label), this.ML, this.H - 6.2);
+      if (this.kind === 'voluntary') {
+        d.text(pdfSafe('Voluntary product information sheet - NOT AN SDS - ' + (S.fields.revisionDate || today()) + ' - ' + M.regionMeta.label), this.ML, this.H - 6.2);
+      } else {
+        d.text(pdfSafe('Draft for competent-person review · ' + (S.fields.revisionDate || today()) + ' · ' + M.regionMeta.label), this.ML, this.H - 6.2);
+      }
       d.setFont('helvetica', 'bold'); d.setFontSize(6.4);
       d.text('Page ' + i + ' of ' + n, this.W - this.MR, this.H - 6.2, { align: 'right' });
     }
@@ -694,21 +791,33 @@
   D.exportPdf = function (kind, S, M) {
     if (!getJ()) return { ok: false, message: 'jsPDF is not loaded. Check the CDN connection and reload.' };
     if (!M || !M.sections) return { ok: false, message: 'No computed record is available to export.' };
-    var val = D.validate(M);
-    if (!val.exportable) {
-      var parts = [];
-      if (val.fails) parts.push(val.fails + ' DYN failure(s)');
-      if (val.missing) parts.push(val.missing + ' missing field(s)');
-      if (val.unacked) parts.push(val.unacked + ' unacknowledged warning(s)');
-      return { ok: false, message: 'Export blocked: ' + parts.join(', ') + '.' };
+    var voluntary = kind === 'voluntary';
+    if (!voluntary) {
+      var val = D.validate(M);
+      if (!val.exportable) {
+        var parts = [];
+        if (val.fails) parts.push(val.fails + ' DYN failure(s)');
+        if (val.missing) parts.push(val.missing + ' missing field(s)');
+        if (val.unacked) parts.push(val.unacked + ' unacknowledged warning(s)');
+        return { ok: false, message: 'Export blocked: ' + parts.join(', ') + '.' };
+      }
+      if (kind === 'clean' && M.gate && (M.gate.closed || M.gate.status === 'pending')) {
+        var gateWhy = M.gate.closed
+          ? 'No SDS is legally required for this product in ' + M.gate.regionLabel + '.'
+          : 'The authoritative SDS is blocked: ' + (M.gate.blocks || []).join(', ') + '.';
+        return { ok: false, message: gateWhy + ' Use the voluntary information sheet.' };
+      }
     }
-    kind = kind === 'audit' ? 'audit' : 'clean';
+    kind = voluntary ? 'voluntary' : (kind === 'audit' ? 'audit' : 'clean');
     var doc = new Doc(S, M, kind);
     if (!doc) return { ok: false, message: 'The PDF document could not be created.' };
-    if (kind === 'audit') doc.audit(); else doc.clean();
+    if (kind === 'audit') doc.audit();
+    else if (kind === 'voluntary') doc.voluntary();
+    else doc.clean();
     var pages = doc.d.getNumberOfPages();
     if (!pages || pages < 1) return { ok: false, message: 'The PDF has no pages.' };
-    var filename = (kind === 'audit' ? 'SDS_Audit_' : 'SDS_') + slug(doc.product) + '_' + slug(S.region) + '_' + slug(S.fields.revisionDate || today()) + '.pdf';
+    var prefix = kind === 'audit' ? 'SDS_Audit_' : (kind === 'voluntary' ? 'ProductInfo_Not_SDS_' : 'SDS_');
+    var filename = prefix + slug(doc.product) + '_' + slug(S.region) + '_' + slug(S.fields.revisionDate || today()) + '.pdf';
     doc.d.save(filename);
     return { ok: true, pages: pages, filename: filename };
   };

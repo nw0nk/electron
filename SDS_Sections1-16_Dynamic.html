@@ -53,6 +53,7 @@
   <div class="nav-in">
     <button class="nav-btn active" data-view="builder" type="button">Builder</button>
     <button class="nav-btn" data-view="sections" type="button">Sections 1-16</button>
+    <button class="nav-btn" data-view="explain" type="button">Compare &amp; Explain</button>
     <button class="nav-btn" data-view="validation" type="button">Validation</button>
     <button class="nav-btn" data-view="library" type="button">Library and reactivity</button>
     <button class="nav-btn" data-view="matrix" type="button">Matrix</button>
@@ -97,6 +98,8 @@
       </aside>
 
       <main>
+        <div class="gate-banner" id="gateBanner" role="status" aria-live="polite"></div>
+        <div class="fp-box" id="fpBox"></div>
         <section class="dcard" id="composerCard">
           <div class="dcard-head">
             <h3>1 · Composition</h3>
@@ -138,6 +141,9 @@
               <button class="btn-xs" data-demo="h2o2-70" type="button">H₂O₂ 70 %</button>
               <button class="btn-xs" data-demo="caustic" type="button">Add NaOH 50 %</button>
               <button class="btn-xs" data-demo="caustic-h2o2" type="button">NaOH + H₂O₂ (conflict)</button>
+              <button class="btn-xs" data-demo="water" type="button">Water 100 %</button>
+              <button class="btn-xs" data-demo="mek" type="button">MEK 100 %</button>
+              <button class="btn-xs" data-demo="mek-water" type="button">MEK 70 / water 30</button>
             </div>
           </div>
         </section>
@@ -213,6 +219,32 @@
     </div>
   </div>
 
+  <!-- ================= COMPARE & EXPLAIN ================= -->
+  <div class="view hidden" id="view-explain">
+    <div class="note-box">
+      <b>Compare &amp; Explain.</b> Component A alone, Component B alone and the resulting mixture are compared across all 16 sections.
+      Markers are <b>UNCHANGED</b>, <b>STRENGTHENED</b>, <b>WEAKENED</b>, <b>ADDED</b>, <b>REMOVED</b> and <b>PENDING INPUT</b>.
+      The severity ladder is Not classified → Warning → Danger → Danger + GHS06/GHS08. Move the slider to see the live transition.
+    </div>
+    <div class="dcard">
+      <div class="dcard-head">
+        <h3>Live blend transition</h3>
+        <span class="sub" id="deltaNames">Select two components to compare.</span>
+        <span class="spacer"></span>
+        <span class="pill" id="deltaPct">—</span>
+      </div>
+      <div class="dcard-body">
+        <div class="delta-control">
+          <label for="deltaSlider">Component A concentration</label>
+          <input id="deltaSlider" type="range" min="0" max="100" step="0.1" value="70" aria-label="Component A concentration">
+          <span class="small muted">The blend is normalised to 100 %. The classification and Section 4 re-derive on every move.</span>
+        </div>
+        <div class="delta-ladders" id="deltaLadders"></div>
+        <div class="tbl-wrap"><table class="delta" id="deltaTable"></table></div>
+      </div>
+    </div>
+  </div>
+
   <!-- ================= VALIDATION ================= -->
   <div class="view hidden" id="view-validation">
     <div class="export-gate" id="exportGate"></div>
@@ -224,11 +256,25 @@
     <div class="dcard">
       <div class="dcard-head">
         <h3>Acceptance test bench</h3>
-        <span class="sub">The supplied fixtures are re-run against the live engine.</span>
+        <span class="sub">The supplied fixtures and the A1 acceptance set are re-run against the live engine.</span>
         <span class="spacer"></span>
         <button class="btn btn-sm" id="btnRunTests" type="button">Run tests</button>
       </div>
       <div class="dcard-body"><div class="test-grid" id="testGrid"></div></div>
+    </div>
+    <div class="dcard">
+      <div class="dcard-head">
+        <h3>ACCURACY PATCH A1 · FIX rules</h3>
+        <span class="sub">Substance first aid, legal gate, measured FP, Tier C quarantine and the Compare view.</span>
+      </div>
+      <div class="dcard-body"><div class="val-list" id="a1FixPanel"></div></div>
+    </div>
+    <div class="dcard">
+      <div class="dcard-head">
+        <h3>ACCURACY PATCH A1 · acceptance A1–A5</h3>
+        <span class="sub">Water in all eight regions, MEK alone, 70/30 blocked on FP, slider crossings, 5 % declassification.</span>
+      </div>
+      <div class="dcard-body"><div class="val-list" id="a1AcceptPanel"></div></div>
     </div>
   </div>
 
@@ -479,12 +525,13 @@
 
 <script src="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/js/tom-select.complete.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
-<script src="sds-dynamic-data.js?v=2026q"></script>
-<script src="sds-dynamic-components.js?v=2026q"></script>
-<script src="sds-dynamic-engine.js?v=2026q"></script>
-<script src="sds-dynamic-sections1.js?v=2026q"></script>
-<script src="sds-dynamic-sections2.js?v=2026q"></script>
-<script src="sds-dynamic-ui.js?v=2026q"></script>
-<script src="sds-dynamic-pdf.js?v=2026q"></script>
+<script src="sds-dynamic-data.js?v=2026s"></script>
+<script src="sds-dynamic-components.js?v=2026s"></script>
+<script src="sds-dynamic-engine.js?v=2026s"></script>
+<script src="sds-dynamic-a1.js?v=2026s"></script>
+<script src="sds-dynamic-sections1.js?v=2026s"></script>
+<script src="sds-dynamic-sections2.js?v=2026s"></script>
+<script src="sds-dynamic-ui.js?v=2026s"></script>
+<script src="sds-dynamic-pdf.js?v=2026s"></script>
 </body>
 </html>

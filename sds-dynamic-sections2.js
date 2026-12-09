@@ -18,7 +18,7 @@
     var missing = active && (state === 'REQUIRED' || state === 'CONDITIONAL') && o.requiresValue !== false && !String(value).trim();
     return {
       id: o.id, label: o.label, state: state, active: active, value: value, reason: o.reason || '',
-      source: o.source || '', derives: o.derives || [], feeds: o.feeds || [], type: o.type || 'auto',
+      source: o.source || '', derives: o.derives || [], feeds: o.feeds || [], prov: o.prov || null, tier: o.tier || '', type: o.type || 'auto',
       options: o.options || null, placeholder: o.placeholder || '', missing: missing,
       stale: active && state === 'CONFIRM' && !!o.stale, locked: state === 'AUTO', unit: o.unit || '',
       requiresValue: o.requiresValue !== false, note: o.note || '', bind: o.bind || null, requiredIf: o.requiredIf || ''
@@ -29,6 +29,9 @@
 
   function suggestWaste(M) {
     var ids = M.comps.map(function (x) { return x.c.id; });
+    if (ids.length && ids.every(function (id) { return id === 'water'; })) {
+      return 'Not applicable - water is not a hazardous waste. Discharge to drain only under a trade-effluent permit; do not mix with hazardous waste.';
+    }
     if (M.region === 'us') {
       if (ids.indexOf('h2o2') >= 0) return 'D001 (ignitable, if applicable) / D002 (corrosive) — verify';
       if (hasKey(M, 'flam')) return 'D001 — ignitable';
@@ -53,8 +56,12 @@
     var h2o2 = rows.filter(function (x) { return x.c.id === 'h2o2'; })[0];
     var naoh = rows.filter(function (x) { return x.c.id === 'naoh'; })[0];
     var dominant = rows.slice().sort(function (a, b) { return b.pct - a.pct; })[0];
-    var t = { nos: false, specific: false, needConfirm: false, un: { no: null, name: 'Not regulated for transport', cls: '—', pg: '—' }, technical: rows.map(function (x) { return x.c.name; }).join(', '), note: '' };
-    if (h2o2 && h2o2.pct >= 8) {
+    var t = { nos: false, specific: false, needConfirm: false, pending: false, un: { no: null, name: 'Not regulated for transport', cls: '—', pg: '—' }, technical: rows.map(function (x) { return x.c.name; }).join(', '), note: '' };
+    if (M.physical && M.physical.pending) {
+      t.pending = true;
+      t.un = { no: null, name: 'PENDING - measured mixture flash point required', cls: '—', pg: '—' };
+      t.note = 'Flammable classification and transport are blocked until the measured mixture flash point is entered. Component flash points, including the MEK bound of -9 °C, are not additive and are not used to classify the blend.';
+    } else if (h2o2 && h2o2.pct >= 8) {
       t.un = { no: '2014', name: 'Hydrogen peroxide, aqueous solution', cls: '5.1', pg: h2o2.pct >= 20 ? 'II' : 'III' };
       t.specific = true;
       t.note = 'Specific entry for a hydrogen peroxide solution. Confirm the concentration band and PG against the current UN Model Regulations / ADR.';
@@ -97,20 +104,29 @@
     s9.push(field({
       id: 'flashPoint', label: 'Measured mixture flash point and method', state: 'REQUIRED', active: M.physical.required, type: 'auto',
       value: M.physical.flash == null ? '' : D.fmt(M.physical.flash, 1) + ' °C — ' + (S.flashMethod || 'method not stated'),
-      reason: M.physical.required ? 'Required: a flammable-liquid mixture must be classified from a measured flash point, not from an average of component values. Enter it in the control rail (§9 physical data).' : 'Inactive: no flammable-liquid classification applies.',
-      source: 'Measured product data', requiredIf: 'any flammable component in a mixture', feeds: ['2', '7', '14'], bind: 'flash'
+      reason: M.physical.required
+        ? (M.physical.staleFlash ? 'The measured value belonged to a different composition and was discarded. Enter a measured flash point for the current blend.' : 'Required: a flammable-liquid mixture must be classified from a measured flash point, not from an average of component values. Enter it in the control rail (§9 physical data).')
+        : 'Inactive: no flammable-liquid classification applies. Water is not combustible; this is Not applicable, not "No data available".',
+      source: 'Measured product data', requiredIf: 'any flammable component in a mixture', feeds: ['2', '7', '14'], bind: 'flash',
+      prov: M.physical.flash != null ? [{
+        source: M.physical.pureValue ? 'Substance flash point for the pure component' : 'Measured mixture flash point',
+        locator: M.physical.pureValue ? 'component record / supplier SDS §9' : 'measured value for composition ' + (S.flashFor || M.compSignature),
+        tier: M.physical.pureValue ? 'A' : 'A', date: D.A1_ACCESSED, kind: M.physical.pureValue ? 'supplier SDS' : 'measured value',
+        rule: M.physical.pureValue ? 'A 100 % single component uses its own substance flash point.' : 'A measured value is tied to one composition; it is invalidated when the composition signature changes.',
+        formula: 'signature = sorted(component id:concentration); measured FP valid only while signature matches'
+      }] : null
     }));
     s9.push(field({
       id: 'formFields', label: 'Physical and chemical properties for this form', state: 'AUTO', type: 'auto',
-      value: 'Physical state: ' + S.form + '\nColour / appearance: see confirmed row\nOdour: see confirmed row\nInitial boiling point: ' + (M.physical.bp == null ? 'not applicable / no data' : D.fmt(M.physical.bp, 1) + ' °C (estimated from lowest-boiling component; confirm)') +
-        '\nFlash point: ' + (M.physical.applicable ? (M.physical.flash == null ? 'pending measured value' : D.fmt(M.physical.flash, 1) + ' °C') : 'not applicable to this form') +
+      value: 'Physical state: ' + S.form + '\nColour / appearance: see confirmed row\nOdour: see confirmed row\nInitial boiling point: ' + (M.physical.bp == null ? 'not applicable / no data' : D.fmt(M.physical.bp, 1) + ' °C' + (M.physical.pureValue ? ' (substance value)' : ' (estimated from lowest-boiling component; confirm)')) +
+        '\nFlash point: ' + (!M.physical.applicable ? 'not applicable to this form' : (M.physical.flash == null ? (M.physical.pending ? 'pending measured value' : 'not applicable - no flammable component') : D.fmt(M.physical.flash, 1) + ' °C')) +
         '\nVapour pressure / density / pH / particle size: see optional rows below.',
       reason: 'The field set changes with physical form. Solids do not get a flash point; powders get particle size and dust characterisation; liquids get vapour pressure and flash point.',
       source: 'Physical form', derives: ['form'], feeds: ['9', '2', '7']
     }));
     s9.push(field({
       id: 'appearance', label: 'Appearance and odour', state: 'CONFIRM', type: 'text',
-      value: v(S, 'appearance', M.flags.dust ? 'White to off-white powder; odourless.' : 'Clear, colourless liquid; characteristic solvent odour.'),
+      value: v(S, 'appearance', M.a1 === 'water' ? 'Clear, colourless, odourless liquid.' : (M.flags.dust ? 'White to off-white powder; odourless.' : 'Clear, colourless liquid; characteristic solvent odour.')),
       reason: 'The engine cannot observe the product. Confirm or amend from the specification.',
       source: 'Product specification', derives: ['form'], feeds: ['9'], stale: S.stale
     }));
@@ -132,7 +148,9 @@
     }));
     s9.push(field({
       id: 'naProperties', label: 'Not-applicable properties', state: 'AUTO', type: 'auto',
-      value: (M.flags.dust ? 'Flash point, vapour pressure and boiling point: not applicable to a solid at normal conditions (state "not applicable", not "no data").' : 'Particle size: not applicable to a liquid. Auto-ignition temperature: no data unless measured.'),
+      value: M.comps.length && M.comps.every(function (x) { return x.c.id === 'water'; })
+        ? 'Flash point and auto-ignition temperature: not applicable - water is not combustible. Particle size: not applicable to a liquid. These are "not applicable", not "no data".'
+        : (M.flags.dust ? 'Flash point, vapour pressure and boiling point: not applicable to a solid at normal conditions (state "not applicable", not "no data").' : 'Particle size: not applicable to a liquid. Auto-ignition temperature: no data unless measured.'),
       reason: 'DYN19 distinguishes "no data" from "not applicable". A physically impossible property must never read "no data".',
       source: 'Form + property set', derives: ['form'], feeds: ['9']
     }));
@@ -184,18 +202,20 @@
     var s11 = [];
     s11.push(field({
       id: 'ateTable', label: 'ATE_mix and method by route', state: 'AUTO', type: 'auto',
-      value: M.acute.any
-        ? M.acute.routes.map(function (r) {
-          return r.label + ': ATE_mix = 100 / Σ(C/ATE) = ' + D.fmt(r.ate, r.ate < 10 ? 2 : 1) + ' ' + r.unit +
-            ' (' + r.parts.map(function (p) { return D.fmt(p.pct, 2) + ' % / ' + p.ate; }).join(' + ') + ') → ' + (r.cat ? 'Acute Tox. ' + r.cat + ' ' + r.h : 'above Cat 4 / not classified');
-        }).join('\n')
-        : 'No component ATE values in the verified set. Criteria not met — no acute toxicity number is invented. Supplier SDS reference values may be printed separately, not as ATE_mix.',
+      value: M.a1 === 'water'
+        ? 'Not applicable - water is not a toxicant. No acute toxicity estimate exists and no toxicological data are missing. This is not "No data available".'
+        : M.acute.any
+          ? M.acute.routes.map(function (r) {
+            return r.label + ': ATE_mix = 100 / Σ(C/ATE) = ' + D.fmt(r.ate, r.ate < 10 ? 2 : 1) + ' ' + r.unit +
+              ' (' + r.parts.map(function (p) { return D.fmt(p.pct, 2) + ' % / ' + p.ate; }).join(' + ') + ') → ' + (r.cat ? 'Acute Tox. ' + r.cat + ' ' + r.h : 'above Cat 4 / not classified');
+          }).join('\n')
+          : 'No component ATE values in the verified set. Criteria not met — no acute toxicity number is invented. Supplier SDS reference values may be printed separately, not as ATE_mix.',
       reason: 'GHS additive formula, component by component. A component with no ATE contributes nothing. The method is printed beside every result.',
       source: 'Component ATE + §3 composition', derives: ['§3'], feeds: ['2', '4', '8', '11', '16']
     }));
     s11.push(field({
       id: 'acuteClass', label: 'Acute toxicity classification', state: 'AUTO', type: 'auto',
-      value: M.acuteSummary,
+      value: M.a1 === 'water' ? 'Not applicable - water is not classified for acute toxicity; no ATE_mix is assigned.' : M.acuteSummary,
       reason: 'Thresholds: oral 5 / 50 / 300 / 2000; dermal 50 / 200 / 1000 / 2000; vapour 0.5 / 2 / 10 / 20; dust 0.05 / 0.5 / 1 / 5 mg/L; gas 100 / 500 / 2500 / 20000 ppmV.',
       source: 'ATE engine', derives: ['§11.1'], feeds: ['2', '4', '8']
     }));
@@ -210,7 +230,9 @@
     }));
     s11.push(field({
       id: 'symptoms', label: 'Symptoms / health effects narrative', state: 'CONFIRM', type: 'textarea',
-      value: v(S, 'symptoms', (hasKey(M, 'stotSe1') ? 'Methanol exposure may cause headache, dizziness, nausea, visual disturbance and metabolic acidosis. ' : '') + (hasKey(M, 'eyeDam1') || hasKey(M, 'skinCorr1') ? 'Corrosive contact causes severe burns and permanent eye damage. ' : '') + 'Treat symptomatically and show this SDS to the physician.'),
+      value: M.a1 === 'water'
+        ? 'None known under normal use. Not applicable - there is no hazard to characterise; this is not "No data available".'
+        : v(S, 'symptoms', (hasKey(M, 'stotSe1') ? 'Methanol exposure may cause headache, dizziness, nausea, visual disturbance and metabolic acidosis. ' : '') + (hasKey(M, 'eyeDam1') || hasKey(M, 'skinCorr1') ? 'Corrosive contact causes severe burns and permanent eye damage. ' : '') + 'Treat symptomatically and show this SDS to the physician.'),
       reason: 'The engine proposes a narrative from the hazard classes; a competent person confirms it.',
       source: 'Hazard profile', derives: ['§2', '§11.1'], feeds: ['11'], stale: S.stale
     }));
@@ -237,15 +259,19 @@
     var s12 = [];
     s12.push(field({
       id: 'ecotox', label: 'Aquatic toxicity', state: 'AUTO', type: 'auto',
-      value: M.aquatic.triggered
-        ? 'Aquatic Acute 1 (H400) derived from the component concentration × M-factor ≥ 25 %. ' + (M.aquatic.chronicCandidate ? 'The component also carries chronic data; confirm the chronic classification in §12.7.' : '')
-        : 'No Aquatic Acute 1 trigger in the selected set. Components without ecotoxicological data are not classified, and are not assumed safe.',
+      value: M.a1 === 'water'
+        ? 'Not applicable - water is not classified for aquatic toxicity. No ecotoxicological data are missing; this is not "No data available".'
+        : M.aquatic.triggered
+          ? 'Aquatic Acute 1 (H400) derived from the component concentration × M-factor ≥ 25 %. ' + (M.aquatic.chronicCandidate ? 'The component also carries chronic data; confirm the chronic classification in §12.7.' : '')
+          : 'No Aquatic Acute 1 trigger in the selected set. Components without ecotoxicological data are not classified, and are not assumed safe.',
       reason: 'Computed with the GHS summation method from component M-factors and concentrations. Unknown components contribute no data, not a zero hazard.',
       source: 'Component ecotox + M-factor', derives: ['§3'], feeds: ['2', '6', '12', '13', '14']
     }));
     s12.push(field({
       id: 'persistence', label: 'Persistence / degradability', state: 'AUTO', type: 'auto',
-      value: M.comps.some(function (x) { return x.c.id === 'h2o2'; }) ? 'Hydrogen peroxide is readily degraded / reactive in water; the supplier data indicate rapid degradation. Do not infer persistence from the acute classification.' : 'No verified persistence or biodegradation data in the set. State "no data" rather than "readily biodegradable".',
+      value: M.a1 === 'water'
+        ? 'Not applicable - water is inorganic and not PBT/vPvB. No persistence data are missing.'
+        : M.comps.some(function (x) { return x.c.id === 'h2o2'; }) ? 'Hydrogen peroxide is readily degraded / reactive in water; the supplier data indicate rapid degradation. Do not infer persistence from the acute classification.' : 'No verified persistence or biodegradation data in the set. State "no data" rather than "readily biodegradable".',
       reason: 'Data-driven only. The engine does not invent a degradation rate.',
       source: 'Component data', derives: ['§3'], feeds: ['12']
     }));
@@ -291,13 +317,17 @@
     }));
     s13.push(field({
       id: 'disposalText', label: 'Disposal method', state: 'CONFIRM', type: 'textarea',
-      value: v(S, 'disposalText', S.wasteRoute === 'reclaim' ? 'Recover or regenerate the solvent where a licensed contractor can do so. Otherwise incinerate in a permitted facility with energy recovery and flue-gas treatment.' : 'Dispose of through a licensed hazardous-waste contractor. Do not discharge to drains or watercourses.'),
+      value: M.a1 === 'water'
+        ? 'Not applicable - water is not a hazardous waste. Discharge to drain only under a trade-effluent permit; do not mix with hazardous waste.'
+        : v(S, 'disposalText', S.wasteRoute === 'reclaim' ? 'Recover or regenerate the solvent where a licensed contractor can do so. Otherwise incinerate in a permitted facility with energy recovery and flue-gas treatment.' : 'Dispose of through a licensed hazardous-waste contractor. Do not discharge to drains or watercourses.'),
       reason: 'Wording must match the actual waste route and the regional code system.',
       source: 'Waste route control', derives: ['waste route', '§13.1'], feeds: ['13'], stale: S.stale
     }));
     s13.push(field({
       id: 'packagingWaste', label: 'Contaminated packaging', state: 'AUTO', type: 'auto',
-      value: 'Empty packaging retains residues. Triple-rinse or drain thoroughly; do not reuse for food, drink or household purposes. Dispose of as hazardous waste unless a licensed cleaner certifies it.',
+      value: M.a1 === 'water'
+        ? 'Not applicable - water does not leave a hazardous residue. The container can be reused or recycled after rinsing.'
+        : 'Empty packaging retains residues. Triple-rinse or drain thoroughly; do not reuse for food, drink or household purposes. Dispose of as hazardous waste unless a licensed cleaner certifies it.',
       reason: 'Derived from the product hazard and packaging material; no user input is required for the standard warning.',
       source: 'Hazard + packaging', derives: ['§7', '§13.1'], feeds: ['13']
     }));
@@ -307,7 +337,7 @@
     var s14 = [];
     s14.push(field({
       id: 'unNumber', label: 'UN number', state: 'AUTO', type: 'auto',
-      value: T.un.no ? 'UN ' + T.un.no : 'Not regulated for transport',
+      value: T.pending ? 'PENDING - measured mixture flash point required' : (T.un.no ? 'UN ' + T.un.no : 'Not regulated for transport'),
       reason: 'Derived from the dominant transport class, the specific-entry check and the model regulations. A mixture normally takes an N.O.S. entry unless a specific entry exists.',
       source: 'Transport engine', derives: ['§2', '§3', 'transport mode'], feeds: ['14', '16']
     }));
@@ -317,7 +347,11 @@
     }));
     s14.push(field({
       id: 'classPg', label: 'Transport class / packing group', state: 'AUTO', type: 'auto',
-      value: 'Class ' + T.un.cls + ' · Packing group ' + T.un.pg + ' · Mode: ' + T.mode + '\n' + T.modeCols,
+      value: T.pending
+        ? 'PENDING - flammable classification and transport are blocked until the measured mixture flash point is entered. Component values are indicative only.'
+        : T.un.no
+          ? 'Class ' + T.un.cls + ' · Packing group ' + T.un.pg + ' · Mode: ' + T.mode + '\n' + T.modeCols
+          : 'Not applicable - not dangerous goods. Mode: ' + T.mode,
       reason: 'Packing group follows the flammable-liquid category or the specific-entry concentration band. Confirm with a DGSA before dispatch.',
       source: 'Transport engine', derives: ['§2', '§9'], feeds: ['14']
     }));
@@ -335,11 +369,13 @@
     }));
     s14.push(field({
       id: 'envHazard', label: 'Environmental transport hazard', state: 'AUTO', type: 'auto',
-      value: T.envHazard, reason: 'Derived from the aquatic classification; marine-pollutant marking is carrier/mode dependent.', source: 'Transport engine', derives: ['§12'], feeds: ['14']
+      value: M.a1 === 'water' ? 'Not applicable - water is not classified for environmental hazards.' : T.envHazard,
+      reason: 'Derived from the aquatic classification; marine-pollutant marking is carrier/mode dependent.', source: 'Transport engine', derives: ['§12'], feeds: ['14']
     }));
     s14.push(field({
       id: 'specialPrec', label: 'Special precautions for the user', state: 'AUTO', type: 'auto',
-      value: T.special + ' ' + T.note, reason: 'Generated from the entry and hazard flags; confirm current modal regulations.', source: 'Transport engine', derives: ['§14.1'], feeds: ['14']
+      value: M.a1 === 'water' ? 'Not applicable - water is not dangerous goods in any mode. No special transport precautions are required.' : T.special + ' ' + T.note,
+      reason: 'Generated from the entry and hazard flags; confirm current modal regulations.', source: 'Transport engine', derives: ['§14.1'], feeds: ['14']
     }));
     secs.push({ no: 14, title: D.sectionTitle(R, 14), fields: s14, autoNote: 'UN candidate and PG are derived. N.O.S. technical names and a specific-entry choice are blocking confirmations.' });
 
@@ -677,6 +713,7 @@
     st.balance = (opts && opts.balance) || 'unknown';
     st.fields = st.fields || {};
     if (opts && opts.fields) Object.keys(opts.fields).forEach(function (k) { st.fields[k] = opts.fields[k]; });
+    st.flashFor = D.compSignature(st);
     return st;
   }
   function hasAll(arr, list) { return list.every(function (x) { return arr.indexOf(x) >= 0; }); }
@@ -820,6 +857,11 @@
       idEmptySug.recommendedUse.indexOf('No components selected.') === 0;
     push('identity-empty', 'Clearing the blend resets Section 1 to an untitled identity', idEmptyOk,
       'Name ' + idEmptySug.tradeName + ' · code ' + idEmptySug.productCode);
+
+    /* ACCURACY PATCH A1 acceptance bench (A1 x 8 regions + A2-A5). */
+    if (typeof D.a1Acceptance === 'function') {
+      D.a1Acceptance().forEach(function (t) { push(t.id, t.label, t.pass, t.detail); });
+    }
 
     return out;
   };

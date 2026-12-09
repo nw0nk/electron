@@ -202,3 +202,69 @@ measured-flash gate, RCRA ketone check, region-clinical invariance, cut-off cont
 precedence ties, label consistency). `acceptanceTests()` runs A1-A5: water in all eight regions,
 MEK alone, the 70/30 blocked mixture, measured flash point classification, and slider crossings.
 `renderAccuracy()` displays both lists; the same functions are exposed at `window.__A1`.
+
+---
+
+## 11. Accuracy Patch A1 in the Dynamic Mixture Engine (`sds-dynamic-a1.js`)
+
+The dynamic tool reuses the static A1 behaviour rather than rebuilding the engine. The module is loaded
+after `sds-dynamic-engine.js`, before the section builders, and registers everything on `window.SDSD`.
+
+### 11.1 Data and resolution
+
+- `A1_REGION_PACK` covers the same eight regions as the static tool. A pack may change citations,
+  emergency route, language, OEL authority, waste system and the Section 15 block; it may never change
+  clinical first-aid content, thresholds or H/P codes.
+- `A1_FA` holds the locked substance first-aid records for water and MEK. `D.a1FirstAid()` resolves each
+  route in the order supplier SDS Section 4 -> ICSC -> CAMEO/NIOSH/ATSDR -> rule-derived from the own
+  classification -> "No data available". A lower tier never overwrites a higher one.
+- Water and MEK are Tier A component records in `sds-dynamic-components.js`. MEK carries `oelTier:'C'`,
+  so only its OELs are quarantined; its identity and classification remain authoritative.
+- The mixture Section 4 merge is per route, worst case, never an average. Only components above their
+  applicable cut-off contribute. Skin Corr. 1 beats Skin Irrit. 2, Eye Dam. 1 beats Eye Irrit. 2,
+  Acute Tox. 1/2/3 keeps the treatment note, STOT SE 1 keeps the target organ, Asp. Tox. 1 keeps the
+  aspiration warning, and the water-reactive embedded-skin no-water clause is preserved. Ties report
+  both sources.
+
+### 11.2 Legal gate and measured flash point
+
+`D.a1Gate(M)` returns `closed`, `pending` or `open`. A non-hazardous record closes the gate with the
+region instrument and article and allows only the voluntary information sheet. A classified record is
+`pending` while the measured mixture flash point is missing or a Tier C OEL is unconfirmed, and the
+banner lists every blocking reason. The measured value is stored with `S.flashFor = D.compSignature(S)`;
+a composition change silently discards it. Component flash points, including the MEK bound of -9 C,
+are displayed only as an indicative bound and are never used to classify the blend. The alcohol-specific
+RCRA <24 % exclusion is never applied to a ketone.
+
+### 11.3 Compare & Explain
+
+`D.a1Delta(M)` builds per-section severity states for component A alone, component B alone and the
+resulting mixture. Section 2 uses health-only severity; Sections 4 and 11 use the health/first-aid
+state; Sections 5, 9 and 14 stay `PENDING INPUT` while the measured flash point is absent; Section 8
+stays `PENDING INPUT` while a Tier C OEL is unconfirmed. The marker compares the louder component
+(`base = max(A, B)`) with the mixture: 0->0 `UNCHANGED`, 0->>0 `ADDED`, >0->0 `REMOVED`, up
+`STRENGTHENED`, down `WEAKENED`. The severity ladder is
+`Not classified -> Warning -> Danger -> Danger + GHS06/GHS08`.
+
+`reasonFor()` cites the actual Section 2 / Section 4 sums and thresholds, the pending or measured
+Section 5/9/14 values, the Section 8 Tier C state and the Section 10 water-reactive clause. Rule labels
+use the static-style citations (`CLP 2.6.1 / 3.1 + SCL`, `Section 4 worst-case merge`, `OEL authority`,
+`UN Model Regulations`, `region pack`). `setBlendPct()` recomputes the composition and calls
+`D.buildSections(M)`, so the mixture column, the gate and the delta rows move together.
+
+### 11.4 Provenance and validation
+
+Every dynamic field carries a provenance chip/panel: source name, exact locator, tier A/B/C,
+access/revision date, plain-language rule plus formula, and a source-kind label. Tier C values are
+quarantined and cannot export as authoritative until `D.a1ConfirmTierC()` records the confirmation.
+FIX1-FIX16 and acceptance A1-A5 are rendered in the Validation view and exposed as
+`D.a1FixRules()` / `D.a1AcceptanceTests()`. They are quality checks, separate from the DYN export gate.
+
+### 11.5 PDF contract
+
+Three export modes share one renderer: `clean`, `audit` and `voluntary`. The clean and audit modes obey
+both the A1 legal gate and the DYN validation gate. The voluntary information sheet is visually
+distinct from an SDS, is prefixed `ProductInfo_Not_SDS_`, and omits classification, H/P codes,
+transport hazard and first-aid measures entirely. It is the only output available while the gate is
+closed, and it is also offered as a preview while the gate is pending. A clean SDS is never rendered
+from a closed or pending gate, even if the DYN rules alone would be exportable.

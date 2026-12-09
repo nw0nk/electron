@@ -63,8 +63,10 @@
       wasteRoute: 'reclaim',
       transportMode: 'road',
       flash: -18,
+      flashFor: '',
       flashMethod: 'closed cup (ASTM D56)',
       mixtureBp: '',
+      tierCConfirmed: {},
       dataConfidence: 'B',
       components: [
         { id: 'acetone', pct: 70, lo: '', hi: '', mode: 'exact' },
@@ -91,7 +93,17 @@
     st.fields.tradeName = idn.tradeName;
     st.fields.productCode = idn.productCode;
     st.fields.recommendedUse = idn.recommendedUse;
+    st.flashFor = D.compSignature(st);
     return st;
+  };
+
+  /* A measured flash point belongs to one composition. The signature makes
+     the value stale as soon as a component or concentration changes; it is
+     never carried across to a different blend. */
+  D.compSignature = function (S) {
+    return (S && S.components || []).map(function (row) {
+      return row.id + ':' + round(D.effPct(row), 2);
+    }).sort().join('|');
   };
 
   D.effPct = function (row) {
@@ -324,10 +336,23 @@
     }
     var flash = num(S.flash);
     var bp = num(S.mixtureBp);
+    var sig = D.compSignature(S);
+    var measuredForOther = !!(S.flashFor && S.flashFor !== sig && flash != null);
+    if (measuredForOther) {
+      p.staleFlash = true;
+      p.note = 'The measured flash point was entered for a different composition (' + S.flashFor + '). Re-enter it for the current composition; the stale value is not used.';
+      flash = null;
+    }
     if (S.productType === 'substance' && rows.length === 1) {
       flash = rows[0].c.flash;
       bp = rows[0].c.bp;
       p.basis = 'Substance data (component flash / initial boiling point).';
+      p.pureValue = true;
+    } else if (rows.length === 1 && rows[0].pct >= 99.5 && flash == null && rows[0].c.flash != null) {
+      flash = rows[0].c.flash;
+      bp = rows[0].c.bp;
+      p.basis = 'Single component at 100 %: the substance flash point is used as the pure-substance value.';
+      p.pureValue = true;
     } else {
       var bps = rows.map(function (x) { return x.c.bp; }).filter(function (v) { return v != null; });
       if (bp == null && bps.length) bp = Math.min.apply(null, bps);
@@ -337,9 +362,10 @@
     p.required = M.comps.some(function (x) { return x.c.flags.flam || (x.c.flash != null && x.c.flash < 61); }) && S.productType === 'mixture';
     if (flash == null) {
       p.pending = p.required;
-      p.note = p.required
-        ? 'PENDING — a measured mixture flash point and test method are required. Component flash points are not additive and are not used to classify the mixture.'
-        : 'No flammable component selected.';
+      p.note = measuredForOther ? p.note
+        : p.required
+          ? 'PENDING — a measured mixture flash point and test method are required. Component flash points are not additive and are not used to classify the mixture.'
+          : 'Flash point: not applicable — no flammable component is present and the product is not combustible.';
       return p;
     }
     if (flash > 93) {
@@ -502,7 +528,13 @@
     var hcodes = [];
     M.hazards.forEach(function (h) { hcodes = hcodes.concat(h.h); });
     var euh = [];
-    M.comps.forEach(function (x) { (x.c.euH || []).forEach(function (e) { if (x.pct >= 1) euh.push(e); }); });
+    M.comps.forEach(function (x) {
+      (x.c.euH || []).forEach(function (e) {
+        /* A1: EUH066 is carried above its 10 % cut-off and drops at 5 %.
+           Other supplemental statements keep the 1 % floor. */
+        if (e === 'EUH066' ? x.pct >= 10 : x.pct >= 1) euh.push(e);
+      });
+    });
     if (S.productType === 'mixture' && S.user === 'consumer') euh.push('EUH210');
     if ((S.form === 'powder' || S.form === 'solid') && M.comps.some(function (x) { return x.c.flags.dust; })) euh.push('EUH212');
     euh = uniq(euh);
@@ -608,6 +640,8 @@
     ethanol: ['organic'],
     methanol: ['organic'],
     ipa: ['organic'],
+    mek: ['organic'],
+    water: [],
     h2o2: ['peroxide', 'oxidiser'],
     naoh: ['base'],
     koh: ['base'],
@@ -904,6 +938,11 @@
       oxidiser: M.comps.some(function (x) { return x.c.flags.oxidiser; })
     };
     M.flags.inhibitorSource = M.comps.filter(function (x) { return x.c.flags.inhibitor; }).map(function (x) { return x.c.name + ' (' + x.c.flags.inhibitor + ')'; });
+
+    M.compSignature = D.compSignature(S);
+    M.firstAid = D.a1FirstAid ? D.a1FirstAid(M) : null;
+    M.gate = D.a1Gate ? D.a1Gate(M) : null;
+    M.a1 = M.firstAid && M.firstAid.a1 ? M.firstAid.a1 : null;
 
     M.acuteSummary = !M.acute.any
       ? 'Not calculable — no component has an acute toxicity estimate (ATE). Criteria not met; no number is invented.'

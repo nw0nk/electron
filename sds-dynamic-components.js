@@ -237,6 +237,54 @@
       ppe: 'Dust mask, safety glasses, gloves; avoid contamination and confinement.',
       flags: { oxidiser: true, explosivePrecursor: true }, incompat: [],
       waste: 'oxidiser / fertiliser', role: 'oxidiser'
+    },
+    {
+      /* ACCURACY PATCH A1 - water reference substance.
+         Not classified, no pictogram, no signal word, no H/P code, no OEL,
+         not regulated for transport, and no SDS duty is triggered. */
+      id: 'water', name: 'Water', cas: '7732-18-5', ec: '231-791-2', index: '—',
+      synonyms: ['water', 'aqua', 'dihydrogen monoxide'],
+      formula: 'H2O', mw: '18.015', form: 'liquid', flash: null, bp: 100, density: '1.00 g/cm³',
+      storeMin: 5, storeMax: 30, freeze: 0, decomp: null,
+      classes: [], scl: {}, ate: null,
+      ateRef: 'Not applicable — water is not a toxicant and no acute toxicity estimate is assigned',
+      euH: [], aquatic: null, iarc: 'Not listed', prop65: false, sara: false,
+      reach: [], seveso: null,
+      tier: 'A', source: 'Supplier SDS / PubChem CID 962 / established physical data',
+      oel: oel('No OSHA PEL — not applicable', 'No IOELV — not applicable', 'No EH40 WEL — not applicable', 'No TRGS 900 AGW — not applicable', 'No provincial OEL — not applicable', 'No OEL — not applicable'),
+      un: { no: null, name: 'Not regulated for transport', cls: '—', pg: '—' },
+      storageClass: 'Ambient, closed container; no special storage hazard',
+      ppe: 'No special PPE beyond good industrial practice; safety glasses for splash.',
+      flags: {}, incompat: [],
+      waste: 'Aqueous effluent / water', role: 'carrier / diluent',
+      a1: 'water', oelTier: 'none', sdsRequired: false
+    },
+    {
+      /* ACCURACY PATCH A1 - butanone (MEK) reference substance.
+         Annex VI Index 606-003-00-3; Flam. Liq. 2 H225, Eye Irrit. 2 H319,
+         STOT SE 3 H336, EUH066; FP about -9 C; UN 1193 Class 3 PG II.
+         The OELs are Tier C and are MEK values, never acetone/2-heptanone. */
+      id: 'mek', name: 'Butanone (MEK)', cas: '78-93-3', ec: '201-159-0', index: '606-003-00-3',
+      synonyms: ['butanone', 'methyl ethyl ketone', 'MEK', '2-butanone'],
+      formula: 'C4H8O', mw: '72.11', form: 'liquid', flash: -9, bp: 79.6, density: '0.805 g/cm³',
+      storeMin: 5, storeMax: 30, freeze: -86, decomp: null,
+      classes: ['eyeIrrit2', 'stotSe3'], scl: {},
+      ate: null, ateRef: 'LD50 oral about 2,737 mg/kg (reference value; not used as an ATE and not classified)',
+      euH: ['EUH066'], aquatic: null, iarc: 'Not listed', prop65: false, sara: false,
+      reach: [], seveso: null,
+      tier: 'A', source: 'ECHA Annex VI Index 606-003-00-3 / supplier SDS / UN Model Regulations',
+      oel: oel('200 ppm TWA / 300 ppm STEL (OSHA PEL / NIOSH REL; ACGIH TLV) — Tier C, verify',
+        '200 ppm TWA / 300 ppm STEL (national IOELV check required) — Tier C, verify',
+        '200 ppm TWA / 300 ppm STEL (EH40 check required) — Tier C, verify',
+        '200 ppm TWA / 300 ppm STEL (TRGS 900 check required) — Tier C, verify',
+        '200 ppm TWA / 300 ppm STEL (provincial check required) — Tier C, verify',
+        '200 ppm TWA / 300 ppm STEL (ACGIH guidance) — Tier C, verify'),
+      un: { no: '1193', name: 'Butanone (methyl ethyl ketone)', cls: '3', pg: 'II' },
+      storageClass: 'TRGS 510 class 3 (flammable liquid); keep away from ignition sources and oxidisers',
+      ppe: 'Butyl-rubber or PVA gloves; chemical splash goggles; organic-vapour respirator if ventilation is inadequate.',
+      flags: { flam: true }, incompat: [],
+      waste: 'Spent ketone solvent / flammable liquid', role: 'solvent',
+      a1: 'mek', oelTier: 'C', sdsRequired: true
     }
   ];
 

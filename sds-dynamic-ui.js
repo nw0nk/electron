@@ -71,6 +71,7 @@
       if (!raw) return D.defaultState();
       var st = JSON.parse(raw);
       if (!st || !Array.isArray(st.components)) return D.defaultState();
+      var legacyNoFlashFor = !Object.prototype.hasOwnProperty.call(st, 'flashFor');
       var base = D.defaultState();
       if (!st.fields || typeof st.fields !== 'object') st.fields = base.fields;
       if (!Array.isArray(st.custom)) st.custom = [];
@@ -81,10 +82,15 @@
       Object.keys(base).forEach(function (k) { if (!(k in st)) st[k] = base[k]; });
       if (!Array.isArray(st.audit)) st.audit = [];
       if (!st.acks || typeof st.acks !== 'object') st.acks = {};
+      if (!st.tierCConfirmed || typeof st.tierCConfirmed !== 'object') st.tierCConfirmed = {};
       st.components.forEach(function (r) {
         if (!r.mode) r.mode = 'exact';
         if (r.pct == null) r.pct = 0;
       });
+      /* A state saved before A1 has no composition signature. Adopt the
+         current composition so the existing measured value stays valid;
+         only a later composition change can make it stale. */
+      if (legacyNoFlashFor || st.flashFor == null) st.flashFor = D.compSignature(st);
       return st;
     } catch (e) { return D.defaultState(); }
   }
@@ -594,6 +600,37 @@
     }
     return '<input id="' + id + '" data-field="' + f.id + '" data-sec="' + secNo + '" data-state="' + f.state + '" type="' + (f.type === 'number' ? 'number' : 'text') + '" value="' + esc(f.value) + '" placeholder="' + esc(f.placeholder) + '"' + (f.type === 'number' ? ' step="0.01"' : '') + '>';
   }
+  function provTier(f) {
+    if (f.tier) return String(f.tier).charAt(0);
+    if (f.prov && f.prov.length) return String(f.prov[0].tier || 'B').charAt(0);
+    return 'B';
+  }
+  function provDetails(sec, f) {
+    var list = (f.prov && f.prov.length) ? f.prov : [{
+      source: f.source || 'Engine derivation',
+      locator: '§' + sec.no + ' field ' + f.id,
+      tier: provTier(f),
+      date: D.A1_ACCESSED || D.today(),
+      kind: (f.state === 'CONFIRM' || f.source === 'User input') ? 'user input' : 'engine rule',
+      rule: f.reason || 'Field derived from the current composition and region overlay.',
+      formula: (f.derives && f.derives.length) ? 'depends on: ' + f.derives.join(', ') : ''
+    }];
+    if (!list.length) return '';
+    var tier = provTier(f);
+    var summary = '<summary><span class="prov-chip tier-' + esc(tier) + '">' + esc(tier) + '</span> provenance ' +
+      '<span class="prov-kind">' + esc(list[0].kind || 'record') + '</span></summary>';
+    var body = list.map(function (p) {
+      return '<div class="prov-body">' +
+        '<div class="prov-row"><b>Source</b><span>' + esc(p.source || '—') + '</span></div>' +
+        '<div class="prov-row"><b>Locator</b><span>' + esc(p.locator || '—') + '</span></div>' +
+        '<div class="prov-row"><b>Tier</b><span>' + esc(p.tier || 'B') + ' · ' + esc(p.kind || 'record') + ' · accessed/revision ' + esc(p.date || D.A1_ACCESSED || D.today()) + '</span></div>' +
+        (p.rule ? '<div class="prov-rule"><div class="prov-row"><b>Rule</b><span>' + esc(p.rule) + '</span></div>' : '') +
+        (p.formula ? '<div class="prov-row"><b>Formula</b><span><code>' + esc(p.formula) + '</code></span></div>' : '') +
+        (p.rule ? '</div>' : '') +
+        '</div>';
+    }).join('');
+    return '<details class="prov">' + summary + body + '</details>';
+  }
   function fieldHtml(sec, f) {
     var cls = 'field-block' + (f.missing ? ' field-missing' : '') + (!f.active ? ' field-inactive' : '');
     var autoOn = f.autoKey ? (!S.identity || S.identity[f.autoKey] !== false) : null;
@@ -619,6 +656,7 @@
     return '<div class="field-block' + (f.missing ? ' field-missing' : '') + (!f.active ? ' field-inactive' : '') + '" id="fldwrap-' + sec.no + '-' + f.id + '">' +
       '<div class="field-head"><label for="fld-' + sec.no + '-' + f.id + '">' + esc(f.label) + '</label>' + chips +
       '<span class="why"><button class="btn-ghost btn-xs" type="button" data-inspect="' + sec.no + ':' + f.id + '">Why this field</button></span></div>' +
+      '<div class="field-meta">' + provDetails(sec, f) + '</div>' +
       (f.reason ? '<div class="field-reason">' + esc(f.reason) + (f.requiredIf ? ' <b>Required if:</b> ' + esc(f.requiredIf) + '.' : '') + '</div>' : '') +
       '<div class="field-input">' + fieldInputHtml(sec.no, f) + '</div>' +
       (tools || xref ? '<div class="field-tools">' + tools + (xref ? '<span class="xref">' + xref + '</span>' : '') + '</div>' : '') +
@@ -697,6 +735,153 @@
     }).join('') + '</div>';
   }
 
+  /* ---------------- ACCURACY PATCH A1 panels ---------------- */
+  var A1_CACHE = null;
+  function renderA1Panels() {
+    if (!D.a1FixRules) return;
+    if (!A1_CACHE) {
+      try {
+        A1_CACHE = { fix: D.a1FixRules(), acc: D.a1Acceptance ? D.a1Acceptance() : [] };
+      } catch (err) {
+        A1_CACHE = { error: err.message, fix: [], acc: [] };
+      }
+    }
+    var fix = $('#a1FixPanel');
+    if (fix) {
+      fix.innerHTML = A1_CACHE.error
+        ? '<div class="note-box fail">A1 rule engine error: ' + esc(A1_CACHE.error) + '</div>'
+        : A1_CACHE.fix.map(function (r) {
+          var st = r.status === 'FAIL' ? 'fail' : (r.status === 'BLOCKED' ? 'warn' : 'pass');
+          return '<div class="val-item"><span class="val-id">' + esc(r.id) + '</span>' +
+            '<div class="val-main"><b>' + esc(r.title) + '</b><span class="fix-evidence">' + esc(r.evidence) + '</span></div>' +
+            '<span class="val-state ' + st + '">' + esc(String(r.status).toLowerCase()) + '</span></div>';
+        }).join('');
+    }
+    var acc = $('#a1AcceptPanel');
+    if (acc) {
+      acc.innerHTML = A1_CACHE.acc.map(function (t) {
+        return '<div class="val-item"><span class="val-id">' + esc(t.id) + '</span>' +
+          '<div class="val-main"><b>' + esc(t.label) + '</b><span class="fix-evidence">' + esc(t.detail) + '</span></div>' +
+          '<span class="val-state ' + (t.pass ? 'pass' : 'fail') + '">' + (t.pass ? 'pass' : 'fail') + '</span></div>';
+      }).join('');
+    }
+  }
+
+  /* ---------------- legal gate and measured FP ---------------- */
+  function renderGate() {
+    var host = $('#gateBanner'); if (!host) return;
+    if (!M.gate) { host.className = 'gate-banner'; host.innerHTML = ''; return; }
+    var g = M.gate;
+    var cite = g.instrument + ' - ' + g.article;
+    var html = '', head;
+    if (g.closed) {
+      head = 'No SDS legally required';
+      html = '<b>' + esc(head) + '</b> for ' + esc(g.regionLabel) +
+        '<span class="gate-cite">' + esc(cite) + '</span>' +
+        '<div style="margin-top:5px">' + esc(g.reason) + '</div>' +
+        '<div style="margin-top:5px"><b>Voluntary product information sheet</b> only - it is not an SDS and must not carry a hazard classification, H/P codes or first-aid measures that were not established for this product.</div>' +
+        '<div class="gate-actions">' +
+        '<button class="btn btn-sm" type="button" data-export="voluntary">Generate voluntary information sheet</button>' +
+        '<button class="btn btn-sm" type="button" disabled title="Blocked: no SDS is legally required">Generate compliant SDS (blocked - not required)</button>' +
+        '</div>';
+    } else if (g.status === 'pending') {
+      head = 'Authoritative SDS blocked - input pending';
+      html = '<b>' + esc(head) + '</b> for ' + esc(g.regionLabel) +
+        '<span class="gate-cite">' + esc(cite) + '</span>' +
+        '<div style="margin-top:5px">' + (g.blocks || []).map(function (b) { return '&bull; ' + esc(b); }).join('<br>') + '</div>' +
+        '<div style="margin-top:5px">The voluntary information sheet is available, but it is not an SDS. It does not assert a classification, H/P code or first-aid measure.</div>' +
+        '<div class="gate-actions">' +
+        '<button class="btn btn-sm" type="button" data-export="voluntary">Generate voluntary information sheet</button>' +
+        '<button class="btn btn-sm" type="button" disabled title="Blocked: ' + esc((g.blocks || []).join(' · ')) + '">Generate compliant SDS (blocked)</button>' +
+        ((g.tierCReasons || []).length ? '<button class="btn btn-sm" type="button" data-confirm-tierc="mek">Confirm MEK OELs (Tier C)</button>' : '') +
+        '</div>';
+    } else {
+      head = 'SDS required';
+      html = '<b>' + esc(head) + '</b> for ' + esc(g.regionLabel) +
+        '<span class="gate-cite">' + esc(cite) + '</span>' +
+        '<div style="margin-top:5px">' + esc(g.reason) + '</div>' +
+        '<div style="margin-top:3px" class="small">Basis: ' + esc(g.basis) + '</div>' +
+        '<div class="gate-actions">' +
+        '<button class="btn btn-primary btn-sm" type="button" data-export="clean">Generate compliant SDS</button>' +
+        '<button class="btn btn-sm" type="button" data-export="voluntary">Voluntary information sheet</button>' +
+        '</div>';
+    }
+    host.className = 'gate-banner ' + g.status;
+    host.innerHTML = html;
+  }
+  function renderFpBox() {
+    var host = $('#fpBox'); if (!host) return;
+    if (!M.physical || !M.physical.applicable || !M.physical.required || S.productType !== 'mixture') {
+      host.style.display = 'none'; host.innerHTML = ''; return;
+    }
+    host.style.display = '';
+    var pending = M.physical.flash == null;
+    var stale = !!M.physical.staleFlash;
+    var bounds = M.comps.map(function (x) { return x.c.flash; }).filter(function (v) { return v != null; });
+    var bound = bounds.length ? Math.min.apply(null, bounds) : null;
+    var cls = pending ? 'fp-box pending' : 'fp-box ok';
+    var note = pending
+      ? 'Flammable classification and transport stay blocked until a measured value is entered.' +
+        (bound == null ? '' : ' The lowest component flash point (' + fmt(bound, 1) + ' °C) is an indicative bound only and is never used to classify the blend.')
+      : 'Measured value for this composition · category ' + (M.physical.cat ? 'Category ' + M.physical.cat : 'not classified') + '.';
+    if (stale) note = 'The previous measured value belonged to a different composition and was discarded. ' + note;
+    host.className = cls;
+    host.innerHTML = '<b>Measured mixture flash point' + (pending ? ' · required' : '') + '</b> ' +
+      '<input id="fpBoxInput" data-ctrl="flash" type="number" step="0.1" aria-label="Measured mixture flash point °C" value="' + esc(S.flash == null ? '' : S.flash) + '"> °C ' +
+      '<span class="fp-note">' + esc(note) + '</span>';
+  }
+
+  /* ---------------- Compare & Explain ---------------- */
+  function sectionSummary(mm, no) {
+    if (!mm || !mm.sections) return '';
+    var sec = mm.sections.filter(function (s) { return String(s.no) === String(no); })[0];
+    if (!sec) return '';
+    return sec.fields.filter(function (f) { return f.active !== false; }).map(function (f) {
+      return String(f.value == null ? '' : f.value);
+    }).join(' ').replace(/\s+/g, ' ').trim();
+  }
+  function markerClass(m) { return m === 'PENDING INPUT' ? 'pending' : String(m).toLowerCase(); }
+  function ladderCard(sev, name, sub) {
+    var steps = ['Not classified', 'Warning', 'Danger', 'Danger + GHS06/GHS08'];
+    return '<div class="delta-ladder-card"><h4>' + esc(name) + '</h4><div class="ladder">' +
+      steps.map(function (s, i) {
+        return '<span class="ladder-step' + (i === sev.level ? ' active sev-' + i : '') + '">' + esc(s) + '</span>';
+      }).join('') + '</div><div class="small muted" style="margin-top:5px">' + esc(sub) + '</div></div>';
+  }
+  function renderExplain() {
+    var names = $('#deltaNames'), pct = $('#deltaPct'), host = $('#deltaLadders'), tb = $('#deltaTable');
+    if (!host || !tb) return;
+    if (!M.comps.length) {
+      if (names) names.textContent = 'Select two components to compare.';
+      if (pct) pct.textContent = '—';
+      host.innerHTML = '<div class="note-box">No components selected.</div>';
+      tb.innerHTML = '';
+      return;
+    }
+    var d = D.a1Delta(M), a = d.a, b = d.b, mix = d.mix;
+    var na = M.comps[0] ? M.comps[0].c.name : 'Component A';
+    var nb = M.comps[1] ? M.comps[1].c.name : 'Component B';
+    var x = M.comps[0] ? M.comps[0].pct : 100;
+    if (names) names.textContent = na + ' alone vs ' + nb + ' alone vs the resulting mixture';
+    if (pct) pct.textContent = fmt(x, 1) + ' / ' + fmt(100 - x, 1) + ' %';
+    var slider = $('#deltaSlider');
+    if (slider && document.activeElement !== slider) slider.value = String(x);
+    var sa = D.a1Severity(a), sb = D.a1Severity(b), sm = D.a1Severity(mix);
+    host.innerHTML =
+      ladderCard(sa, na + ' alone', 'Single component, 100 %') +
+      ladderCard(sb, nb + ' alone', 'Single component, 100 %') +
+      ladderCard(sm, 'Resulting mixture', fmt(x, 1) + ' / ' + fmt(100 - x, 1) + ' %');
+    tb.innerHTML = '<thead><tr><th>Sec</th><th>' + esc(na) + ' alone</th><th>' + esc(nb) + ' alone</th><th>Resulting mixture</th><th>Marker</th><th>Reason</th></tr></thead><tbody>' +
+      d.rows.map(function (r) {
+        return '<tr><td class="dsec">§' + esc(r.no) + '<div class="small muted">' + esc(r.title) + '</div></td>' +
+          '<td class="dval">' + esc(trunc(sectionSummary(a, r.no), 180)) + '</td>' +
+          '<td class="dval">' + esc(trunc(sectionSummary(b, r.no), 180)) + '</td>' +
+          '<td class="dval">' + esc(trunc(sectionSummary(mix, r.no), 180)) + '</td>' +
+          '<td><span class="marker ' + markerClass(r.marker) + '">' + esc(r.marker) + '</span></td>' +
+          '<td class="dwhy"><div class="delta-reason">' + esc(r.reason) + '</div><span class="delta-rule">' + esc(r.rule) + '</span></td></tr>';
+      }).join('') + '</tbody>';
+  }
+
   /* ---------------- validation + tests ---------------- */
   function renderValidation() {
     var gate = $('#exportGate');
@@ -705,11 +890,21 @@
       if (V.fails) why.push(V.fails + ' DYN failure' + (V.fails === 1 ? '' : 's'));
       if (V.missing) why.push(V.missing + ' missing field' + (V.missing === 1 ? '' : 's'));
       if (V.unacked) why.push(V.unacked + ' unacknowledged warning' + (V.unacked === 1 ? '' : 's'));
-      gate.innerHTML = '<span class="state ' + (V.exportable ? 'ok' : 'blocked') + '">' + (V.exportable ? 'export allowed' : 'export blocked') + '</span>' +
-        '<div class="grow"><b>' + (V.exportable ? 'The draft passes every blocking rule and every warning has a recorded decision.' : 'Resolve ' + why.join(' · ') + ' before export.') + '</b>' +
-        '<div class="small muted">' + V.passes + ' pass · ' + V.warns + ' warning' + (V.warns === 1 ? '' : 's') + ' (' + V.unacked + ' unacknowledged) · ' + V.fails + ' fail · ' + V.missing + ' missing field' + (V.missing === 1 ? '' : 's') + '. A warning needs an explicit acknowledgement.</div></div>' +
-        '<button class="btn btn-primary btn-sm" type="button" data-export="clean"' + (V.exportable ? '' : ' title="Blocked: ' + esc(why.join(' · ')) + '"') + '>Clean SDS PDF</button>' +
-        '<button class="btn btn-sm" type="button" data-export="audit"' + (V.exportable ? '' : ' title="Blocked: ' + esc(why.join(' · ')) + '"') + '>Audit PDF</button>';
+      var legal = M.gate || { status: 'open', blocks: [], closed: false };
+      if (legal.closed) why.push('no SDS is legally required in ' + legal.regionLabel);
+      else if (legal.status === 'pending') why.push((legal.blocks || []).join(' · ') || 'A1 input pending');
+      var sdsBlocked = !V.exportable || legal.closed || legal.status === 'pending';
+      var reasonText = legal.closed
+        ? 'No SDS is legally required for this product in ' + legal.regionLabel + '. Only the voluntary information sheet is available.'
+        : (legal.status === 'pending'
+          ? 'The authoritative SDS is blocked: ' + (legal.blocks || []).join(' · ') + '. The voluntary information sheet is still available.'
+          : (V.exportable ? 'The draft passes every blocking rule and every warning has a recorded decision.' : 'Resolve ' + why.join(' · ') + ' before export.'));
+      gate.innerHTML = '<span class="state ' + (sdsBlocked ? 'blocked' : 'ok') + '">' + (sdsBlocked ? 'SDS export blocked' : 'SDS export allowed') + '</span>' +
+        '<div class="grow"><b>' + esc(reasonText) + '</b>' +
+        '<div class="small muted">' + V.passes + ' pass · ' + V.warns + ' warning' + (V.warns === 1 ? '' : 's') + ' (' + V.unacked + ' unacknowledged) · ' + V.fails + ' fail · ' + V.missing + ' missing field' + (V.missing === 1 ? '' : 's') + '.</div></div>' +
+        '<button class="btn btn-primary btn-sm" type="button" data-export="clean"' + (sdsBlocked ? ' disabled title="Blocked: ' + esc(why.join(' · ')) + '"' : '') + '>Clean SDS PDF</button>' +
+        '<button class="btn btn-sm" type="button" data-export="voluntary">Voluntary information sheet</button>' +
+        '<button class="btn btn-sm" type="button" data-export="audit"' + (V.exportable ? '' : ' disabled title="Blocked: ' + esc(why.join(' · ')) + '"') + '>Audit PDF</button>';
     }
     var sum = $('#valSummary');
     if (sum) {
@@ -746,6 +941,7 @@
           '<button class="btn-ghost btn-xs jump" type="button" data-jump="' + r.section + '">Open §' + r.section + '</button></div>';
       }).join('');
     }
+    renderA1Panels();
     renderTests();
   }
   function testCard(t) {
@@ -1031,7 +1227,7 @@
     return '';
   }
   function setView(name, skipHash) {
-    var ids = ['builder', 'sections', 'validation', 'library', 'matrix', 'regions', 'guide'];
+    var ids = ['builder', 'sections', 'explain', 'validation', 'library', 'matrix', 'regions', 'guide'];
     if (ids.indexOf(name) < 0) name = 'builder';
     ids.forEach(function (id) {
       var v = document.getElementById('view-' + id);
@@ -1046,6 +1242,7 @@
     if (name === 'matrix') renderMatrix();
     if (name === 'regions') renderRegions();
     if (name === 'sections') renderSections();
+    if (name === 'explain') renderExplain();
   }
   function jumpToSection(no) {
     setView('sections', true);
@@ -1140,6 +1337,26 @@
     }
     if (key === 'confirmed' && val) toast('Exceptional blend protocol recorded', 'ok');
   }
+  function setBlendPct(value) {
+    if (S.components.length < 2) return;
+    var a = clamp(Number(value), 0, 100);
+    a = Math.round(a * 10) / 10;
+    S.components[0].pct = a;
+    S.components[1].pct = Math.round((100 - a) * 10) / 10;
+    S.lastChanged = 'components';
+    M = D.compute(S);
+    D.applyIdentity(S, M);
+    S.regionMeta = M.regionMeta;
+    D.buildSections(M);
+    applyConfirmState(M);
+    V = D.validate(M);
+    saveState();
+    updateChrome();
+    renderClassification();
+    renderGate();
+    renderFpBox();
+    renderExplain();
+  }
   function controlChanged(el) {
     var key = el.getAttribute('data-ctrl'); if (!key) return;
     var raw = el.type === 'checkbox' ? el.checked : el.value;
@@ -1159,6 +1376,11 @@
       S.storageRegime = val;
       var bands = { ambient: [15, 25], controlled: [15, 25], cold: [2, 8], warehouse: [5, 30] };
       if (bands[val]) { S.ambientMin = bands[val][0]; S.ambientMax = bands[val][1]; }
+    } else if (key === 'flash') {
+      S.flash = val;
+      /* A measured flash point belongs to the composition that was on screen
+         when it was entered. The signature makes it stale after any change. */
+      S.flashFor = val === '' ? '' : D.compSignature(S);
     } else {
       S[key] = val;
     }
@@ -1192,6 +1414,26 @@
   }
   function doExport(kind) {
     if (!V) recompute({});
+    if (kind === 'voluntary') {
+      if (typeof D.exportPdf !== 'function') { toast('The PDF module is not loaded.', 'bad'); return; }
+      try {
+        var vres = D.exportPdf('voluntary', S, M);
+        if (vres && vres.ok === false) { toast(vres.message || 'PDF generation failed', 'bad'); return; }
+        toast('Voluntary product information sheet generated' + (vres && vres.pages ? ' · ' + vres.pages + ' pages' : '') + ' — not an SDS', 'ok');
+      } catch (verr) {
+        console.error(verr);
+        toast('PDF generation failed: ' + verr.message, 'bad');
+      }
+      return;
+    }
+    if (kind === 'clean' && M.gate && (M.gate.closed || M.gate.status === 'pending')) {
+      var legalWhy = M.gate.closed
+        ? 'no SDS is legally required for this product in ' + M.gate.regionLabel
+        : (M.gate.blocks || []).join(' · ');
+      setView('builder');
+      toast('Compliant SDS blocked: ' + legalWhy + '. Use the voluntary information sheet.', 'bad');
+      return;
+    }
     if (!V.exportable) {
       var why = [];
       if (V.fails) why.push(V.fails + ' DYN failure' + (V.fails === 1 ? '' : 's'));
@@ -1258,7 +1500,18 @@
       st.components = [{ id: 'h2o2', pct: 30, lo: '', hi: '', mode: 'exact' }, { id: 'naoh', pct: 20, lo: '', hi: '', mode: 'exact' }];
       st.flash = ''; st.balance = 'water';
       st.fields.wasteCode = '06 02 04*';
+    } else if (id === 'water') {
+      st.components = [{ id: 'water', pct: 100, lo: '', hi: '', mode: 'exact' }];
+      st.productType = 'substance'; st.form = 'liquid'; st.flash = ''; st.balance = 'water';
+    } else if (id === 'mek') {
+      st.components = [{ id: 'mek', pct: 100, lo: '', hi: '', mode: 'exact' }];
+      st.productType = 'substance'; st.form = 'liquid'; st.flash = ''; st.balance = 'organic';
+      st.tierCConfirmed = {};
+    } else if (id === 'mek-water') {
+      st.components = [{ id: 'mek', pct: 70, lo: '', hi: '', mode: 'exact' }, { id: 'water', pct: 30, lo: '', hi: '', mode: 'exact' }];
+      st.flash = ''; st.balance = 'water';
     }
+    st.flashFor = st.flash === '' ? '' : D.compSignature(st);
     S = st;
     logAudit('demo', { field: 'state', after: id, note: 'Demonstration blend loaded' });
     recompute({ upstream: true, control: 'demo', impact: 16, note: 'Demo loaded: ' + id });
@@ -1297,8 +1550,11 @@
     renderBlend();
     renderClassification();
     renderContext();
+    renderGate();
+    renderFpBox();
     renderLedger();
     renderSections();
+    renderExplain();
     renderValidation();
     renderLibrary();
     renderMatrix();
@@ -1392,6 +1648,15 @@
     if (auto) { setIdentityAuto(auto.getAttribute('data-auto')); return; }
     var add = t.closest ? t.closest('[data-addcomp]') : null;
     if (add) { addComponent(add.getAttribute('data-addcomp')); return; }
+    var tc = t.closest ? t.closest('[data-confirm-tierc]') : null;
+    if (tc) {
+      var tcid = tc.getAttribute('data-confirm-tierc');
+      if (typeof D.a1ConfirmTierC === 'function') D.a1ConfirmTierC(S, tcid);
+      logAudit('tier-c-confirm', { field: 'tierC:' + tcid, after: 'confirmed', note: 'Tier C OEL values confirmed by the user' });
+      recompute({});
+      toast('Tier C OELs confirmed for ' + tcid + '. The OELs remain user-confirmed values.', 'ok');
+      return;
+    }
     var conf = t.closest ? t.closest('[data-confirmcomp]') : null;
     if (conf) {
       var id = conf.getAttribute('data-confirmcomp');
@@ -1450,6 +1715,11 @@
     }
   }
   function onChange(e) {
+    if (e.target && e.target.id === 'deltaSlider') {
+      logAudit('compare-slider', { field: 'components', after: (S.components[0] || {}).pct + ' / ' + (S.components[1] || {}).pct, note: 'Compare & Explain slider moved' });
+      renderAll();
+      return;
+    }
     var ctl = e.target.closest ? e.target.closest('[data-ctrl]') : null;
     if (ctl) { controlChanged(ctl); return; }
     var blend = e.target.closest ? e.target.closest('[data-blend]') : null;
@@ -1463,6 +1733,7 @@
     }
   }
   function onInput(e) {
+    if (e.target && e.target.id === 'deltaSlider') { setBlendPct(e.target.value); return; }
     var slider = e.target.closest ? e.target.closest('[data-part="slider"]') : null;
     if (slider) { liveSlider(Number(slider.getAttribute('data-row')), slider.value); }
   }
@@ -1473,7 +1744,7 @@
     document.addEventListener('keydown', onKeydown);
     window.addEventListener('hashchange', function () {
       var h = location.hash.replace('#', '');
-      if (['builder', 'sections', 'validation', 'library', 'matrix', 'regions', 'guide'].indexOf(h) >= 0) setView(h, true);
+      if (['builder', 'sections', 'explain', 'validation', 'library', 'matrix', 'regions', 'guide'].indexOf(h) >= 0) setView(h, true);
     });
     bindStatic();
   }
@@ -1500,7 +1771,7 @@
     recompute({ noRender: true });
     renderAll();
     var h = location.hash.replace('#', '');
-    setView(['builder', 'sections', 'validation', 'library', 'matrix', 'regions', 'guide'].indexOf(h) >= 0 ? h : 'builder', true);
+    setView(['builder', 'sections', 'explain', 'validation', 'library', 'matrix', 'regions', 'guide'].indexOf(h) >= 0 ? h : 'builder', true);
     if (!h) { try { history.replaceState(null, '', '#builder'); } catch (e) { /* file mode */ } }
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

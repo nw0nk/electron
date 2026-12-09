@@ -20,8 +20,18 @@
       placeholder: o.placeholder || '', missing: missing, stale: stale,
       locked: state === 'AUTO', unit: o.unit || '', rows: o.rows || null,
       requiresValue: o.requiresValue !== false, note: o.note || '', bind: o.bind || null,
-      cols: o.cols || null, requiredIf: o.requiredIf || '', autoKey: o.autoKey || ''
+      cols: o.cols || null, requiredIf: o.requiredIf || '', autoKey: o.autoKey || '',
+      prov: o.prov || null, tier: o.tier || ''
     };
+  }
+  function faProvList(fa) {
+    var out = [];
+    Object.keys(fa.prov || {}).forEach(function (k) {
+      (fa.prov[k] || []).forEach(function (p) {
+        out.push({ route: k, source: p.source, locator: p.locator, tier: p.tier, date: p.date, kind: p.kind, rule: p.rule, formula: p.formula });
+      });
+    });
+    return out;
   }
   function compNames(M) { return M.comps.map(function (x) { return x.c.name; }); }
   function compList(M) { return M.comps.map(function (x) { return x.c.name + ' (' + D.pctLabel(x.row, M.region) + ')'; }).join('; ') || 'No components selected'; }
@@ -36,24 +46,8 @@
   function hazardNames(M) { return M.hazards.map(function (h) { return h.label; }); }
   function hasKey(M, pre) { return M.hazards.some(function (h) { return h.key.indexOf(pre) === 0; }); }
   function firstAid(M) {
-    var eyeDam = hasKey(M, 'eyeDam1'), eyeIrr = hasKey(M, 'eyeIrrit2'), corr = hasKey(M, 'skinCorr1');
-    var skinIrr = hasKey(M, 'skinIrrit2'), sens = hasKey(M, 'skinSens1');
-    var stot = hasKey(M, 'stotSe1') || hasKey(M, 'stotSe2') || hasKey(M, 'stotSe3');
-    var acute = M.acute && M.acute.any && M.acute.routes.some(function (r) { return r.cat; });
-    var out = [];
-    out.push('EYE: ' + (corr || eyeDam
-      ? 'Rinse cautiously with water for at least 15 minutes. Remove contact lenses if present and easy to do. Continue rinsing. Get immediate medical attention.'
-      : eyeIrr ? 'Rinse cautiously with water for several minutes. Remove contact lenses if present and easy to do. Continue rinsing. If eye irritation persists, get medical advice.' : 'No specific eye first aid expected. Flush with water if irritation occurs.'));
-    out.push('SKIN: ' + (corr
-      ? 'Take off immediately all contaminated clothing. Rinse skin with water/shower for at least 15 minutes. Get immediate medical attention. Wash contaminated clothing before reuse.'
-      : sens || skinIrr ? 'Wash with plenty of water and soap. Take off contaminated clothing and wash it before reuse. If skin irritation or rash occurs, get medical advice.' : 'Wash with water and soap after contact.'));
-    out.push('INHALATION: ' + (stot || acute
-      ? 'Remove person to fresh air and keep comfortable for breathing. Call a POISON CENTER or doctor if you feel unwell. If breathing is difficult, give oxygen.'
-      : 'Remove to fresh air if mist or vapour is inhaled. Get medical advice if symptoms occur.'));
-    out.push('INGESTION: ' + (corr
-      ? 'Do NOT induce vomiting. Rinse mouth. Do not give anything to drink if the person is unconscious. Get immediate medical attention.'
-      : acute ? 'Rinse mouth. Do not induce vomiting. Call a POISON CENTER or doctor immediately and show this SDS.' : 'Rinse mouth. Get medical advice if symptoms occur.'));
-    return out.join('\n');
+    var fa = M.firstAid || D.a1FirstAid(M);
+    return fa.text;
   }
   function fireMedia(M) {
     var waterReactive = M.flags.waterReactive;
@@ -87,6 +81,9 @@
   }
   function ppeText(M) {
     var items = [];
+    if (M.comps.length && M.comps.every(function (x) { return x.c.id === 'water'; })) {
+      return 'Water: no special PPE beyond good industrial practice. Safety glasses for splash protection; gloves are not required for water itself. No respiratory protection is expected.';
+    }
     M.comps.forEach(function (x) { if (x.c.ppe) items.push(x.c.name + ': ' + x.c.ppe); });
     var filter = M.flags.dust ? 'P2/P3 particulate filter' : (M.comps.some(function (x) { return x.c.form === 'liquid'; }) ? 'A-type organic-vapour / combined filter' : 'as determined by exposure assessment');
     items.push('Respiratory protection: ' + filter + ' when engineering controls are inadequate.');
@@ -107,6 +104,14 @@
       return x.c.name + ' (' + D.pctLabel(x.row, region) + '): ' + val;
     });
     if (!lines.length) return 'No components selected.';
+    if (M.comps.length && M.comps.every(function (x) { return x.c.id === 'water'; })) {
+      lines.push('No OEL exists for water. This is Not applicable, not "No data available" - no limit exists to be looked up.');
+    }
+    var tierC = M.comps.filter(function (x) { return x.c.oelTier === 'C'; });
+    if (tierC.length) {
+      lines.push('Tier C - quarantined: ' + tierC.map(function (x) { return x.c.name + ' (CAS ' + x.c.cas + ')'; }).join(', ') +
+        '. Confirm against the national authority source before an authoritative SDS export. These are MEK values (200 ppm TWA / 300 ppm STEL); they are never copied from acetone or 2-heptanone.');
+    }
     return lines.join('\n');
   }
 
@@ -170,10 +175,17 @@
     var s2 = [];
     s2.push(field({
       id: 'classification', label: 'Classification and label elements (engine output)', state: 'AUTO', type: 'auto',
-      value: 'Signal word: ' + D.signalWord(R, M.signal) + '\nHazard classes: ' + hazardText + '\nH statements: ' + M.hList.map(function (h) { return h.code; }).join(', ') +
-        '\nPictograms: ' + (M.pictos.join(', ') || 'none') + '\nLabel P statements: ' + (M.pLabel.join(', ') || 'none'),
-      reason: 'Locked AUTO box. Derived from composition, SCL bands, ATE and the measured physical data. It cannot be typed over; an override needs a recorded reason.',
-      source: 'Classification engine', derives: ['§3 composition', 'SCL / ATE', 'measured flash point'], feeds: ['4', '5', '6', '7', '8', '9', '11', '12', '13', '14', '15', '16']
+      value: !M.hazards.length
+        ? 'Signal word: none\nHazard classes: ' + D.A1_NA + ' - not classified; no hazard class is met\nH statements: ' + D.A1_NA + ' - none assigned\nPictograms: none\nLabel P statements: ' + D.A1_NA + ' - none assigned'
+        : 'Signal word: ' + D.signalWord(R, M.signal) + '\nHazard classes: ' + hazardText + '\nH statements: ' + M.hList.map(function (h) { return h.code; }).join(', ') +
+          '\nPictograms: ' + (M.pictos.join(', ') || 'none') + '\nLabel P statements: ' + (M.pLabel.join(', ') || 'none'),
+      reason: !M.hazards.length
+        ? 'Locked AUTO box. No hazard class is met: this is Not applicable (nothing to classify or label), not "No data available". No H/P code is invented.'
+        : 'Locked AUTO box. Derived from composition, SCL bands, ATE and the measured physical data. It cannot be typed over; an override needs a recorded reason.',
+      source: 'Classification engine', derives: ['§3 composition', 'SCL / ATE', 'measured flash point'], feeds: ['4', '5', '6', '7', '8', '9', '11', '12', '13', '14', '15', '16'],
+      prov: !M.hazards.length
+        ? [{ source: 'GHS/CLP criteria', locator: 'no hazard class met; not classified', tier: 'B', date: D.A1_ACCESSED, kind: 'GHS/CLP rule', rule: 'An empty classification set produces an empty label set.', formula: 'classification = empty => no pictogram, signal word, H or P code' }]
+        : null
     }));
     s2.push(field({
       id: 'labelComponents', label: 'Label component names', state: 'CONFIRM', type: 'textarea',
@@ -269,11 +281,14 @@
 
     /* ---------------- 4 ---------------- */
     var s4 = [];
+    var fa = M.firstAid || D.a1FirstAid(M);
     s4.push(field({
       id: 'firstAid', label: 'First-aid measures by route', state: 'AUTO', type: 'auto',
-      value: firstAid(M),
-      reason: 'Merged from every component: the most severe eye, skin, inhalation and ingestion instruction wins. Physical form and hazard class drive the wording.',
-      source: 'Hazard engine', derives: ['§2 classification'], feeds: ['4', '16']
+      value: fa.text,
+      reason: 'Resolution order: supplier SDS §4 > ICSC > CAMEO / NIOSH / ATSDR > rule-derived from the own classification > "No data available". Worst-case precedence per route, never averaged; a lower tier never overwrites a higher tier. Region packs cannot replace clinical content.',
+      source: 'Section 4 resolution order + component SDS / ICSC records',
+      derives: ['§2 classification', 'substance records'], feeds: ['4', '16'],
+      prov: faProvList(fa), tier: fa.a1 ? 'A' : 'A/B'
     }));
     s4.push(field({
       id: 'antidote', label: 'Specific antidote / treatment', state: 'CONDITIONAL', active: M.acute.any && M.acute.routes.some(function (r) { return r.cat && r.cat <= 3; }), type: 'textarea',
@@ -402,8 +417,11 @@
     s8.push(field({
       id: 'oelTable', label: 'Component OEL table (region overlay)', state: 'AUTO', type: 'auto',
       value: oelTable(M),
-      reason: 'Per-component values from the selected region. Where the region publishes no statutory value, the text says NON-STATUTORY; it is never rendered as an authority.',
-      source: RM.oelAuthority, derives: ['region', '§3'], feeds: ['8', '11', '15']
+      reason: 'Per-component values from the selected region. Where the region publishes no statutory value, the text says NON-STATUTORY; it is never rendered as an authority. MEK OELs are Tier C and quarantined; water has no OEL and the table says Not applicable, not "No data".',
+      source: RM.oelAuthority, derives: ['region', '§3'], feeds: ['8', '11', '15'],
+      prov: M.comps.some(function (x) { return x.c.oelTier === 'C'; })
+        ? [{ source: 'National OEL authority - ' + RM.oelAuthority, locator: 'MEK CAS 78-93-3; 200 ppm TWA / 300 ppm STEL', tier: 'C', date: 'not yet fetched', kind: 'national authority', rule: 'Tier C is quarantined until confirmed and cannot be exported as authoritative. MEK limits are never copied from acetone or 2-heptanone.', formula: 'OEL(MEK) != OEL(acetone) != OEL(2-heptanone)' }]
+        : null
     }));
     s8.push(field({
       id: 'oelAuthority', label: 'OEL authority, edition and date', state: 'AUTO', type: 'auto',
@@ -425,8 +443,10 @@
     }));
     s8.push(field({
       id: 'filterClass', label: 'Respiratory filter class', state: 'AUTO', type: 'auto',
-      value: (M.flags.dust ? 'P2/P3 particulate filter for dust;' : 'A-type organic-vapour or combined ABEK filter for vapours;') + ' confirm with the exposure assessment and the manufacturer\u2019s selection guide.',
-      reason: 'Derived from physical form and hazard class. A paste or liquid never receives a dust filter class by default.',
+      value: M.comps.length && M.comps.every(function (x) { return x.c.id === 'water'; })
+        ? 'Not applicable - no respiratory protection is expected for water. If a mist is generated, use a mist-appropriate respirator selected by the exposure assessment.'
+        : (M.flags.dust ? 'P2/P3 particulate filter for dust;' : 'A-type organic-vapour or combined ABEK filter for vapours;') + ' confirm with the exposure assessment and the manufacturer\u2019s selection guide.',
+      reason: 'Derived from physical form and hazard class. A paste or liquid never receives a dust filter class by default. Water is not a vapour hazard.',
       source: 'Form + hazards', derives: ['form', '§2'], feeds: ['8']
     }));
     secs.push({ no: 8, title: D.sectionTitle(R, 8), fields: s8, autoNote: 'OELs and glove/filter suggestions are auto. Engineering controls are confirmed by the site competent person.' });
