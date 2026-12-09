@@ -266,5 +266,6 @@ Three export modes share one renderer: `clean`, `audit` and `voluntary`. The cle
 both the A1 legal gate and the DYN validation gate. The voluntary information sheet is visually
 distinct from an SDS, is prefixed `ProductInfo_Not_SDS_`, and omits classification, H/P codes,
 transport hazard and first-aid measures entirely. It is the only output available while the gate is
-closed, and it is also offered as a preview while the gate is pending. A clean SDS is never rendered
-from a closed or pending gate, even if the DYN rules alone would be exportable.
+closed, and it is also offered as a preview while the gate is pending. Neither the clean SDS nor the
+audit report is rendered from a closed or pending gate, even if the DYN rules alone would be
+exportable.

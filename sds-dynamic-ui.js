@@ -891,20 +891,21 @@
       if (V.missing) why.push(V.missing + ' missing field' + (V.missing === 1 ? '' : 's'));
       if (V.unacked) why.push(V.unacked + ' unacknowledged warning' + (V.unacked === 1 ? '' : 's'));
       var legal = M.gate || { status: 'open', blocks: [], closed: false };
+      var legalBlocks = (legal.blocks || []).map(function (b) { return String(b).replace(/[.]+$/, ''); });
       if (legal.closed) why.push('no SDS is legally required in ' + legal.regionLabel);
-      else if (legal.status === 'pending') why.push((legal.blocks || []).join(' · ') || 'A1 input pending');
+      else if (legal.status === 'pending') why.push(legalBlocks.join(' · ') || 'A1 input pending');
       var sdsBlocked = !V.exportable || legal.closed || legal.status === 'pending';
       var reasonText = legal.closed
         ? 'No SDS is legally required for this product in ' + legal.regionLabel + '. Only the voluntary information sheet is available.'
         : (legal.status === 'pending'
-          ? 'The authoritative SDS is blocked: ' + (legal.blocks || []).join(' · ') + '. The voluntary information sheet is still available.'
+          ? 'The authoritative SDS is blocked: ' + legalBlocks.join(' · ') + '. The voluntary information sheet is still available.'
           : (V.exportable ? 'The draft passes every blocking rule and every warning has a recorded decision.' : 'Resolve ' + why.join(' · ') + ' before export.'));
       gate.innerHTML = '<span class="state ' + (sdsBlocked ? 'blocked' : 'ok') + '">' + (sdsBlocked ? 'SDS export blocked' : 'SDS export allowed') + '</span>' +
         '<div class="grow"><b>' + esc(reasonText) + '</b>' +
         '<div class="small muted">' + V.passes + ' pass · ' + V.warns + ' warning' + (V.warns === 1 ? '' : 's') + ' (' + V.unacked + ' unacknowledged) · ' + V.fails + ' fail · ' + V.missing + ' missing field' + (V.missing === 1 ? '' : 's') + '.</div></div>' +
         '<button class="btn btn-primary btn-sm" type="button" data-export="clean"' + (sdsBlocked ? ' disabled title="Blocked: ' + esc(why.join(' · ')) + '"' : '') + '>Clean SDS PDF</button>' +
         '<button class="btn btn-sm" type="button" data-export="voluntary">Voluntary information sheet</button>' +
-        '<button class="btn btn-sm" type="button" data-export="audit"' + (V.exportable ? '' : ' disabled title="Blocked: ' + esc(why.join(' · ')) + '"') + '>Audit PDF</button>';
+        '<button class="btn btn-sm" type="button" data-export="audit"' + (sdsBlocked ? ' disabled title="Blocked: ' + esc(why.join(' · ')) + '"' : '') + '>Audit PDF</button>';
     }
     var sum = $('#valSummary');
     if (sum) {

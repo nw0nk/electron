@@ -801,11 +801,15 @@
         if (val.unacked) parts.push(val.unacked + ' unacknowledged warning(s)');
         return { ok: false, message: 'Export blocked: ' + parts.join(', ') + '.' };
       }
-      if (kind === 'clean' && M.gate && (M.gate.closed || M.gate.status === 'pending')) {
+      if (M.gate && (M.gate.closed || M.gate.status === 'pending')) {
+        var gateBlocks = (M.gate.blocks || []).map(function (b) { return String(b).replace(/[.]+$/, ''); });
         var gateWhy = M.gate.closed
           ? 'No SDS is legally required for this product in ' + M.gate.regionLabel + '.'
-          : 'The authoritative SDS is blocked: ' + (M.gate.blocks || []).join(', ') + '.';
-        return { ok: false, message: gateWhy + ' Use the voluntary information sheet.' };
+          : 'The authoritative SDS is blocked: ' + gateBlocks.join(', ') + '.';
+        var auditNote = kind === 'audit'
+          ? 'The audit report is also blocked while the legal gate is ' + (M.gate.closed ? 'closed' : 'pending') + '. '
+          : '';
+        return { ok: false, message: auditNote + gateWhy + ' Use the voluntary information sheet.' };
       }
     }
     kind = voluntary ? 'voluntary' : (kind === 'audit' ? 'audit' : 'clean');
