@@ -47,6 +47,8 @@
     <button class="nav-btn" data-view="compare">Comparison</button>
     <button class="nav-btn" data-view="mixtures">Mixtures</button>
     <button class="nav-btn" data-view="classify">Classify</button>
+    <button class="nav-btn" data-view="compare-explain">Compare &amp; Explain</button>
+    <button class="nav-btn" data-view="accuracy">Accuracy A1</button>
     <button class="nav-btn" data-view="suite">Solvent &amp; caustic suite</button>
     <button class="nav-btn" data-view="subsections">MSDS sub-section check</button>
   </div>
@@ -72,6 +74,7 @@
       <span class="hint">Switching region rewrites the legal basis, classification, OELs, waste codes, Section 15 and emergency fields for every chemical.</span>
     </div>
     <div class="region-banner" id="regionBanner"></div>
+    <div id="gateBanner"></div>
     <div class="row" id="scopeRow">
       <b>Export PDF for</b>
       <select id="scopeSel" aria-label="Export scope"></select>
@@ -789,6 +792,33 @@
   </div>
 </div>
 
+<!-- ============ COMPARE & EXPLAIN VIEW ============ -->
+<div class="view hidden" id="view-compare-explain">
+  <div class="panel">
+    <h2>Compare &amp; Explain - component A alone / component B alone / resulting mixture</h2>
+    <p class="lead">All 16 sections are compared. A marker is never shown without a one-line reason and the rule or threshold behind it. The severity ladder is <b>Not classified &rarr; Warning &rarr; Danger &rarr; Danger + GHS06/GHS08</b>. Move the slider to cross the SCL thresholds - the rows update live.</p>
+    <div class="delta-controls">
+      <label>Mixture <select id="deltaMixSel"></select></label>
+      <label>Component A <input type="range" id="deltaSlider" min="0" max="100" step="1" value="70"></label>
+      <b id="deltaPct">-</b>
+      <span class="hint">Crossings: Eye Irrit. 2 at 10 %, STOT SE 3 at 20 %, EUH066 at 10 %.</span>
+    </div>
+    <div class="delta-ladders" id="deltaLadders"></div>
+    <div class="delta-table-wrap" id="deltaTable"></div>
+  </div>
+</div>
+
+<!-- ============ ACCURACY A1 VIEW ============ -->
+<div class="view hidden" id="view-accuracy">
+  <div class="panel">
+    <h2>Accuracy patch A1 - FIX1-FIX16 and acceptance tests</h2>
+    <p class="lead">Each rule states what it prevents, its status on the current configuration and the evidence. <b>BLOCKED</b> is a gate doing its job (for example a missing measured flash point), not a silent pass.</p>
+    <div id="fixPanel"></div>
+    <h3 style="font-size:15px;color:var(--navy);margin:18px 0 8px">Acceptance tests</h3>
+    <div id="acceptPanel" class="accept-list"></div>
+  </div>
+</div>
+
 <!-- ============ MSDS SUB-SECTION CHECK VIEW ============ -->
 <div class="view hidden" id="view-subsections">
   <div class="panel">
@@ -997,6 +1027,7 @@
   <div class="in">
     <span class="st" id="status">Select fields to export</span>
     <button id="btnPrint">Print / Save as PDF (browser)</button>
+    <button id="btnVoluntary">Voluntary information sheet</button>
     <button class="primary" id="btnPdf">Download as PDF</button>
   </div>
 </div>
@@ -1429,6 +1460,680 @@
       dnels:'', tox:'Acetone oral 5800 mg/kg, inhal 76 mg/L/4h; IPA oral 4396 mg/kg, inhal 72.6 mg/L/4h, dermal 12800 mg/kg', ecotox:'Gambusia affinis 13000 mg/L/48h [acetone]; Pimephales 9640 mg/L/96h [IPA]' }
   ];
 
+  /* ACCURACY PATCH A1 - MEK / water demonstration mixture.
+     The flash point is deliberately absent: a mixture flash point must be
+     MEASURED. Until it is entered, no flammable class may be asserted and
+     export of a flammable claim is blocked (FIX7). */
+  MIXTURES.push({
+    id:'mix_mek_water', short:'MEK / water', name:'MEK / Water Dilution Series',
+    brand:'A1 demonstration record - measured flash point required',
+    ufi:'', use:'Threshold demonstration: CLP additivity and dilution', against:'Not a commercial formulation',
+    supplier:'Internal demonstration record', phone:'-',
+    emergency:'Region-specific emergency route shown in Section 1.4',
+    flash:null, bp:79.6, bpEstimated:true, ph:'', state:'Liquid, colourless',
+    storageClass:'',
+    filenameNote:'Measured mixture flash point is mandatory before any flammable classification is shown.',
+    components:[
+      {name:'Butanone (MEK)',cas:'78-93-3',ec:'201-159-0',index:'606-003-00-3',reach:'01-2119457290-43-XXXX (verify)',
+       min:0,max:100,pct:70,
+       cls:'Flam. Liq. 2 H225; Eye Irrit. 2 H319; STOT SE 3 H336; EUH066',
+       scl:'Eye Irrit. 2 H319 >=10 %; STOT SE 3 H336 >=20 %',
+       ate:{oral:null,dermal:null,vapour:null},
+       note:'Annex VI harmonised entry 606-003-00-3; EUH066 carried from the component.'},
+      {name:'Water',cas:'7732-18-5',ec:'231-791-2',index:'',reach:'',
+       min:0,max:100,pct:30,
+       cls:'Not classified - no hazard class, no OEL, no transport entry',
+       scl:'', ate:{oral:null,dermal:null,vapour:null},
+       note:'No hazard triggers; dilutes and raises the flash point but is not chemically inert in the physics.'}
+    ],
+    correct:{ fp:'PENDING - measured mixture flash point required', ph:'', signal:'', pictos:[],
+      h:'No flammable class until the mixture flash point is measured', euh:'EUH066 carried while MEK >=10 %',
+      p:'', label:'', reduced:'', pbt:'', media:'', transport:'PENDING measured flash point',
+      regs:'', method:'Eye and STOT by CLP additivity; flammable class only from a measured mixture flash point.' },
+    defects:['Mixture flash point not measured - flammable classification blocked (FIX7)',
+      'Component flash point is an indicative bound only, never a classification input',
+      'MEK OELs are Tier C until confirmed (FIX16: never copy acetone or 2-heptanone)',
+      'RCRA <24 % alcohol exclusion must not be applied to a ketone (FIX8)'],
+    dnels:'MEK: no mixture DNEL asserted; water: none.',
+    tox:'MEK: drowsiness/dizziness (STOT SE 3); eye irritation; repeated skin contact may cause dryness or cracking (EUH066). Water: no hazard.',
+    ecotox:'MEK: harmful to aquatic life with long lasting effects is not asserted without a confirmed component source; water: no hazard.',
+    fpForPcts:'70.0/30.0'
+  });
+
+  /* =====================================================================
+     ACCURACY PATCH A1 - REGION PACKS (Tier B legal layer)
+     A region pack may change the citation, emergency route, language,
+     OEL authority, waste system and Section 15 block. It must NEVER
+     change clinical first-aid content, thresholds or H/P codes.
+     ===================================================================== */
+  var A1_REGION_PACK = {
+    global: {
+      label:'Global', lang:'en',
+      instrument:'UN GHS Rev 10 (non-binding)',
+      article:'no jurisdiction-specific SDS duty',
+      basis:'GHS/CLP scientific baseline; no national legal instrument selected',
+      emergency:'Local emergency number (select a region for the legal route)',
+      oel:'No global OEL authority',
+      waste:'Local regulations',
+      sec15:'UN GHS; no national legal block',
+      gateReason:'UN GHS is not itself a legal instrument, so no jurisdiction-specific SDS duty arises. Select a country for the binding citation.'
+    },
+    france: {
+      label:'France', lang:'fr',
+      instrument:'REACH Reg. (EC) 1907/2006',
+      article:'Art. 31(1); Annex II as amended by Reg. (EU) 2020/878',
+      basis:'REACH Art. 31 + Annex II 2020/878 + CLP (EC) 1272/2008; Code du travail R.4411-73',
+      emergency:'112 / centre antipoison - ORFILA +33 1 45 42 59 59 (verify live)',
+      oel:'INRS ED 6443 VME/VLE',
+      waste:'EWC 2000/532/EG',
+      sec15:'Code du travail R.4411-73 / R.4411; ICPE / DREAL; REACH + 2020/878; CLP; E171 ban where relevant',
+      gateReason:'Water is not classified, not PBT/vPvB, not an SVHC and has no OEL; REACH Art. 31(1) is not triggered.'
+    },
+    de: {
+      label:'Germany', lang:'de',
+      instrument:'REACH Reg. (EC) 1907/2006',
+      article:'Art. 31(1); Annex II as amended by Reg. (EU) 2020/878',
+      basis:'REACH + 2020/878 + CLP; GefStoffV; TRGS 900; TRGS 510; AwSV',
+      emergency:'112 / 24 h Notruf +49 7623 919191',
+      oel:'TRGS 900 AGW/ASGW',
+      waste:'EWC 2000/532/EG / AVV',
+      sec15:'GefStoffV; TRGS 900; TRGS 510; AwSV; 12. BImSchV; REACH + 2020/878',
+      gateReason:'Water is not classified, not PBT/vPvB, not an SVHC and has no AGW; REACH Art. 31(1) is not triggered.'
+    },
+    es: {
+      label:'Spain', lang:'es',
+      instrument:'REACH Reg. (EC) 1907/2006',
+      article:'Art. 31(1); Annex II as amended by Reg. (EU) 2020/878',
+      basis:'REACH + 2020/878 + CLP; RD 374/2001; RD 656/2017; RD 840/2015; INSST LEP',
+      emergency:'112 / Instituto Nacional de Toxicologia (verify live)',
+      oel:'INSST LEP',
+      waste:'Catalogo europeo de residuos',
+      sec15:'RD 374/2001; RD 656/2017 (APQ); RD 840/2015 (Seveso III); INSST; REACH + 2020/878',
+      gateReason:'Water is not classified, not PBT/vPvB, not an SVHC and has no LEP; REACH Art. 31(1) is not triggered.'
+    },
+    uk: {
+      label:'UK (GB)', lang:'en-GB',
+      instrument:'UK REACH (SI 2019/758)',
+      article:'Art. 31 as retained; GB 2015/830-style Annex II',
+      basis:'UK REACH SI 2019/758 + GB CLP SI 2020/1567; COSHH 2002',
+      emergency:'NHS 111 / NPIS via TOXBASE',
+      oel:'EH40 WEL',
+      waste:'UK List of Wastes',
+      sec15:'UK REACH Annex XIV/XVII; GB CLP; COSHH 2002; COMAH 2015; ODS Regs 2015; BPR 2001; WFD Regs 2017',
+      gateReason:'Water is not classified, not PBT/vPvB, not an SVHC and has no WEL; UK REACH Art. 31 is not triggered. GB only - not valid for Northern Ireland.'
+    },
+    us: {
+      label:'USA', lang:'en-US',
+      instrument:'OSHA 29 CFR 1910.1200',
+      article:'Hazard Communication Standard, 1910.1200(g)(1) - hazardous chemicals',
+      basis:'OSHA HazCom 29 CFR 1910.1200 Appendix D (HazCom 2024 / GHS Rev 7)',
+      emergency:'Poison Control 1-800-222-1222 / medical 911',
+      oel:'OSHA Z-1 / NIOSH REL / ACGIH TLV',
+      waste:'RCRA + state waste determination',
+      sec15:'TSCA; SARA 302/304/311/312/313; CERCLA; California Prop 65; state RTK',
+      gateReason:'Water is not a hazardous chemical under HCS 29 CFR 1910.1200(c); 1910.1200(g)(1) is not triggered.'
+    },
+    ca: {
+      label:'Canada', lang:'en+fr',
+      instrument:'HPA + HPR (SOR/2015-17 as amended by SOR/2022-272)',
+      article:'Hazardous Products Act; Hazardous Products Regulations, Schedule 1',
+      basis:'WHMIS 2015: HPA + HPR SOR/2015-17 as amended by SOR/2022-272 (GHS Rev 7 + selected Rev 8)',
+      emergency:'Provincial poison centre + Canadian 24 h line (to be completed)',
+      oel:'Provincial OEL table + ACGIH + NIOSH',
+      waste:'Generator determination + provincial rules',
+      sec15:'HPA + HPR SOR/2022-272; DSL; CEPA Schedule 1; provincial OELs; TDG',
+      gateReason:'Water is not a hazardous product under the HPR; the supplier SDS duty in the HPA/HPR is not triggered.'
+    },
+    india: {
+      label:'India', lang:'en',
+      instrument:'MSIHC Rules 1989 Schedule 9',
+      article:'scheduled hazardous chemicals; BIS IS 17889:2022 is the voluntary 16-section format',
+      basis:'MSIHC Rules 1989 Sch 9 + BIS IS 17889:2022 + HOWM 2016 + OSH&WC Code 2020',
+      emergency:'National poison information centre + CHEMTREC India +91 8071 279 207',
+      oel:'OSH&WC Code 2020 (verify); otherwise a labelled non-statutory reference',
+      waste:'HOWM 2016',
+      sec15:'MSIHC 1989 Sch 9; HOWM 2016; Chemical Accidents 1996; OSH&WC Code 2020; BIS IS 17889:2022; DGFT; PESO',
+      gateReason:'Water is not a scheduled hazardous chemical under MSIHC Schedule 9; IS 17889:2022 is voluntary, so no SDS is legally required.'
+    }
+  };
+  function a1Region(){ return A1_REGION_PACK[REGION] || A1_REGION_PACK.global; }
+
+  /* =====================================================================
+     ACCURACY PATCH A1 - SUBSTANCE FIRST-AID RECORDS
+     Clinical content is locked per substance. Translations are semantic,
+     not region-authored: the fingerprint used by FIX12 is the canonical
+     English route set, so a region can never alter the clinical content.
+     ===================================================================== */
+  var A1_FIRST_AID = {
+    water: {
+      en: {
+        inhalation:'Not an expected route of exposure. No special measures required.',
+        skin:'Not an expected route of exposure. No special measures required.',
+        eye:'Foreign-body irritation only. Rinse with clean water for several minutes; remove contact lenses if present and easy to do. Seek medical advice only if irritation persists.',
+        ingestion:'Not a hazardous ingestion. No special measures required. Drink a small amount of water if desired.',
+        symptoms:'None known under normal use.',
+        medical:'Not applicable - no specific antidote or treatment is required.'
+      },
+      fr: {
+        inhalation:'Voie d\'exposition non attendue. Aucune mesure particuliere n\'est requise.',
+        skin:'Voie d\'exposition non attendue. Aucune mesure particuliere n\'est requise.',
+        eye:'Irritation mecanique (corps etranger) uniquement. Rincer a l\'eau propre pendant plusieurs minutes ; retirer les lentilles de contact si presentes et faciles a retirer. Consulter un medecin si l\'irritation persiste.',
+        ingestion:'Ingestion non dangereuse. Aucune mesure particuliere n\'est requise. Boire un peu d\'eau si souhaite.',
+        symptoms:'Aucun symptome connu dans des conditions normales d\'utilisation.',
+        medical:'Non applicable - aucun antidote ni traitement specifique n\'est requis.'
+      },
+      de: {
+        inhalation:'Kein zu erwartender Expositionsweg. Keine besonderen Massnahmen erforderlich.',
+        skin:'Kein zu erwartender Expositionsweg. Keine besonderen Massnahmen erforderlich.',
+        eye:'Nur Fremdkorperreizung. Mit sauberem Wasser mehrere Minuten spulen; Kontaktlinsen entfernen, falls vorhanden und leicht moglich. Bei anhaltender Reizung arztlichen Rat einholen.',
+        ingestion:'Keine gefahrliche Aufnahme. Keine besonderen Massnahmen erforderlich. Bei Bedarf etwas Wasser trinken.',
+        symptoms:'Keine bekannten Symptome bei normaler Verwendung.',
+        medical:'Nicht anwendbar - kein spezifisches Antidot und keine spezifische Behandlung erforderlich.'
+      },
+      es: {
+        inhalation:'Via de exposicion no esperada. No se requieren medidas especiales.',
+        skin:'Via de exposicion no esperada. No se requieren medidas especiales.',
+        eye:'Solo irritacion mecanica por cuerpo extrano. Enjuagar con agua limpia durante varios minutos; retirar las lentes de contacto si estan presentes y es facil hacerlo. Consultar a un medico si la irritacion persiste.',
+        ingestion:'Ingestion no peligrosa. No se requieren medidas especiales. Beber un poco de agua si se desea.',
+        symptoms:'No se conocen sintomas en condiciones normales de uso.',
+        medical:'No aplicable: no se requiere antidoto ni tratamiento especifico.'
+      }
+    },
+    mek: {
+      en: {
+        inhalation:'Move to fresh air. Keep at rest in a position comfortable for breathing. STOT SE 3: may cause drowsiness or dizziness. Get medical attention if symptoms persist.',
+        skin:'Remove contaminated clothing. Wash skin with soap and water. EUH066: repeated exposure may cause skin dryness or cracking. Get medical advice if irritation persists.',
+        eye:'Rinse cautiously with water for several minutes. Remove contact lenses if present and easy to do. Continue rinsing. Get medical advice if eye irritation persists (P305+P351+P338, P337+P313).',
+        ingestion:'Rinse mouth. Do NOT induce vomiting. Get medical attention. If vomiting occurs, keep head low to avoid aspiration.',
+        symptoms:'Drowsiness, dizziness, headache, nausea; eye irritation; dry or cracked skin on repeated exposure (EUH066).',
+        medical:'Treat symptomatically. No specific antidote.'
+      },
+      fr: {
+        inhalation:'Transporter a l\'air libre. Maintenir au repos dans une position confortable pour respirer. STOT SE 3 : peut provoquer somnolence ou vertiges. Consulter un medecin si les symptomes persistent.',
+        skin:'Retirer les vetements contamines. Laver la peau a l\'eau et au savon. EUH066 : une exposition repetee peut provoquer dessechement ou gercures de la peau. Consulter un medecin si l\'irritation persiste.',
+        eye:'Rincer avec precaution a l\'eau pendant plusieurs minutes. Retirer les lentilles de contact si presentes et faciles a retirer. Continuer a rincer. Consulter un medecin si l\'irritation oculaire persiste (P305+P351+P338, P337+P313).',
+        ingestion:'Rincer la bouche. Ne PAS faire vomir. Consulter un medecin. En cas de vomissement, maintenir la tete basse pour eviter une aspiration.',
+        symptoms:'Somnolence, vertiges, cephalees, nausees ; irritation oculaire ; peau seche ou crevachee lors d\'expositions repetees (EUH066).',
+        medical:'Traitement symptomatique. Aucun antidote specifique.'
+      },
+      de: {
+        inhalation:'An die frische Luft bringen. In einer bequemen Position zum Atmen ruhen lassen. STOT SE 3: Kann Schlafrigkeit oder Schwindel verursachen. Bei anhaltenden Symptomen arztliche Hilfe holen.',
+        skin:'Kontaminierte Kleidung entfernen. Haut mit Wasser und Seife waschen. EUH066: Wiederholte Exposition kann Hauttrockenheit oder Rissbildung verursachen. Bei anhaltender Reizung arztlichen Rat einholen.',
+        eye:'Vorsichtig mehrere Minuten mit Wasser spulen. Kontaktlinsen entfernen, falls vorhanden und leicht moglich. Weiter spulen. Bei anhaltender Augenreizung arztlichen Rat einholen (P305+P351+P338, P337+P313).',
+        ingestion:'Mund spulen. KEIN Erbrechen auslosen. Arztliche Hilfe holen. Bei Erbrechen Kopf tief halten, um Aspiration zu vermeiden.',
+        symptoms:'Schlafrigkeit, Schwindel, Kopfschmerzen, Ubelkeit; Augenreizung; trockene oder rissige Haut bei wiederholter Exposition (EUH066).',
+        medical:'Symptomatisch behandeln. Kein spezifisches Antidot.'
+      },
+      es: {
+        inhalation:'Trasladar al aire libre. Mantener en reposo en una posicion comoda para respirar. STOT SE 3: puede provocar somnolencia o mareos. Buscar atencion medica si los sintomas persisten.',
+        skin:'Quitar la ropa contaminada. Lavar la piel con agua y jabon. EUH066: la exposicion repetida puede provocar sequedad o grietas en la piel. Consultar a un medico si la irritacion persiste.',
+        eye:'Enjuagar con cuidado con agua durante varios minutos. Retirar las lentes de contacto si estan presentes y es facil hacerlo. Continuar enjuagando. Consultar a un medico si la irritacion ocular persiste (P305+P351+P338, P337+P313).',
+        ingestion:'Enjuagar la boca. NO inducir el vomito. Buscar atencion medica. Si se produce vomito, mantener la cabeza baja para evitar la aspiracion.',
+        symptoms:'Somnolencia, mareos, dolor de cabeza, nauseas; irritacion ocular; piel seca o agrietada con exposicion repetida (EUH066).',
+        medical:'Tratamiento sintomatico. No hay antidoto especifico.'
+      }
+    }
+  };
+  function a1Lang(region){ var p=A1_REGION_PACK[region]||a1Region(); return p.lang==='en+fr'?'en':p.lang; }
+  function a1FirstAid(id, region){
+    var en=A1_FIRST_AID[id].en;
+    if(region==='ca'){
+      var fr=A1_FIRST_AID[id].fr, out={};
+      Object.keys(en).forEach(function(k){ out[k]=en[k]+' / '+fr[k]; });
+      return out;
+    }
+    var lang=a1Lang(region);
+    return A1_FIRST_AID[id][lang] || en;
+  }
+  function a1ClinicalFingerprint(id){
+    var fa=A1_FIRST_AID[id].en;
+    return JSON.stringify({inhalation:fa.inhalation,skin:fa.skin,eye:fa.eye,ingestion:fa.ingestion,symptoms:fa.symptoms,medical:fa.medical});
+  }
+  function a1FingerprintFlags(id){
+    var fa=A1_FIRST_AID[id].en, t=(fa.inhalation+' '+fa.skin+' '+fa.eye+' '+fa.ingestion+' '+fa.symptoms+' '+fa.medical).toLowerCase();
+    return {
+      nausea: /nausea|vomit|drows|dizziness|vertigo/.test(t),
+      eye: /eye|rinse/.test(t),
+      skin: /skin|soap/.test(t),
+      noSpecial: /no special measures|not applicable|not an expected route/.test(t),
+      antidote: /antidote/.test(t)
+    };
+  }
+
+  /* =====================================================================
+     ACCURACY PATCH A1 - SUBSTANCE PROFILES
+     ===================================================================== */
+  var A1_PROFILE = {
+    water: {
+      id:'water', name:'Water', short:'Water', cas:'7732-18-5', ec:'231-791-2', cid:'962',
+      formula:'H2O', mw:'18.015 g/mol', icsc:'none required', iarc:'Not listed',
+      physical:'Colourless liquid, odourless',
+      signal:'', danger:false, pictos:[], transport:'Not regulated - not dangerous goods in any mode',
+      anchors:'Not classified; no pictogram; no signal word; no H/P codes; no OEL; no SDS legally required',
+      identity:'Water | H2O',
+      classification:{cls:'Not classified', h:[], euh:'', p:[], pictos:[], signal:''},
+      sdsRequired:false
+    },
+    mek: {
+      id:'mek', name:'Butanone (MEK)', short:'MEK', cas:'78-93-3', ec:'201-159-0', cid:'6569',
+      formula:'C4H8O', mw:'72.11 g/mol', icsc:'verify (Tier C)', iarc:'Not listed',
+      physical:'Colourless liquid, acetone-like odour',
+      signal:'DANGER', danger:true, pictos:['GHS02','GHS07'],
+      transport:'UN 1193, BUTANONE, Class 3, PG II',
+      anchors:'Flam. Liq. 2 H225; Eye Irrit. 2 H319; STOT SE 3 H336; EUH066; FP -9 C; UN 1193',
+      identity:'Butanone | methyl ethyl ketone (MEK)',
+      classification:{cls:'Flam. Liq. 2; Eye Irrit. 2; STOT SE 3; EUH066', h:['H225','H319','H336'], euh:'EUH066', p:['P210','P233','P240','P241','P242','P243','P261','P271','P280','P303+P361+P353','P305+P351+P338','P337+P313','P370+P378','P403+P235','P501'], pictos:['GHS02','GHS07'], signal:'Danger'},
+      sdsRequired:true
+    }
+  };
+  function a1ProfileById(id){ return A1_PROFILE[id] || null; }
+  var A1_SEC_TITLES=['Identification of the substance / mixture','Hazards identification','Composition / information on ingredients','First-aid measures','Firefighting measures','Accidental release measures','Handling and storage','Exposure controls / personal protection','Physical and chemical properties','Stability and reactivity','Toxicological information','Ecological information','Disposal considerations','Transport information','Regulatory information','Other information'];
+  function a1Sections(){
+    var secs=[]; for(var n=1;n<=16;n++) secs.push({no:String(n),title:A1_SEC_TITLES[n-1],sub:'',def:''}); return secs;
+  }
+  function ensureAccuracyRecords(){
+    if(!DATA.some(function(c){return c.id==='water';})){
+      var w=A1_PROFILE.water;
+      DATA.push({id:'water',profile:'water',type:'substance',short:w.short,name:w.name,tabSub:'CAS 7732-18-5 | not classified',
+        cas:w.cas,cid:w.cid,ec:w.ec,mw:w.mw,icsc:w.icsc,iarc:w.iarc,physical:w.physical,
+        signal:'',danger:false,pictos:[],transport:w.transport,anchors:w.anchors,identity:w.identity,
+        sections:a1Sections(),custom:''});
+    }
+    if(!DATA.some(function(c){return c.id==='mek';})){
+      var m=A1_PROFILE.mek;
+      DATA.push({id:'mek',profile:'mek',type:'substance',short:m.short,name:m.name,tabSub:'CAS 78-93-3 | Annex VI 606-003-00-3',
+        cas:m.cas,cid:m.cid,ec:m.ec,mw:m.mw,icsc:m.icsc,iarc:m.iarc,physical:m.physical,
+        signal:m.signal,danger:m.danger,pictos:m.pictos,transport:m.transport,anchors:m.anchors,identity:m.identity,
+        sections:a1Sections(),custom:''});
+    }
+    /* Scope defaults for the A1 records: present in the selectors but not
+       exported unless the user selects them. */
+    EXPORT.water=false; EXPORT.mek=false; EXPORT.mix_mek_water=false;
+    FILTER.water={}; FILTER.mek={}; FILTER.mix_mek_water={};
+  }
+
+  /* =====================================================================
+     ACCURACY PATCH A1 - ENGINE 1: SUBSTANCE SECTION PACKS
+     Every field is generated from the substance's own profile and its own
+     first-aid record. The region pack may change citation, emergency route,
+     language, OEL authority, waste system and Section 15 - never clinical
+     first-aid content, thresholds or H/P codes.
+     ===================================================================== */
+  var A1_NA='Not applicable', A1_NODATA='No data available', A1_ACCESSED='2026-12-09';
+  var A1_ROUTE_LABEL={
+    en:{inhalation:'Inhalation',skin:'Skin',eye:'Eyes',ingestion:'Ingestion',symptoms:'Symptoms',medical:'Medical attention'},
+    fr:{inhalation:'Inhalation',skin:'Peau',eye:'Yeux',ingestion:'Ingestion',symptoms:'Symptomes',medical:'Attention medicale'},
+    de:{inhalation:'Einatmen',skin:'Haut',eye:'Augen',ingestion:'Verschlucken',symptoms:'Symptome',medical:'Arztliche Hilfe'},
+    es:{inhalation:'Inhalacion',skin:'Piel',eye:'Ojos',ingestion:'Ingestion',symptoms:'Sintomas',medical:'Atencion medica'}
+  };
+  function a1Labels(region){ return A1_ROUTE_LABEL[a1Lang(region)]||A1_ROUTE_LABEL.en; }
+
+  /* MEK OELs are Tier C until a national authority source is fetched.
+     They are MEK values and are never copied from acetone or 2-heptanone. */
+  var A1_OEL={
+    mek:'OSHA PEL 200 ppm TWA; NIOSH REL 200 ppm TWA / 300 ppm STEL; ACGIH TLV 200 ppm TWA / 300 ppm STEL',
+    water:'No OEL - not applicable (water is not a harmful agent and no exposure limit exists)'
+  };
+  var A1_TIERC={mekOel:{confirmed:false,label:'MEK occupational exposure limits'}};
+  function tierCBlockedFor(id){
+    if((id==='mek'||id==='mix_mek_water') && !A1_TIERC.mekOel.confirmed) return 'MEK OELs are Tier C - confirm them before an authoritative SDS export.';
+    return null;
+  }
+  function confirmTierC(id){
+    if(id==='mek') A1_TIERC.mekOel.confirmed=true;
+    if(typeof updateGateUI==='function') updateGateUI();
+    if(typeof renderAccuracy==='function') renderAccuracy();
+    if(typeof refresh==='function') refresh();
+  }
+
+  function packFirstAid(fa, n, region){
+    var L=a1Labels(region);
+    function line(k){ return L[k]+': '+fa[k]; }
+    var parts;
+    if(n<=1) parts=[[line('inhalation'),line('skin'),line('eye'),line('ingestion'),line('symptoms'),line('medical')].join('\n')];
+    else if(n===2) parts=[[line('inhalation'),line('skin'),line('eye')].join('\n'),[line('ingestion'),line('symptoms'),line('medical')].join('\n')];
+    else if(n===3) parts=[[line('inhalation'),line('skin'),line('eye')].join('\n'),line('symptoms'),[line('ingestion'),line('medical')].join('\n')];
+    else { parts=[line('inhalation'),[line('skin'),line('eye')].join('\n'),line('ingestion'),[line('symptoms'),line('medical')].join('\n')]; while(parts.length<n) parts.push(''); }
+    return parts.slice(0,Math.max(n,1));
+  }
+  function fitParts(parts,n){
+    if(n<=0) return [];
+    if(parts.length===n) return parts;
+    if(parts.length<n){ var a=parts.slice(); while(a.length<n) a.push(''); return a; }
+    var out=parts.slice(0,n-1), rest=parts.slice(n-1).filter(Boolean).join('\n');
+    out.push(rest); return out;
+  }
+  function nonHazardClause(region){
+    if(region==='us') return 'not a hazardous chemical under OSHA HCS 29 CFR 1910.1200(c)';
+    if(region==='ca') return 'not a hazardous product under the HPR (SOR/2015-17 as amended by SOR/2022-272)';
+    if(region==='india') return 'not a scheduled hazardous chemical under MSIHC 1989 Schedule 9; BIS IS 17889:2022 is a voluntary 16-section format';
+    if(region==='uk') return 'not classified under GB CLP (SI 2020/1567) - GB only, not Northern Ireland';
+    if(region==='france'||region==='de'||region==='es') return 'not classified under CLP (EC) 1272/2008; no harmonised Annex VI entry';
+    return 'not classified under UN GHS';
+  }
+  function profileLegalLine(region){
+    var r=A1_REGION_PACK[region]||A1_REGION_PACK.global;
+    return 'Legal layer ('+r.label+'): '+r.instrument+' - '+r.article+'. Basis: '+r.basis+'.';
+  }
+  function gateSentence(rec, region){
+    var g=gateInfo(rec, region);
+    if(g.required) return 'SDS required in '+g.regionLabel+' under '+g.instrument+' ('+g.article+').';
+    return 'No SDS legally required in '+g.regionLabel+' - '+g.instrument+', '+g.article+'. '+g.reason;
+  }
+
+  function profileDefs(c, s){
+    var p=a1ProfileById(c.profile||c.id); if(!p) return splitDef('',(subs(s.no)||[]).length);
+    var n=(subs(s.no)||[]).length, r=A1_REGION_PACK[REGION]||A1_REGION_PACK.global, parts;
+    var isWater=p.id==='water', cls=p.classification, isDE=REGION==='de';
+    switch(String(s.no)){
+      case '1': parts=[
+        'Product identifier: '+p.name+' ('+p.identity+').\nSubstance - not a mixture. CAS '+p.cas+'; EC '+p.ec+'; PubChem CID '+p.cid+'; formula '+p.formula+'; molar mass '+p.mw+'.',
+        'Relevant identified uses: laboratory reagent / process medium / diluent. Uses advised against: food, drug, cosmetic or household use unless a grade-specific SDS says otherwise.\nSupplier details: to be completed by the issuer of this document.',
+        'Emergency telephone ('+r.label+'): '+r.emergency+'.\n'+gateSentence(c,REGION),
+        profileLegalLine(REGION),
+        'Region note: the SDS duty and the emergency route are set by the country layer; identity and hazard data do not change with the region.'
+      ]; break;
+      case '2':
+        if(!p.sdsRequired) parts=[
+          '2.1 Classification: Not classified ('+nonHazardClause(REGION)+'). No harmonised entry applies.\nNo signal word. No pictogram. No hazard statements (H) and no precautionary statements (P).',
+          '2.2 Label elements: '+A1_NA+' - there is nothing to label. This is '+A1_NA+', not "'+A1_NODATA+'": the data are not missing, the substance simply meets no hazard class.\n'+profileLegalLine(REGION),
+          '2.3 Other hazards: not PBT, not vPvB, no endocrine-disrupting property identified in this record. Transport: not dangerous goods.'
+        ];
+        else parts=[
+          '2.1 Classification: '+cls.cls+'.\nClassification basis: '+r.instrument+' - '+r.article+'. Harmonised entry (EU/GB Annex VI): Index 606-003-00-3 (Butanone). The region layer may change the citation only - never the H/P codes or the thresholds.',
+          '2.2 Label elements: Signal word DANGER. Pictograms GHS02 (flame) + GHS07 (exclamation mark).\nHazard statements: H225 (highly flammable liquid and vapour), H319 (causes serious eye irritation), H336 (may cause drowsiness or dizziness).\nSupplemental hazard statement: EUH066 (repeated exposure may cause skin dryness or cracking).\nPrecautionary statements: '+cls.p.join(' ')+'.',
+          '2.3 Other hazards: not PBT/vPvB; no endocrine-disrupting property asserted. Transport: '+p.transport+'. Physical: flash point about -9 C, initial BP 79.6 C.'
+        ]; break;
+      case '3':
+        parts = isWater ? [
+          'Substance: water (H2O). Single substance - this is not a mixture.',
+          'Identifiers: CAS 7732-18-5; EC 231-791-2; PubChem CID 962; formula H2O; molar mass 18.015 g/mol.',
+          'Composition: single substance. Impurities are not of regulatory significance.'
+        ] : [
+          'Substance: butanone (MEK, methyl ethyl ketone). Single substance - this is not a mixture.',
+          'Identifiers: CAS 78-93-3; EC 201-159-0; Annex VI Index 606-003-00-3; PubChem CID 6569; formula C4H8O; molar mass 72.11 g/mol.',
+          'Composition: butanone >= 99.5 %; water and stabiliser residues possible. REACH registration number: to be completed by the supplier.'
+        ]; break;
+      case '4': return packFirstAid(a1FirstAid(p.id, REGION), n, REGION);
+      case '5':
+        parts = isWater ? [
+          'Extinguishing media: none specific - water is not combustible. For a surrounding fire use the media appropriate to the burning material.',
+          'Special hazards: none from water itself. It reacts with alkali metals and calcium carbide only on contact with those materials.',
+          'Fire-fighting protection: normal turnout gear; no special respiratory protection is required for water itself.'
+        ] : [
+          'Extinguishing media: alcohol-resistant foam, CO2, dry chemical. A water jet may be ineffective; water spray may cool containers.',
+          'Special hazards: highly flammable liquid and vapour. Vapours are heavier than air and may travel to ignition sources; flashback possible. Carbon oxides on combustion.',
+          'Fire-fighting protection: SCBA and protective clothing; keep containers cool with water spray.'
+        ]; break;
+      case '6':
+        parts = isWater ? [
+          'Personal precautions: none beyond normal hygiene - not hazardous.',
+          'Spillage: contain with absorbent or mop; prevent slipping.',
+          'Environmental precautions: none - no ecotoxic classification. For a large release follow local drainage rules.'
+        ] : [
+          'Personal precautions: eliminate all ignition sources; use non-sparking tools; do not breathe vapour; avoid contact.'+(REGION==='france'||REGION==='de'||REGION==='es'?' EU split 6.1.1 non-emergency personnel / 6.1.2 responders.':''),
+          'Spillage: contain and absorb with inert material; place in closed containers; prevent entry into drains and waterways.',
+          'Environmental precautions: not classified for the aquatic environment, but prevent release; use the region\'s waste route.'
+        ]; break;
+      case '7':
+        parts = isWater ? [
+          'Handling: no special measures required.',
+          'Storage: keep containers closed; protect from frost.',
+          'Incompatibilities: alkali metals, calcium carbide, strong acids at high temperature.'
+        ] : [
+          'Handling: local exhaust ventilation; bonding and grounding; no flames, sparks or hot surfaces; avoid breathing vapour.',
+          'Storage: tightly closed in a dry, cool, well-ventilated place, away from ignition sources and oxidisers.'+(isDE?' TRGS 510 Lagerklasse 3 (flammable liquids).':''),
+          'Incompatibilities: strong oxidisers, acids, alkali metals.'
+        ]; break;
+      case '8':
+        if(isWater) parts=[
+          '8.1 Occupational exposure limit: '+A1_OEL.water+'.\nAuthority ('+r.label+'): '+r.oel+'. This is '+A1_NA+', not "'+A1_NODATA+'" - no limit exists to be looked up.',
+          '8.2 Engineering controls: none required for water.',
+          '8.3 Personal protection: none required; eye protection if splashing is expected.'
+        ];
+        else parts=[
+          '8.1 Occupational exposure limits ('+r.label+'; authority: '+r.oel+'): '+A1_OEL.mek+'.\n[Tier C - quarantined: confirm against the authority source before an authoritative SDS export. These are MEK values; never substitute the acetone or 2-heptanone limits.]\nDNEL/PNEC: not asserted here - read them from the supplier SDS.',
+          '8.2 Engineering controls: local exhaust ventilation; keep the workplace concentration below the OEL.',
+          '8.3 Personal protective equipment: chemical goggles; gloves verified for MEK breakthrough; A-type organic vapour respirator when the OEL may be exceeded.'
+        ]; break;
+      case '9':
+        parts = isWater ? [
+          'Appearance: colourless, odourless liquid.\nFlash point: '+A1_NA+' - not combustible. Boiling point 100 C at 1013 hPa; melting point 0 C; pH 7; density about 1.00 g/cm3; vapour pressure about 23 hPa at 20 C.',
+          'Other information: fully miscible with water; not a fire hazard; not an oxidiser; no explosive properties.'
+        ] : [
+          'Appearance: colourless liquid, acetone-like odour.\nFlash point: about -9 C (closed cup) - Flam. Liq. 2. Initial boiling point 79.6 C at 1013 hPa; density about 0.805 g/cm3; high water solubility; log Kow 0.29.',
+          'Other information: vapour density > 1 (vapour is heavier than air); explosion limits and odour threshold to be confirmed from the supplier SDS.'
+        ]; break;
+      case '10':
+        parts = isWater ? [
+          'Reactivity: inert under normal conditions; reacts with alkali metals and carbide.', 'Chemical stability: stable under normal conditions.',
+          'Hazardous reactions: none identified.', 'Conditions to avoid: none special.',
+          'Incompatible materials: alkali metals, calcium carbide, strong acids at high temperature.', 'Hazardous decomposition: none.'
+        ] : [
+          'Reactivity: may form explosive vapour-air mixtures; no dangerous polymerisation.',
+          'Chemical stability: stable under recommended storage.',
+          'Hazardous reactions: violent reaction with strong oxidisers.',
+          'Conditions to avoid: heat, sparks, open flames, hot surfaces.',
+          'Incompatible materials: strong oxidisers, strong acids, alkali metals.',
+          'Hazardous decomposition: carbon oxides.'
+        ]; break;
+      case '11':
+        parts = isWater ? [
+          'Routes of exposure: none of toxicological significance.',
+          'Symptoms: none.', A1_NA+' - no toxicological data are missing; there is no hazard to characterise. Not "'+A1_NODATA+'".'
+        ] : [
+          'Routes of exposure: inhalation of vapour (main), eye and skin contact, ingestion.',
+          'Symptoms: drowsiness, dizziness, headache, nausea; eye irritation; dry or cracked skin on repeated exposure (EUH066).\nTarget organ: central nervous system (STOT SE 3). Delayed effects: dermatitis after repeated skin contact.',
+          'Numerical toxicity: Tier C - read LD50/LC50 from the supplier SDS; not asserted here. The classification is Flam. Liq. 2; Eye Irrit. 2; STOT SE 3; EUH066.'
+        ]; break;
+      case '12':
+        parts = isWater ? [
+          'Aquatic toxicity: none - not harmful to aquatic organisms.',
+          'Persistence: '+A1_NA+' (inorganic). Bioaccumulation: none.',
+          'Mobility: fully miscible with water.',
+          'PBT/vPvB: not.', 'Other adverse effects: none.'
+        ] : [
+          'Aquatic toxicity: not classified for the aquatic environment under Annex VI; confirm LC50/EC50 values (Tier C).',
+          'Persistence: readily biodegradable. Bioaccumulation: low (log Kow 0.29).',
+          'Mobility: high (water-soluble).',
+          'PBT/vPvB: not.', 'Other adverse effects: volatile organic compound - see the regional VOC rules.'
+        ]; break;
+      case '13':
+        parts = isWater ? [
+          'Waste route ('+r.label+'): '+r.waste+'.\nNot classified as hazardous waste. Water may be discharged to drain according to local rules unless it is contaminated. Do not dispose of packaging with household waste where a collection scheme exists.'
+        ] : [
+          'Waste route ('+r.label+'): '+r.waste+'.\nMEK waste is a flammable solvent: keep it separate, labelled and closed; licensed solvent recovery is preferred. US: RCRA U159; D001 ignitability applies only when the measured flash point is below 60 C. The alcohol-specific <24 % exclusion must not be applied to a ketone. Do not discharge to drains.'
+        ]; break;
+      case '14':
+        parts = isWater ? [
+          'UN number: not assigned.\nProper shipping name: '+A1_NA+'.\nTransport hazard class: '+A1_NA+'.\nPacking group: '+A1_NA+'.',
+          'Environmental hazards: none.\nSpecial precautions: none - water is not dangerous goods in any mode (UN Model Regulations, ADR/RID/ADN/IMDG/IATA).'
+        ] : [
+          'UN number: 1193.\nProper shipping name: BUTANONE (METHYL ETHYL KETONE).\nTransport hazard class: 3 (flammable liquid).\nPacking group: II.',
+          'Environmental hazards: no marine pollutant.\nSpecial precautions: keep away from ignition sources; ADR F1, HIN 33; verify the tunnel code on the shipping paper.'
+        ]; break;
+      case '15':
+        parts = [
+          '15.1 Regulations ('+r.label+'): '+r.sec15+'.\nSubstance-specific: '+(isWater?'no REACH restriction or authorisation entry; not an SVHC; no OEL.':'Annex VI Index 606-003-00-3; REACH registration number to be completed; check Annex XVII entries before use.'),
+          '15.2 Chemical safety assessment: '+(isWater?'not required - no SDS duty is triggered.':'may be required for the registered use; consult the registrant.'),
+          'SDS duty: '+gateSentence(c,REGION)
+        ]; break;
+      case '16':
+        parts = [
+          'Abbreviations: CLP, GHS, CAS, EC, OEL, PBT, vPvB, SVHC, STOT SE, CNS, DNEL, PNEC, ADR, IMDG, IATA.',
+          'Date of preparation / revision: 9 December 2026; revise on new data.\nClassification method: '+(isWater?'no classification - nothing to derive.':'Annex VI harmonised classification plus CLP criteria; mixture-style additivity is not used for a substance.'),
+          'Key sources: ECHA CLP Annex VI; PubChem CID '+p.cid+'; ICSC; national OEL authority ('+r.oel+').'
+        ]; break;
+      default: parts=[''];
+    }
+    return fitParts(parts,n);
+  }
+
+  /* =====================================================================
+     ACCURACY PATCH A1 - PROVENANCE
+     Every field carries a chip and a panel: source, locator, tier, date,
+     the rule in plain language and the formula.
+     ===================================================================== */
+  var PROV_MAP={};
+  function provKey(c,no){ return c.id+'-s'+no; }
+  function tierRank(t){ return t==='A'?0:t==='B'?1:2; }
+  function provFallback(c,no){
+    return [{source:'Supplied record for '+c.short, locator:'Section '+no+' default text', tier:'B', date:A1_ACCESSED,
+      kind:'supplier SDS', rule:'Legacy record: no field-level locator was stored for this field.', formula:'value = supplied default'}];
+  }
+  function provProfile(c,no){
+    var p=a1ProfileById(c.profile||c.id), r=A1_REGION_PACK[REGION]||A1_REGION_PACK.global;
+    var id={source:'PubChem / supplier identity', locator:'CAS '+p.cas+' - PubChem CID '+p.cid, tier:'A', date:A1_ACCESSED, kind:'national authority',
+      rule:'Identity is read from the named record; the region layer never alters identity.', formula:'identifier = CAS / EC / CID'};
+    var fa={source:'Section 4 resolution order: supplier SDS > ICSC > CAMEO / NIOSH / ATSDR > rule-derived > no data', locator:'Section 4 record for '+p.name, tier:'A', date:A1_ACCESSED, kind:'safety card',
+      rule:'Each route uses this substance\'s own text. No template is shared with another substance; a lower tier never overwrites a higher one.', formula:'firstAid(route) = argmax tier(source)'};
+    var law={source:r.instrument, locator:r.article, tier:'B', date:A1_ACCESSED, kind:'GHS/CLP rule',
+      rule:'The region pack may change citation, emergency route, language, OEL authority, waste system and Section 15 - never clinical first-aid content, thresholds or H/P codes.', formula:'region -> {citation, emergency, language, OEL, waste, s15}'};
+    var prop={source:'Established physical property', locator:'property record for CAS '+p.cas, tier:'B', date:A1_ACCESSED, kind:'harmonised entry',
+      rule:'Physical values are properties of the substance, not of the region.', formula:'value = physical property (CAS '+p.cas+')'};
+    var map={
+      '1':[id,law], '2':[p.sdsRequired?{source:'ECHA Annex VI',locator:'Index 606-003-00-3 (Butanone)',tier:'B',date:A1_ACCESSED,kind:'harmonised entry',rule:'Harmonised classification is read from Annex VI; it is not re-derived.',formula:'classification = Annex VI entry'}:{source:'CLP / UN GHS criteria',locator:'no harmonised entry; not classified',tier:'B',date:A1_ACCESSED,kind:'GHS/CLP rule',rule:'No hazard class is met, so no pictogram, signal word, H code or P code exists.',formula:'classification = empty set => label = empty set'},law],
+      '3':[id], '4':[fa], '5':[prop], '6':[prop], '7':[prop],
+      '8':[p.id==='mek'?{source:'National OEL authority',locator:r.oel,tier:'C',date:'not yet fetched',kind:'national authority',rule:'Tier C is quarantined until confirmed and cannot be exported as authoritative. MEK limits are never copied from acetone or 2-heptanone.',formula:'OEL(MEK) != OEL(acetone) != OEL(2-heptanone)'}:{source:'No OEL authority value',locator:r.oel,tier:'B',date:A1_ACCESSED,kind:'national authority',rule:'No OEL exists for this substance; this is not applicable, not missing data.',formula:'OEL = none'}],
+      '9':[prop], '10':[prop],
+      '11':[p.sdsRequired?{source:'Supplier SDS / ICSC',locator:'toxicology record CAS '+p.cas,tier:'A',date:A1_ACCESSED,kind:'safety card',rule:'Qualitative effects are stated; numerical values are Tier C and are not asserted.',formula:'effects = f(classification)'}:{source:'No hazard to characterise',locator:'CAS '+p.cas,tier:'B',date:A1_ACCESSED,kind:'GHS/CLP rule',rule:'Not applicable - the substance is not a toxicant.',formula:'tox = none'}],
+      '12':[prop], '13':[law], '14':[prop], '15':[law], '16':[law]
+    };
+    var list=map[no]||[provFallback(c,no)[0]];
+    return list;
+  }
+  function mixtureProv(c,no,i){
+    var m=mixById(c.id); if(!m) return provFallback(c,no);
+    var pcts=mixPcts(m), d=deriveMixture(m);
+    if(String(no)==='4'){
+      var fa=mixtureFirstAid(m);
+      return fa.prov[i]||fa.prov[0]||provFallback(c,no);
+    }
+    if(String(no)==='2'){
+      var list=[{source:'CLP mixture engine', locator:'CLP 2.6.1 flammability + 3.1 health additivity with SCL', tier:'B', date:A1_ACCESSED, kind:'GHS/CLP rule',
+        rule:'Health classes are additivity with specific concentration limits; a flammable class is asserted only from a measured flash point.', formula:'h = sum(Ci) where Ci >= SCL; FP = measured'}];
+      if(d.pendingFlash) list.push({source:'Measured value required', locator:'mixture flash point', tier:'C', date:'pending', kind:'measured value',
+        rule:'The component flash point is only an indicative bound and is never a classification input.', formula:'FP_mix >= min(FP_component); class = pending'});
+      return list;
+    }
+    if(String(no)==='9'){
+      if(m.id==='mix_mek_water'){
+        var ef=effectiveFlash(m);
+        if(ef.value==null) return [{source:'Measured value required', locator:'mixture flash point', tier:'C', date:'pending', kind:'measured value',
+          rule:'A mixture flash point must be measured. The component value is an indicative bound only.', formula:'FP_mix >= -9 C (MEK bound); class = pending'}];
+        return [{source:ef.src, locator:'measured mixture flash point', tier:'A', date:A1_ACCESSED, kind:'measured value',
+          rule:'A measured mixture value replaces the component bound for classification.', formula:'FP_mix = '+ef.value+' C -> CLP 2.6.1'}];
+      }
+      return [{source:'Supplier SDS', locator:'Section 9 mixture properties', tier:'A', date:A1_ACCESSED, kind:'supplier SDS',
+        rule:'Mixture properties only - never substitute a component value.', formula:'value = mixture property'}];
+    }
+    if(String(no)==='8'){
+      if(m.id==='mix_mek_water') return [{source:'National OEL authority', locator:(A1_REGION_PACK[REGION]||A1_REGION_PACK.global).oel, tier:'C', date:'not yet fetched', kind:'national authority',
+        rule:'MEK OELs are Tier C until confirmed; water has no OEL. Never copy acetone or 2-heptanone.', formula:'OEL(MEK) != OEL(acetone)'}];
+      return [{source:'Regional OEL authority', locator:'component limits', tier:'B', date:A1_ACCESSED, kind:'national authority',
+        rule:'Component limits are cited per region; the mixture itself has no OEL.', formula:'OEL_mix = none; OEL_i per component'}];
+    }
+    if(String(no)==='13') return [{source:'Waste authority', locator:(A1_REGION_PACK[REGION]||A1_REGION_PACK.global).waste, tier:'B', date:A1_ACCESSED, kind:'national authority',
+      rule:'The waste system is a region field. A ketone never receives the alcohol-specific <24 % exclusion.', formula:'waste = region system; RCRA U159 (MEK)'}];
+    if(String(no)==='14') return [{source:'UN Model Regulations / ADR / IMDG / IATA', locator:m.id==='mix_mek_water'?'pending measured flash point':m.correct.transport, tier:'B', date:A1_ACCESSED, kind:'GHS/CLP rule',
+      rule:'A transport class is assigned only from a measured flash point and the applicable entry.', formula:'class = f(measured FP, UN entry)'}];
+    return provFallback(c,no);
+  }
+  function provEntriesFor(c,no,i){
+    var per=PROV_MAP[provKey(c,no)];
+    if(per && per[i]) return per[i];
+    if(c.profile) return provProfile(c,no);
+    if(c.type==='mixture') return mixtureProv(c,no,i);
+    return provFallback(c,no);
+  }
+  function provChipMarkup(entries){
+    var worst=entries.reduce(function(w,e){ return tierRank(e.tier)>tierRank(w)?e.tier:w; },'A');
+    var kind=(entries[0]&&entries[0].kind)||'record';
+    var body=entries.map(function(e){
+      return '<div class="prov-row"><b>Source</b><span>'+esc(e.source)+'</span></div>'+
+        '<div class="prov-row"><b>Locator</b><span>'+esc(e.locator)+'</span></div>'+
+        '<div class="prov-row"><b>Tier</b><span>'+esc(e.tier)+' - '+(e.tier==='A'?'primary / measured':e.tier==='B'?'established instrument':'unverified - quarantined')+'</span></div>'+
+        '<div class="prov-row"><b>Accessed</b><span>'+esc(e.date)+'</span></div>'+
+        '<div class="prov-row"><b>Kind</b><span>'+esc(e.kind)+'</span></div>'+
+        '<div class="prov-rule"><b>Rule:</b> '+esc(e.rule)+'<br><b>Formula:</b> <code>'+esc(e.formula)+'</code></div>';
+    }).join('<hr style="border:none;border-top:1px dashed var(--border-subtle);margin:5px 0">');
+    return '<details class="prov"><summary><span class="prov-chip tier-'+worst+'">'+worst+'</span> <span class="prov-kind">'+esc(kind)+'</span> provenance</summary><div class="prov-body">'+body+'</div></details>';
+  }
+  function provForField(c,no,i){ return provChipMarkup(provEntriesFor(c,no,i)); }
+  function stateBadgeFor(text){
+    var t=String(text||'');
+    if(/\bnot applicable\b/i.test(t)) return '<span class="state-badge na">N/A</span>';
+    if(/no data available/i.test(t)) return '<span class="state-badge nodata">NO DATA</span>';
+    if(/^pending\b/i.test(t) || /\bPENDING\b/.test(t)) return '<span class="state-badge pending">PENDING</span>';
+    return '';
+  }
+
+  /* =====================================================================
+     ACCURACY PATCH A1 - ENGINE 3: LEGAL SDS-REQUIRED GATE
+     ===================================================================== */
+  var EXPORT_MODE='sds';
+  function recordHazardSummary(rec){
+    if(!rec) return {classified:false,pending:false};
+    if(rec.id==='water') return {classified:false,pending:false};
+    if(rec.id==='mek') return {classified:true,pending:false};
+    var m=mixById(rec.id);
+    if(m){ var d=deriveMixture(m); var classified=!!(d.flammable||d.health.length||d.oral.cat||d.dermal.cat||d.vapour.cat); return {classified:classified,pending:d.pendingFlash}; }
+    return {classified:!!rec.signal};
+  }
+  function sdsRequired(rec){ return recordHazardSummary(rec).classified; }
+  function gateInfo(rec, region){
+    region=region||REGION;
+    var r=A1_REGION_PACK[region]||A1_REGION_PACK.global;
+    var h=recordHazardSummary(rec), required=h.classified, reason;
+    if(rec && rec.id==='water') reason=r.gateReason;
+    else if(!required) reason='The record is not classified - no hazard class, no PBT/vPvB, no SVHC and no OEL - so the SDS duty is not triggered.';
+    else if(region==='global') reason='The record is classified, so the GHS SDS system applies. UN GHS is a model framework, not a binding instrument - select a country for the legal SDS duty and citation.';
+    else reason='The record is classified or otherwise meets a hazard criterion, so an SDS is required.';
+    return {required:required, region:region, regionLabel:r.label, instrument:r.instrument, article:r.article, basis:r.basis, reason:reason, pending:h.pending, tierC:tierCBlockedFor(rec&&rec.id)};
+  }
+  function activeRecord(){ var el=document.getElementById('chemSel'); return el?DATA.filter(function(c){return c.id===el.value;})[0]:null; }
+  function measuredPending(rec){
+    if(!rec) return false;
+    var m=mixById(rec.id); if(!m) return false;
+    return !!deriveMixture(m).pendingFlash;
+  }
+  function sdsBlocks(rec){
+    var out=[];
+    if(!sdsRequired(rec)) out.push('SDS not legally required for this record');
+    if(measuredPending(rec)) out.push('Measured mixture flash point missing');
+    var tc=tierCBlockedFor(rec&&rec.id); if(tc) out.push(tc);
+    return out;
+  }
+  function updateGateUI(){
+    var host=document.getElementById('gateBanner'); if(!host) return;
+    var rec=activeRecord(); if(!rec){ host.innerHTML=''; return; }
+    var g=gateInfo(rec, REGION), blocks=sdsBlocks(rec);
+    var cls=!g.required?'closed':(blocks.length?'pending':'open');
+    var head=!g.required?'No SDS legally required':(g.region==='global'?'SDS required (GHS baseline - not binding until a country is selected)':'SDS required');
+    var html='<b>'+esc(head)+'</b> for '+esc(g.regionLabel)+'<span class="gate-cite">'+esc(g.instrument)+' - '+esc(g.article)+'</span>';
+    if(!g.required){
+      html+='<div style="margin-top:5px">'+esc(g.reason)+'</div>'+
+        '<div style="margin-top:5px"><b>Voluntary product information sheet</b> only - it is not an SDS and must not carry a hazard classification, H/P codes or first-aid measures that were not established for this product.</div>'+
+        '<div class="gate-actions"><button class="ghost" id="gateVoluntary">Generate voluntary information sheet</button>'+
+        '<button class="primary" id="gateSds" disabled>Generate compliant SDS (blocked - not required)</button></div>';
+    } else if(blocks.length){
+      html+='<div style="margin-top:5px">'+(measuredPending(rec)?'Flammable classification and transport are blocked until the <b>measured</b> mixture flash point is entered (component flash point is only an indicative bound).':'')+
+        (tierCBlockedFor(rec.id)?'<br>MEK OELs are <b>Tier C</b> and quarantined until confirmed.':'')+'</div>'+
+        '<div class="gate-actions"><button class="ghost" id="gateVoluntary">Generate voluntary information sheet</button>'+
+        '<button class="primary" id="gateSds" disabled>Generate compliant SDS (blocked)</button>'+
+        (tierCBlockedFor(rec.id)?'<button class="ghost" id="gateConfirm">Confirm MEK OELs (Tier C)</button>':'')+'</div>';
+    } else {
+      html+='<div style="margin-top:5px">All gates pass for this record.</div>'+
+        '<div class="gate-actions"><button class="primary" id="gateSds">Generate compliant SDS</button>'+
+        '<button class="ghost" id="gateVoluntary">Voluntary information sheet</button></div>';
+    }
+    host.className='gate-banner '+cls;
+    host.innerHTML=html;
+    var bv=document.getElementById('gateVoluntary'); if(bv) bv.onclick=function(){ download('voluntary'); };
+    var bs=document.getElementById('gateSds'); if(bs && !bs.disabled) bs.onclick=function(){ download('sds'); };
+    var bc=document.getElementById('gateConfirm'); if(bc) bc.onclick=function(){ confirmTierC('mek'); };
+  }
+
   /* current concentration per mixture component (w/w %) - editable via sliders */
   var MIX_CONC = {};
   MIXTURES.forEach(function(m){
@@ -1457,24 +2162,195 @@
     var m=REGION_META[REGION];
     return 'Legal basis: '+m.basis+'.\nClassification basis: '+m.cls+'.\nOEL basis: '+m.oel+'.';
   }
+
+  /* =====================================================================
+     ACCURACY PATCH A1 - ENGINE 2: MIXTURE SECTION 4 AND FLASH POINT
+     Section 4 is a worst-case merge per route, never an average. Only
+     components above their applicable cut-off contribute; the highest
+     precedence component's own route text is used and both sources are
+     recorded on a tie. Skin Corr. 1 > Skin Irrit. 2; Eye Dam. 1 > Eye
+     Irrit. 2; Acute Tox. 1/2/3 adds a treatment note; STOT SE 1 names the
+     target organ; Asp. Tox. 1 adds the aspiration warning; a water-reactive
+     component preserves the embedded-skin no-water clause.
+     ===================================================================== */
+  var A1_COMP_FA={
+    '78-93-3':{name:'Butanone (MEK)',skin:'Remove contaminated clothing. Wash skin with soap and water.',eye:'Rinse cautiously with water for several minutes. Remove contact lenses if present and easy to do. Continue rinsing. Get medical advice if eye irritation persists.',inh:'Move to fresh air. Keep at rest in a position comfortable for breathing. May cause drowsiness or dizziness. Get medical attention if symptoms persist.',ing:'Rinse mouth. Do NOT induce vomiting. Get medical attention. If vomiting occurs, keep the head low to avoid aspiration.'},
+    '7732-18-5':{name:'Water',skin:'Not an expected route of exposure. No special measures required.',eye:'Foreign-body irritation only. Rinse with clean water for several minutes; remove contact lenses if present and easy to do. Seek medical advice only if irritation persists.',inh:'Not an expected route of exposure. No special measures required.',ing:'Not a hazardous ingestion. No special measures required.'},
+    '67-64-1':{name:'Acetone',skin:'Remove contaminated clothing. Wash skin with soap and water. Repeated exposure may cause skin dryness (EUH066).',eye:'Rinse cautiously with water for several minutes. Remove contact lenses if present and easy to do. Continue rinsing.',inh:'Move to fresh air. May cause drowsiness or dizziness. Get medical attention if symptoms persist.',ing:'Rinse mouth. Do NOT induce vomiting. Get medical advice if you feel unwell.'},
+    '67-56-1':{name:'Methanol',skin:'Remove contaminated clothing. Wash skin with water. Methanol is absorbed through the skin - get medical attention.',eye:'Rinse cautiously with water for several minutes. Remove contact lenses if present and easy to do. Continue rinsing. Get medical attention immediately.',inh:'Move to fresh air. Get medical attention immediately: metabolic acidosis and visual damage are possible.',ing:'Rinse mouth. Do NOT induce vomiting. Get medical attention immediately - methanol poisoning needs urgent treatment.'},
+    '67-63-0':{name:'Isopropyl alcohol',skin:'Remove contaminated clothing. Wash skin with soap and water.',eye:'Rinse cautiously with water for several minutes. Remove contact lenses if present and easy to do. Continue rinsing.',inh:'Move to fresh air. May cause drowsiness or dizziness. Get medical attention if symptoms persist.',ing:'Rinse mouth. Do NOT induce vomiting. Get medical advice if you feel unwell.'},
+    '64-17-5':{name:'Ethanol',skin:'Remove contaminated clothing. Wash skin with water.',eye:'Rinse cautiously with water for several minutes. Remove contact lenses if present and easy to do. Continue rinsing.',inh:'Move to fresh air. May cause drowsiness. Get medical attention if symptoms persist.',ing:'Rinse mouth. Do NOT induce vomiting. Get medical advice if you feel unwell.'},
+    '1310-73-2':{name:'Sodium hydroxide',skin:'Remove contaminated clothing immediately. Rinse skin with plenty of water for at least 15 minutes. Get medical attention immediately - chemical burns must be treated by a physician.',eye:'Rinse cautiously with water for several minutes. Remove contact lenses if present and easy to do. Continue rinsing. Get medical attention immediately.',inh:'Move to fresh air. Get medical attention - corrosive to the respiratory tract.',ing:'Rinse mouth. Do NOT induce vomiting. Give 200-300 ml of water. Get medical attention immediately.'},
+    '7722-84-1':{name:'Hydrogen peroxide',skin:'Remove contaminated clothing. Rinse skin with plenty of water.',eye:'Rinse cautiously with water for several minutes. Remove contact lenses if present and easy to do. Continue rinsing. Get medical attention immediately.',inh:'Move to fresh air. Get medical attention if symptoms persist.',ing:'Rinse mouth. Do NOT induce vomiting. Get medical attention.'}
+  };
+  function compHazFlags(c){
+    var cl=c.cls||'', note=c.note||'';
+    return {
+      skinCorr:/Skin Corr\. 1/.test(cl), skinIrrit:/Skin Irrit\. 2/.test(cl),
+      eyeDam:/Eye Dam\. 1/.test(cl), eyeIrrit:/Eye Irrit\. 2/.test(cl),
+      acute123:/Acute Tox\. [123]\b/.test(cl), acute4:/Acute Tox\. 4\b/.test(cl),
+      stot1:/STOT (SE|RE) 1/.test(cl), stot3:/STOT SE 3/.test(cl),
+      asp:/Asp\. Tox\. 1/.test(cl),
+      euh066:/EUH066/.test(cl)||/EUH066/.test(note),
+      waterReact:c.waterReactive===true||/Water-react\./.test(cl)
+    };
+  }
+  function rankRouteText(route, rank){
+    if(route==='skin'){
+      if(rank>=5) return 'Remove contaminated clothing immediately. Rinse skin with plenty of water for at least 15 minutes. Get medical attention immediately - chemical burns must be treated by a physician.';
+      if(rank>=3) return 'Remove contaminated clothing. Wash skin with soap and water. Get medical advice if irritation persists.';
+      return 'Wash with water. No special measures required.';
+    }
+    if(route==='eye'){
+      if(rank>=5) return 'Rinse cautiously with water for several minutes. Remove contact lenses if present and easy to do. Continue rinsing. Get medical attention immediately.';
+      if(rank>=3) return 'Rinse cautiously with water for several minutes. Remove contact lenses if present and easy to do. Continue rinsing. Get medical advice if eye irritation persists (P305+P351+P338, P337+P313).';
+      return 'Rinse with water if needed. No special measures required.';
+    }
+    if(route==='inh'){
+      if(rank>=5) return 'Move to fresh air. Keep at rest. Get medical attention immediately - serious target-organ or acute toxic effects may follow inhalation.';
+      if(rank>=4) return 'Move to fresh air. Keep at rest. Get medical attention - acute toxicity by inhalation is possible.';
+      if(rank>=3) return 'Move to fresh air. Keep at rest in a position comfortable for breathing. May cause drowsiness or dizziness. Get medical attention if symptoms persist.';
+      return 'Move to fresh air if affected. No special measures required.';
+    }
+    if(rank>=5) return 'Rinse mouth. Do NOT induce vomiting. Get medical attention immediately. If vomiting occurs, keep the head low to avoid aspiration.';
+    if(rank>=2) return 'Rinse mouth. Do NOT induce vomiting. Get medical advice if you feel unwell.';
+    return 'Rinse mouth. No special measures required.';
+  }
+  function mixtureFirstAid(m){
+    var pcts=mixPcts(m), n=(subs('4')||[]).length;
+    var comps=m.components.map(function(c,i){
+      var f=compHazFlags(c), p=pcts[i];
+      return {c:c, name:c.name, cas:c.cas, pct:p, f:f,
+        skin:(p>=1&&f.skinCorr)?5:(p>=10&&f.skinIrrit)?3:(p>=10&&f.euh066)?3:1,
+        eye:(p>=3&&f.eyeDam)?5:(p>=10&&f.eyeIrrit)?3:1,
+        inh:(p>=10&&f.stot1)?5:(p>=1&&f.acute123)?4:(p>=20&&f.stot3)?3:(p>=1&&f.acute4)?2:1,
+        ing:(p>=1&&(f.acute123||f.asp))?5:(p>=1&&f.acute4)?2:1};
+    });
+    function pick(route){
+      var max=comps.reduce(function(a,c){return Math.max(a,c[route]);},1);
+      var win=comps.filter(function(c){return c[route]===max;});
+      /* Below every cut-off no component contributes hazard text: use the
+         neutral no-special-measures text, never another substance's wording. */
+      if(max<=1) return {rank:1, winners:win, use:null, text:rankRouteText(route,1)};
+      var withReg=win.filter(function(c){return A1_COMP_FA[c.cas];});
+      var use=withReg[0]||win[0];
+      var text=(A1_COMP_FA[use.cas]&&A1_COMP_FA[use.cas][route])||rankRouteText(route,max);
+      return {rank:max, winners:win, use:use, text:text};
+    }
+    function sum(flag){ return comps.reduce(function(a,c){ return a+(c.f[flag]?c.pct:0); },0); }
+    var sk=pick('skin'), ey=pick('eye'), ih=pick('inh'), ing=pick('ing');
+    var euhSum=sum('euh066'), eyeSum=sum('eyeIrrit'), stot3Sum=sum('stot3'), stot1Sum=sum('stot1'), aspSum=sum('asp'), corrSum=sum('skinCorr')+sum('eyeDam');
+    if(euhSum>=10 && !/EUH066|dryness/i.test(sk.text)) sk.text+=' EUH066: repeated exposure may cause skin dryness or cracking.';
+    if(eyeSum>=10 && !/P305/.test(ey.text)) ey.text+=' See P305+P351+P338 and P337+P313.';
+    if(stot3Sum>=20 && !/drows/i.test(ih.text)) ih.text+=' May cause drowsiness or dizziness (H336).';
+    if(aspSum>=1) ing.text+=' Aspiration hazard: if vomiting occurs, keep the head low. Never give anything by mouth to an unconscious person.';
+    var wr=comps.filter(function(c){ return c.f.waterReact && c.pct>=1; });
+    if(wr.length) sk.text+=' Water-reactive component ('+wr.map(function(c){return c.name;}).join(', ')+'): do NOT use water on an embedded spill or on skin contaminated with the dry material - brush off the dry material first, then rinse with copious water. For eye exposure rinse with water immediately and consult a physician.';
+    var symptoms=[];
+    if(stot3Sum>=20) symptoms.push('Drowsiness, dizziness, headache, nausea (STOT SE 3)');
+    else if(stot1Sum>=10) symptoms.push('Target-organ effects (STOT SE 1) - immediate medical attention');
+    if(eyeSum>=10) symptoms.push('eye irritation');
+    if(euhSum>=10) symptoms.push('dry or cracked skin on repeated exposure (EUH066)');
+    if(corrSum>0) symptoms.push('burns, pain');
+    if(aspSum>=1) symptoms.push('aspiration risk after vomiting');
+    var medical=(corrSum>0)?'Chemical burns must be treated by a physician. Treat symptomatically; no specific antidote.'
+      :(ing.rank>=5||ih.rank>=5)?'Immediate medical attention. Show this sheet to the physician. Treat symptomatically; no specific antidote.'
+      :(ih.rank>=3||ey.rank>=3)?'Treat symptomatically. No specific antidote.'
+      :'Not applicable - no specific antidote or treatment is required.';
+    var fa={inhalation:ih.text, skin:sk.text, eye:ey.text, ingestion:ing.text,
+      symptoms:(symptoms.length?symptoms.join('; ')+'.':'None known under normal use.'),
+      medical:medical};
+    var parts=packFirstAid(fa,n,REGION);
+    function provFor(routes, extra){
+      var win={};
+      routes.forEach(function(r){ r.winners.forEach(function(c){ win[c.cas]={name:c.name, cas:c.cas}; }); });
+      var names=Object.keys(win).map(function(k){ return win[k].name+' (CAS '+win[k].cas+')'; });
+      var tier=routes.every(function(r){ return r.use && A1_COMP_FA[r.use.cas]; })?'A':'B';
+      return [{source:names.join(' / ')||'component records', locator:'component SDS Section 4 / ICSC card for '+names.join(', '), tier:tier, date:A1_ACCESSED, kind:'supplier SDS',
+        rule:'Worst-case precedence per route - never averaged. Only components above their applicable cut-off contribute; the highest-precedence component supplies its own route text and ties record both sources.'+(extra?' '+extra:''),
+        formula:'§4(route) = argmax severity(component, route), Ci >= cut-off; Skin Corr. 1 > Skin Irrit. 2; Eye Dam. 1 > Eye Irrit. 2'}];
+    }
+    var prov=[
+      provFor([ih,sk,ey]),
+      [{source:'Component symptoms', locator:'toxicity record of the contributing components', tier:'B', date:A1_ACCESSED, kind:'GHS/CLP rule',
+        rule:'Symptoms follow the worst-case route outcome, not an average.', formula:'symptoms = f(max route severity)'}],
+      provFor([ing,{rank:0,winners:[],use:{}},{rank:0,winners:[],use:{}}]).concat([{source:'Medical treatment note', locator:'rank-derived from the merged routes', tier:'B', date:A1_ACCESSED, kind:'safety card',
+        rule:'A corrosive exposure or an Acute Tox. 1/2/3 route always adds a treatment note.', formula:'medical = f(max(corr, acute tox))'}])
+    ];
+    while(prov.length<n) prov.push(prov[0]);
+    return {fa:fa, parts:parts, text:parts.join('\n'), prov:prov, eyeSum:eyeSum, stot3Sum:stot3Sum, euhSum:euhSum, waterReactive:wr.length>0,
+      routes:{skin:sk, eye:ey, inh:ih, ing:ing}};
+  }
+
+  /* ---- measured mixture flash point: never infer a flammable class ---- */
+  function pctKey(m){ return mixPcts(m).map(function(x){return (+x).toFixed(1);}).join('/'); }
+  function effectiveFlash(m){
+    if(m.id==='mix_mek_water'){
+      var p=mixPcts(m);
+      if(m.measuredFP!=null && m.measuredFPFor===pctKey(m)) return {value:m.measuredFP, src:'measured mixture flash point', tier:'A'};
+      if(Math.abs(p[0]-100)<0.05) return {value:-9, src:'pure MEK flash point (substance value)', tier:'A'};
+      return {value:null, src:'PENDING - measured mixture flash point required', tier:'C'};
+    }
+    return m.flash==null?{value:null,src:'no data',tier:null}:{value:m.flash,src:'supplier SDS',tier:'A'};
+  }
+  function invalidateMeasuredFP(m){
+    if(m && m.id==='mix_mek_water' && m.measuredFP!=null){ m.measuredFP=null; m.measuredFPFor=null; }
+  }
+  function setMeasuredFP(val){
+    var m=mixById('mix_mek_water'); if(!m) return;
+    if(val==null || val==='' || !isFinite(+val)){ m.measuredFP=null; m.measuredFPFor=null; }
+    else { m.measuredFP=+val; m.measuredFPFor=pctKey(m); }
+    refreshMixtureDefs(); refreshMekWaterFields(); syncMekWaterHeader(); renderClassify();
+    if(typeof updateFpBox==='function') updateFpBox();
+    if(typeof renderDelta==='function') renderDelta();
+    if(typeof renderAccuracy==='function') renderAccuracy();
+    updateGateUI();
+    save();
+  }
+
   function mixSectionDef(m,no){
     var d=deriveMixture(m), c=m.correct;
     var comps=m.components.map(function(x){return x.name;}).join(', ');
     switch(String(no)){
       case '1': return 'Product name: '+m.name+' ('+m.brand+'). Mixture - not a single substance.\nUFI: '+(m.ufi||'MISSING - required for EU placement (CLP Annex VIII)')+'. Identified use: '+m.use+(m.against?' Uses advised against: '+m.against:'')+'.\nSupplier: '+m.supplier+' - tel '+m.phone+'.\nEmergency telephone (24 h): '+m.emergency+'.\n'+mixLegal();
-      case '2': return 'Classification (derived): Flammable liquid Cat '+(d.flammable||'?')+' H225; '+d.h.join(' ')+'.\nSignal word: '+d.signal+'. Pictograms: '+d.pictos.join(' + ')+'. Label: '+c.h+(c.euh?' + '+c.euh:'')+'. '+c.label+'. P-codes: '+c.p+'.\nReduced labelling: '+c.reduced+'.\n2.3 Other hazards: '+c.pbt+'.\n'+mixLegal();
+      case '2': {
+        var flTxt=d.pendingFlash ? 'PENDING - the mixture flash point has not been measured. The component flash point is only an indicative bound (>= '+d.fpBound+' C); no H225 or H226 may be asserted' : (d.flammable ? 'Flammable liquid Cat '+d.flammable+' ('+(d.flammable===1?'H224':d.flammable===2?'H225':d.flammable===3?'H226':'H227')+')' : 'Not classified as a flammable liquid from the available flash point');
+        return '2.1 Classification (derived): '+flTxt+'.\nHealth: '+(d.health.length?d.health.map(function(x){return x.cls+' '+x.h+' ('+x.why+')';}).join('; '):'no health hazard triggered by additivity')+'.\n'+
+          '2.2 Label elements: Signal word '+(d.signal||'none')+'. Pictograms: '+(d.pictos.join(' + ')||'none')+'. H-codes: '+(d.h.join(' ')||'none')+(d.euh?' + '+d.euh:'')+'.\n'+
+          'P-codes: '+(c.p||'none')+'.\nReduced labelling: '+(c.reduced||A1_NA)+'.\n2.3 Other hazards: '+(c.pbt||'not PBT/vPvB')+'.\n'+mixLegal();
+      }
       case '3': return '3.1 Substances: Not applicable - this product is a mixture.\n3.2 Components:\n'+mixComponentTable(m);
-      case '4': return 'Inhalation: move to fresh air, rest, half-upright position; refer for medical attention.\nSkin: remove contaminated clothing, rinse with plenty of water.\nEyes: rinse with water for several minutes, remove contact lenses, continue rinsing.\nIngestion: rinse mouth, do NOT induce vomiting, refer for medical attention if you feel unwell.\n'+ (m.components.some(function(x){return /Methanol/.test(x.name);})?'Physician note: methanol is present - watch for metabolic acidosis and visual symptoms. ':'') + (m.components.some(function(x){return /Isopropyl/.test(x.name);})?'Physician note: urine acetone test may be helpful in diagnosis. ':'') + 'Treat symptomatically.';
+      case '4': return mixtureFirstAid(m).text;
       case '5': return 'Extinguishing media: '+c.media+'. Water and water jet unsuitable.\nSpecial hazards: flashback possible; vapours are heavier than air and spread along the ground; carbon oxides on combustion.\nFire-fighting: alcohol-resistant foam, CO2, dry powder; use SCBA and protective clothing; cool containers with water spray.';
       case '6': return 'Eliminate all ignition sources; use non-sparking tools; do not breathe vapour; avoid contact.\nCover drains and prevent entry into waterways; explosion risk in drains.\nTake up with inert absorbent (ChemizorbÂ®) and place in closed containers for disposal. EU: 6.1.1 for trained personnel / 6.1.2 for responders - full protective equipment.';
       case '7': return 'Handling: work under hood / local exhaust; use bonding and grounding; antistatic measures; no open flames, sparks or hot surfaces.\nStorage: keep containers tightly closed in a dry, cool, well-ventilated place; keep away from ignition sources and oxidisers.\nStorage class (region): '+(REGION==='de'?(m.storageClass||'TRGS 510 to be assigned'):('local fire code'+(m.storageClass?' ('+m.storageClass+')':'')))+' - never apply a German TRGS class outside DE.';
-      case '8': return 'Component OELs ('+REGION_META[REGION].label+'): '+REGION_META[REGION].oel+'.\nDNEL/PNEC: '+m.dnels+'.\nEngineering controls: local exhaust ventilation; keep below limits.\nPersonal protection: eye protection; chemical-resistant gloves (verify breakthrough, thickness and standard); '+(m.id==='mix_acetone_blend'?'ABEK filter':(m.id==='mix_ifixit'?'A-type organic vapour filter':'A-type organic vapour / particulate'))+' respirator when limits are exceeded.';
-      case '9': return 'Appearance: '+m.state+'.\nFlash point: '+m.flash+' Â°C. Initial boiling point: '+m.bp+' Â°C'+(m.bpEstimated?' (estimated - verify)':'')+(m.ph?' pH '+m.ph:'')+'.\nMixture properties only - never substitute a component value.';
+      case '8': {
+        if(m.id==='mix_mek_water'){
+          var r8=A1_REGION_PACK[REGION]||A1_REGION_PACK.global;
+          return 'Component OELs ('+REGION_META[REGION].label+'; authority: '+r8.oel+'):\nMEK: '+A1_OEL.mek+' [Tier C - quarantined until confirmed].\nWater: '+A1_OEL.water+'.\nDNEL/PNEC: '+m.dnels+'\nEngineering controls: local exhaust ventilation.\nPersonal protection: goggles; MEK-verified gloves; A-type organic vapour respirator when the OEL may be exceeded.';
+        }
+        return 'Component OELs ('+REGION_META[REGION].label+'): '+REGION_META[REGION].oel+'.\nDNEL/PNEC: '+m.dnels+'.\nEngineering controls: local exhaust ventilation; keep below limits.\nPersonal protection: eye protection; chemical-resistant gloves (verify breakthrough, thickness and standard); '+(m.id==='mix_acetone_blend'?'ABEK filter':(m.id==='mix_ifixit'?'A-type organic vapour filter':'A-type organic vapour / particulate'))+' respirator when limits are exceeded.';
+      }
+      case '9': {
+        if(m.id==='mix_mek_water'){
+          var ef9=effectiveFlash(m);
+          return 'Appearance: '+m.state+'.\nFlash point: '+(ef9.value==null?'PENDING - measured mixture flash point required.':ef9.value+' C ('+ef9.src+').')+'\nIndicative bound from components: >= -9 C (lowest combustible component, MEK). This bound is never a classification input.\nInitial boiling point: '+m.bp+' C (estimated - verify).\nMixture properties only - never substitute a component value.';
+        }
+        return 'Appearance: '+m.state+'.\nFlash point: '+m.flash+' Â°C. Initial boiling point: '+m.bp+' Â°C'+(m.bpEstimated?' (estimated - verify)':'')+(m.ph?' pH '+m.ph:'')+'.\nMixture properties only - never substitute a component value.';
+      }
       case '10': return 'Reactivity: oxidisers, acids, bases, alkali metals, peroxides.\nChemical stability: stable under recommended storage.\nHazardous reactions: '+(m.components.some(function(x){return /Isopropyl/.test(x.name);})?'IPA forms peroxides by autoxidation - test and remove periodically; hazardous polymerisation may occur. ':'')+'Vapours may form explosive mixtures.\nConditions to avoid: heat, sparks, open flames, light.\nIncompatible materials: strong oxidising agents, acids, alkali metals.\nHazardous decomposition: carbon oxides.';
       case '11': return 'ATE_mix (calculation method): oral '+(d.oral.ate!=null?d.oral.ate.toFixed(1)+' mg/kg (Cat '+d.oral.cat+')':'not classified')+'; inhalation vapour '+(d.vapour.ate!=null?d.vapour.ate.toFixed(1)+' mg/l (Cat '+d.vapour.cat+')':'not classified')+'; dermal '+(d.dermal.ate!=null?d.dermal.ate.toFixed(1)+' mg/kg (Cat '+d.dermal.cat+')':'not classified')+'.\nComponent toxicology: '+m.tox+'.\nSymptoms: irritation of eyes, respiratory tract, CNS effects (headache, dizziness). Ethanol: positive in some in vivo mouse tests (OECD 478) - not suppressed.';
       case '12': return 'Component ecotoxicity: '+m.ecotox+'.\nPersistence: all main components readily biodegradable where reported.\nBioaccumulation: low (log Pow < 1 for the main components).\nMobility: soluble in water - mobile.\nOther adverse effects: do not let the product enter the environment.';
-      case '13': return 'Region waste route: '+REGION_META[REGION].waste+'.\nSolvent reclamation / regeneration is preferred; use licensed packagings. Do not discharge to drains.';
-      case '14': return 'UN number: 1993.\nProper shipping name: FLAMMABLE LIQUID, N.O.S. ('+comps+') - technical names per special provision 274.\nTransport hazard class: 3. Packing group: II.\nEnvironmental hazards: no marine pollutant.\nSpecial precautions: ADR F1, HIN 33, tunnel (D/E); IMDG EmS F-E, S-E; IATA cargo PI 364, passenger PI 353, LQ Y341. Verify whether a specific UN entry outranks N.O.S.';
+      case '13': return 'Region waste route: '+REGION_META[REGION].waste+'.\nSolvent reclamation / regeneration is preferred; use licensed packagings. Do not discharge to drains.'+(m.id==='mix_mek_water'?'\nUS RCRA: MEK is U159; D001 ignitability applies only if the measured flash point is below 60 C. The alcohol-specific <24 % exclusion must not be applied to a ketone.':'');
+      case '14': {
+        if(m.id==='mix_mek_water'){
+          var ef14=effectiveFlash(m);
+          return ef14.value==null
+            ? 'UN number: PENDING.\nProper shipping name: PENDING.\nTransport hazard class: PENDING - no class may be assigned until the mixture flash point is measured.\nPacking group: PENDING.\nEnvironmental hazards: no marine pollutant.\nSpecial precautions: keep away from ignition sources; a component flash point is not a transport classification.'
+            : 'UN number: candidate UN 1993 (verify).\nProper shipping name: FLAMMABLE LIQUID, N.O.S. (MEK / water).\nTransport hazard class: 3 (from the measured flash point '+ef14.value+' C).\nPacking group: assign after review.\nEnvironmental hazards: no marine pollutant.\nSpecial precautions: keep away from ignition sources.';
+        }
+        return 'UN number: 1993.\nProper shipping name: FLAMMABLE LIQUID, N.O.S. ('+comps+') - technical names per special provision 274.\nTransport hazard class: 3. Packing group: II.\nEnvironmental hazards: no marine pollutant.\nSpecial precautions: ADR F1, HIN 33, tunnel (D/E); IMDG EmS F-E, S-E; IATA cargo PI 364, passenger PI 353, LQ Y341. Verify whether a specific UN entry outranks N.O.S.';
+      }
       case '15': return 'Regulations ('+REGION_META[REGION].label+'): '+REGION_META[REGION].sec15+'.\nMixture triggers: '+c.regs+'.\nNorthern Ireland / EU divergence where applicable.'+(REGION==='uk'?' GB only - not valid for NI/EU.':'')+'\nChemical safety assessment: see region block.';
       case '16': return 'Abbreviations: CAS, EC, SCL, ATE, DNEL, PNEC, PBT, vPvB, ED, UFI, PCN, N.O.S.\nDate of preparation / revision: 4 December 2026; revise on new data.\nClassification method: '+(c.method||'product data and calculation method per class')+'.\nSource provenance: '+(m.brand)+' - Verified where the value was read on the source; Listed otherwise.';
     }
@@ -1489,15 +2365,69 @@
       if(!entry) return;
       entry.sections.forEach(function(s){ s.def=mixSectionDef(m,s.no); });
     });
+    if(typeof syncMekWaterHeader==='function') syncMekWaterHeader();
+  }
+  function syncMekWaterHeader(){
+    var m=mixById('mix_mek_water'); if(!m) return;
+    var d=deriveMixture(m), c=null;
+    for(var i=0;i<DATA.length;i++) if(DATA[i].id==='mix_mek_water') c=DATA[i];
+    if(!c) return;
+    c.signal=d.signal; c.danger=(d.signal==='Danger'); c.pictos=d.pictos;
+    c.anchors=(d.pendingFlash?'PENDING measured FP - no flammable class':(d.h.join(' ')||'not classified'))+(d.euh?' + '+d.euh:'');
+    var head=document.getElementById('chem-mix_mek_water');
+    if(head){
+      var sig=head.querySelector('.signal');
+      if(sig){ sig.className='signal '+(c.danger?'danger':'warning'); sig.innerHTML='<b>'+esc(c.signal||'None')+'</b><i>Signal word</i>'; }
+      var pi=head.querySelector('.pictos'); if(pi) pi.innerHTML=c.pictos.map(svgFor).join('');
+    }
+  }
+  function refreshMekWaterFields(){
+    var c=null; for(var i=0;i<DATA.length;i++) if(DATA[i].id==='mix_mek_water') c=DATA[i];
+    if(!c) return;
+    c.sections.forEach(function(s){
+      var defs=regionDefs(c,s);
+      subIds(c,s).forEach(function(sid,i){ var ta=document.getElementById(sid); if(ta) ta.value=defs[i]||''; });
+    });
+    refreshProvChips(c);
+    if(typeof growAll==='function') growAll();
+    if(typeof save==='function') save();
+  }
+  /* A1 provenance chips must follow the live composition (Section 4 merge,
+     measured flash point and Tier C state). */
+  function refreshProvChips(c){
+    if(!c) return;
+    c.sections.forEach(function(s){
+      var defs=regionDefs(c,s);
+      subIds(c,s).forEach(function(sid,i){
+        var host=document.querySelector('[data-prov="'+sid+'"]');
+        if(host) host.innerHTML=stateBadgeFor(defs[i]||'')+provForField(c,s.no,i);
+      });
+    });
+  }
+  /* The A1 records are engine-derived: never let a saved textarea from an
+     older build override the current classification, gate or clinical text. */
+  function refreshA1StaticFields(){
+    ['water','mek','mix_mek_water'].forEach(function(id){
+      var c=null; for(var i=0;i<DATA.length;i++) if(DATA[i].id===id) c=DATA[i];
+      if(!c) return;
+      c.sections.forEach(function(s){
+        var defs=regionDefs(c,s);
+        subIds(c,s).forEach(function(sid,i){ var ta=document.getElementById(sid); if(ta) ta.value=defs[i]||''; });
+      });
+      refreshProvChips(c);
+    });
+    if(typeof growAll==='function') growAll();
   }
   MIXTURES.forEach(function(m){
     var secs=[];
-    for(var n=1;n<=16;n++) secs.push({no:String(n), title:'Section '+n, sub:'', def:''});
+    for(var n=1;n<=16;n++) secs.push({no:String(n), title:A1_SEC_TITLES[n-1], sub:'', def:''});
+    var mw=(m.id==='mix_mek_water')?deriveMixture(m):null;
     DATA.push({ id:m.id, type:'mixture', short:m.name, name:m.name+' (mixture)', tabSub:'Mixture | '+m.brand,
       cas:'mixture', cid:'-', ec:'-', mw:'-', icsc:'-', iarc:'-',
-      physical:m.state, signal:'Danger', danger:true,
-      pictos:(m.correct.pictos&&m.correct.pictos.length?m.correct.pictos:['GHS02','GHS07']),
-      transport:m.correct.transport, anchors:m.correct.h, identity:m.name+' | mixture',
+      physical:m.state, signal:mw?(mw.signal||''):'Danger', danger:mw?(mw.signal==='Danger'):true,
+      pictos:mw?mw.pictos:(m.correct.pictos&&m.correct.pictos.length?m.correct.pictos:['GHS02','GHS07']),
+      transport:mw?(mw.pendingFlash?'PENDING measured flash point':m.correct.transport):m.correct.transport,
+      anchors:mw?(mw.h.join(' ')||'not classified'):m.correct.h, identity:m.name+' | mixture',
       sections:secs, custom:'' });
   });
 
@@ -1843,7 +2773,7 @@
   }
   /* health hazard additivity with SCL override */
   function healthClasses(m){
-    var pcts=mixPcts(m), out={eye:0, stot3:0, methanol:0, carc:0, muta:0, repro:0};
+    var pcts=mixPcts(m), out={eye:0, stot3:0, methanol:0, carc:0, muta:0, repro:0, euh066:0};
     m.components.forEach(function(c,i){
       var p=pcts[i], cl=(c.cls||'');
       if(/Eye Irrit\. 2/.test(cl)) out.eye += p;
@@ -1852,34 +2782,55 @@
       if(/Carc\./.test(cl)) out.carc += p;
       if(/Muta\./.test(cl)) out.muta += p;
       if(/Repr\./.test(cl)) out.repro += p;
+      if(/EUH066/.test(cl)) out.euh066 += p;
     });
     var res=[];
-    if(out.eye >= 10) res.push({h:'H319', cls:'Eye Irrit. 2', why:'Î£ Eye Irrit. 2 components = '+out.eye.toFixed(2)+' % â‰¥ 10 %'});
-    if(out.stot3 >= 20) res.push({h:'H336', cls:'STOT SE 3', why:'Î£ STOT SE 3 components = '+out.stot3.toFixed(2)+' % â‰¥ 20 %'});
-    if(out.methanol >= 10) res.push({h:'H370', cls:'STOT SE 1', why:'Methanol = '+out.methanol.toFixed(2)+' % â‰¥ 10 % â†’ H370'});
-    else if(out.methanol >= 3) res.push({h:'H371', cls:'STOT SE 2', why:'Methanol = '+out.methanol.toFixed(2)+' % (3â€“<10 %) â†’ H371'});
-    if(out.carc >= 0.1) res.push({h:'H351', cls:'Carc. 2', why:'Î£ Carc. 2 = '+out.carc.toFixed(2)+' % â‰¥ 0.1 %'});
-    if(out.muta >= 1) res.push({h:'H340', cls:'Muta. 1B', why:'Î£ Muta. = '+out.muta.toFixed(2)+' % â‰¥ 1 %'});
-    if(out.repro >= 0.3) res.push({h:'H361', cls:'Repr. 2', why:'Î£ Repr. = '+out.repro.toFixed(2)+' % â‰¥ 0.3 %'});
+    if(out.eye >= 10) res.push({h:'H319', cls:'Eye Irrit. 2', why:'Sum Eye Irrit. 2 components = '+out.eye.toFixed(2)+' % >= 10 %'});
+    if(out.stot3 >= 20) res.push({h:'H336', cls:'STOT SE 3', why:'Sum STOT SE 3 components = '+out.stot3.toFixed(2)+' % >= 20 %'});
+    if(out.methanol >= 10) res.push({h:'H370', cls:'STOT SE 1', why:'Methanol = '+out.methanol.toFixed(2)+' % >= 10 % -> H370'});
+    else if(out.methanol >= 3) res.push({h:'H371', cls:'STOT SE 2', why:'Methanol = '+out.methanol.toFixed(2)+' % (3 - <10 %) -> H371'});
+    if(out.carc >= 0.1) res.push({h:'H351', cls:'Carc. 2', why:'Sum Carc. 2 = '+out.carc.toFixed(2)+' % >= 0.1 %'});
+    if(out.muta >= 1) res.push({h:'H340', cls:'Muta. 1B', why:'Sum Muta. = '+out.muta.toFixed(2)+' % >= 1 %'});
+    if(out.repro >= 0.3) res.push({h:'H361', cls:'Repr. 2', why:'Sum Repr. = '+out.repro.toFixed(2)+' % >= 0.3 %'});
+    res.forEach(function(x){
+      if(x.h==='H319'){ x.sum=out.eye; x.threshold=10; }
+      if(x.h==='H336'){ x.sum=out.stot3; x.threshold=20; }
+      if(x.h==='H370'||x.h==='H371'){ x.sum=out.methanol; x.threshold=(x.h==='H370'?10:3); }
+      if(x.h==='H351'){ x.sum=out.carc; x.threshold=0.1; }
+      if(x.h==='H340'){ x.sum=out.muta; x.threshold=1; }
+      if(x.h==='H361'){ x.sum=out.repro; x.threshold=0.3; }
+    });
+    if(out.euh066 >= 10) res.push({h:'EUH066', cls:'Repeated exposure - skin dryness', why:'Sum EUH066 components = '+out.euh066.toFixed(2)+' % >= 10 %', sum:out.euh066, threshold:10});
     return res;
   }
   /* full derivation for a mixture */
   function deriveMixture(m){
-    var fl=flammableClass(m.flash, m.bp);
+    var ef=effectiveFlash(m), fl=flammableClass(ef.value, m.bp);
     var oral=ateMix(m,'oral'), derm=ateMix(m,'dermal'), vap=ateMix(m,'vapour');
     var health=healthClasses(m);
-    var pictos=['GHS02'];
-    var h=['H225'];
-    if(fl===2) h[0]='H225';
-    if(health.some(function(x){return x.h==='H319';})){ h.push('H319'); pictos.push('GHS07'); }
-    if(health.some(function(x){return x.h==='H336';})) h.push('H336');
-    if(health.some(function(x){return x.h==='H370';})){ h.push('H370'); pictos.push('GHS08'); }
-    if(health.some(function(x){return x.h==='H371';})) h.push('H371');
-    if(vap.cat) h.push(vap.cat===3?'H331':(vap.cat===4?'H332':'H330'));
-    if(oral.cat) h.push(oral.cat===3?'H301':(oral.cat===4?'H302':'H300'));
-    if(derm.cat) h.push(derm.cat===3?'H311':(derm.cat===4?'H312':'H310'));
-    var signal = (oral.cat===3||vap.cat===3||health.some(function(x){return x.h==='H370';})) ? 'Danger' : 'Danger';
-    return { flammable:fl, oral:oral, dermal:derm, vapour:vap, health:health, pictos:pictos, h:h, signal:signal };
+    var pictos=[], h=[], danger=false, warning=false;
+    function picto(k){ if(pictos.indexOf(k)<0) pictos.push(k); }
+    if(fl===1){ h.push('H224'); picto('GHS02'); danger=true; }
+    else if(fl===2){ h.push('H225'); picto('GHS02'); danger=true; }
+    else if(fl===3){ h.push('H226'); picto('GHS02'); warning=true; }
+    else if(fl===4){ h.push('H227'); picto('GHS02'); warning=true; }
+    health.forEach(function(x){
+      if(x.h==='EUH066') return;
+      h.push(x.h);
+      if(x.h==='H319'||x.h==='H336'||x.h==='H371'){ warning=true; picto('GHS07'); }
+      if(x.h==='H370'||x.h==='H351'||x.h==='H340'||x.h==='H361'){ danger=true; picto('GHS08'); }
+    });
+    var euh=health.some(function(x){return x.h==='EUH066';})?'EUH066':'';
+    [['vapour','H330','H331','H332'],['oral','H300','H301','H302'],['dermal','H310','H311','H312']].forEach(function(r){
+      var a=r[0]==='vapour'?vap:r[0]==='oral'?oral:derm;
+      if(!a.cat) return;
+      if(a.cat<=2){ h.push(r[1]); picto('GHS06'); if(r[0]==='vapour') picto('GHS08'); danger=true; }
+      else if(a.cat===3){ h.push(r[2]); picto('GHS06'); danger=true; }
+      else { h.push(r[3]); warning=true; }
+    });
+    var signal = danger ? 'Danger' : (warning ? 'Warning' : '');
+    return { flammable:fl, flash:ef.value, flashSrc:ef.src, pendingFlash:(ef.value==null && m.id==='mix_mek_water'), fpBound:(m.id==='mix_mek_water'?-9:null),
+      oral:oral, dermal:derm, vapour:vap, health:health, pictos:pictos, h:h, signal:signal, euh:euh };
   }
   function splitDef(txt,n,dist){
     var lines=String(txt||'').split(/\r?\n/).map(function(l){return l.replace(/^\s+|\s+$/g,'');}).filter(function(l){return l;});
@@ -2112,6 +3063,8 @@
 
   /* Resolve the default text for a section under the active region. */
   function regionDefs(c,s){
+    if(c.profile) return profileDefs(c,s);
+    if(c.type==='mixture' && String(s.no)==='4'){ var mm=mixById(c.id); if(mm) return mixtureFirstAid(mm).parts; }
     var ov = REGION_OVERRIDES[REGION] && REGION_OVERRIDES[REGION][c.id] && REGION_OVERRIDES[REGION][c.id][s.no];
     var src = (ov!=null) ? ov : s.def;
     return splitDef(src,(subs(s.no)||[]).length,SPLITMAP[s.no]);
@@ -2151,12 +3104,16 @@
     /* restore any saved edits for this region */
     var saved=REGION_VALS[r];
     if(saved){ fieldIds().forEach(function(id){ var el=document.getElementById(id); if(el&&saved[id]!=null) el.value=saved[id]; }); }
+    refreshA1StaticFields();
     /* keep the record the user was looking at (render() resets to the first) */
     if(current) showChem(current);
     document.querySelectorAll('.reg-btn').forEach(function(b){ b.classList.toggle('active',b.dataset.reg===r); });
     updateRegionBanner();
     refresh(); growAll(); save();
     if(typeof renderSuite==='function') renderSuite();
+    if(typeof updateGateUI==='function') updateGateUI();
+    if(typeof renderDelta==='function') renderDelta();
+    if(typeof renderAccuracy==='function') renderAccuracy();
   }
 
   function updateRegionBanner(){
@@ -2401,6 +3358,8 @@
           '<td><input type="range" min="0" max="100" step="0.1" value="'+pcts[i]+'" data-mix="'+m.id+'" data-comp="'+i+'" style="width:140px"></td>'+
           '<td><small>'+esc(c.cls)+'</small>'+(c.scl?'<br><small>SCL: '+esc(c.scl)+'</small>':'')+'</td></tr>';
       }).join('');
+      var fpBox='';
+      if(m.id==='mix_mek_water') fpBox='<div class="fp-box" id="fpBox-'+m.id+'"></div>';
       return '<div class="src-card" style="margin-bottom:16px">'+
         '<div class="sc-head"><div class="sc-title"><span class="sc-ico">M</span><b>'+esc(m.name)+'</b><br><small>'+esc(m.brand)+'</small></div>'+
         '<div class="sc-link"><span class="chip n">Mixture</span><br>'+esc(m.id)+'</div></div>'+
@@ -2408,8 +3367,8 @@
           '<b>UFI:</b> '+esc(m.ufi||'missing')+'<br><b>Use:</b> '+esc(m.use)+(m.against?' Â· <i>'+esc(m.against)+'</i>':'')+'<br>'+
           '<b>Supplier:</b> '+esc(m.supplier)+'<br><b>Phone:</b> '+esc(m.phone)+'<br><b>Emergency:</b> '+esc(m.emergency)+
           (m.filenameNote?'<br><span style="color:var(--amber,#b45309)">Note: '+esc(m.filenameNote)+'</span>':'')+
-        '</div></div><div class="sc-cov"><p class="sc-h">Concentration total</p><div class="sc-contrib"><b>'+total.toFixed(2)+' %</b> '+flagPill(Math.abs(total-100)<=1?'PASS':'WARN')+'<br><small>Flash point '+esc(String(m.flash))+' Â°C Â· '+esc(m.state)+(m.storageClass?' Â· '+esc(m.storageClass):'')+'</small></div></div></div>'+
-        '<table class="src" style="margin-top:10px"><thead><tr><th>Component</th><th>Range / current</th><th>Slider</th><th>Classification / SCL</th></tr></thead><tbody>'+rows+'</tbody></table>'+
+        '</div></div><div class="sc-cov"><p class="sc-h">Concentration total</p><div class="sc-contrib"><b>'+total.toFixed(2)+' %</b> '+flagPill(Math.abs(total-100)<=1?'PASS':'WARN')+'<br><small id="mixflash-'+m.id+'">'+esc(mixtureFlashLabel(m))+' · '+esc(m.state)+(m.storageClass?' · '+esc(m.storageClass):'')+'</small></div></div></div>'+
+        '<table class="src" style="margin-top:10px"><thead><tr><th>Component</th><th>Range / current</th><th>Slider</th><th>Classification / SCL</th></tr></thead><tbody>'+rows+'</tbody></table>'+fpBox+
         '<details class="sc-steps" style="margin-top:10px"><summary>Seeded (correct) values and observed defects</summary><ol>'+
           '<li><b>OK</b> '+esc(m.correct.h)+' Â· '+esc(m.correct.signal)+' Â· '+esc(m.correct.pictos.join(' + '))+(m.correct.euh?' Â· '+esc(m.correct.euh):'')+'</li>'+
           (m.correct.fp?'<li><b>Â§9</b> Flash point '+esc(m.correct.fp)+(m.correct.ph?' Â· pH '+esc(m.correct.ph):'')+'</li>':'')+
@@ -2423,6 +3382,34 @@
     '<div class="panel" style="margin-top:10px"><h3 style="font-size:15px;color:var(--navy)">Mixture validation (MX rules)</h3>'+
       rules.map(function(r){return '<div class="check-row"><span class="flag '+(r.sev==='FAIL'?'miss':r.sev==='WARN'?'extra':'ok')+'">'+r.id+' '+r.sev+'</span><div><div class="msg">'+esc(r.msg)+'</div>'+(r.fix?'<div class="fix">Fix: <code>'+esc(r.fix)+'</code></div>':'')+'</div></div>';}).join('')+
     '</div>';
+    updateFpBox();
+  }
+  function mixtureFlashLabel(m){
+    if(m.id==='mix_mek_water'){
+      var ef=effectiveFlash(m);
+      return ef.value==null?'Flash point PENDING - measured value required':'Flash point '+ef.value+' C ('+ef.src+')';
+    }
+    return 'Flash point '+String(m.flash)+' C';
+  }
+  function updateFpBox(){
+    var host=document.getElementById('fpBox-mix_mek_water'); if(!host) return;
+    var m=mixById('mix_mek_water'); if(!m) return;
+    var ef=effectiveFlash(m), pending=(ef.value==null), note;
+    if(pending){
+      note='<b>PENDING</b> - no flammable class and no transport class may be asserted. The component flash point &minus;9 &deg;C is an indicative lower bound only; it is never a classification input.';
+    } else if(/pure MEK/.test(ef.src)){
+      note='Pure MEK: the substance flash point &minus;9 &deg;C applies (Tier A).';
+    } else {
+      note='Using the <b>measured</b> value '+ef.value+' &deg;C for composition '+esc(m.measuredFPFor||'')+' % MEK. Changing the composition invalidates this measurement.';
+    }
+    host.className='fp-box '+(pending?'pending':'ok');
+    host.innerHTML='<b>Measured mixture flash point</b> '+
+      '<input type="number" step="0.1" id="measuredFP" value="'+(m.measuredFP!=null?esc(String(m.measuredFP)):'')+'" placeholder="e.g. 24"> &deg;C '+
+      '<button type="button" class="ghost" id="fpApply">Record</button> '+
+      '<button type="button" class="ghost" id="fpClear">Clear</button>'+
+      '<div class="fp-note">'+note+'</div>';
+    var lbl=document.getElementById('mixflash-mix_mek_water');
+    if(lbl) lbl.textContent=mixtureFlashLabel(m)+' Â· '+m.state;
   }
 
   function renderClassify(){
@@ -2436,13 +3423,413 @@
       return '<div class="panel" style="margin-bottom:16px"><h3 style="font-size:16px;color:var(--navy);margin:0 0 8px">'+esc(m.name)+'</h3>'+
         '<p class="small-note" style="margin:0 0 8px">Concentrations: '+m.components.map(function(c,i){return esc(c.name)+' '+pcts[i].toFixed(2)+' %';}).join(' Â· ')+'</p>'+
         '<div style="overflow:auto"><table class="src"><thead><tr><th>Route</th><th>ATE_mix</th><th>Category</th><th>Working 100 / Î£(Ci/ATEi)</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
-        '<p class="sc-h" style="margin-top:10px">Flammable liquid (CLP 2.6.1)</p><div class="sc-contrib">Flash '+esc(String(m.flash))+' Â°C, initial BP '+esc(String(m.bp))+' Â°C'+(m.bpEstimated?' (estimated)':'')+' â†’ <b>Cat '+(d.flammable||'?')+'</b> (Cat 2 if FP < 23 Â°C and BP > 35 Â°C).</div>'+
+        '<p class="sc-h" style="margin-top:10px">Flammable liquid (CLP 2.6.1)</p><div class="sc-contrib">'+(function(){var ef=effectiveFlash(m);return ef.value==null?'Flash <b>PENDING - measured mixture flash point required</b>':('Flash '+esc(String(ef.value))+' '+(m.id==='mix_mek_water'?'C':'Â°C')+' ('+esc(ef.src)+')');})()+' , initial BP '+esc(String(m.bp))+' Â°C'+(m.bpEstimated?' (estimated)':'')+' â†’ <b>'+(d.pendingFlash?'PENDING':(d.flammable?'Cat '+d.flammable:'not classified'))+'</b>'+(d.pendingFlash?' - the component bound -9 Â°C is indicative only.':(d.flammable?' (Cat 2 if FP < 23 Â°C and BP > 35 Â°C).':'.'))+'</div>'+
         '<p class="sc-h" style="margin-top:10px">Health hazards (additivity + SCL)</p><ul style="font-size:12.2px;color:var(--ink-2);margin:0;padding-left:18px">'+health+'</ul>'+
-        '<p class="sc-h" style="margin-top:10px">Derived label</p><div class="sc-contrib"><b>Signal word:</b> '+d.signal+' Â· <b>Pictograms:</b> '+d.pictos.join(', ')+' Â· <b>H-codes:</b> '+d.h.join(', ')+'</div>'+
+        '<p class="sc-h" style="margin-top:10px">Derived label</p><div class="sc-contrib"><b>Signal word:</b> '+(d.signal||'None')+' Â· <b>Pictograms:</b> '+(d.pictos.join(', ')||'None')+' Â· <b>H-codes:</b> '+(d.h.join(', ')||'None')+(d.euh?' + '+d.euh:'')+'</div>'+
         (m.correct.method?'<p class="small-note" style="margin-top:8px"><b>Â§16 method note:</b> '+esc(m.correct.method)+'</p>':'')+
       '</div>';
     }).join('');
   }
+
+  /* =====================================================================
+     ACCURACY PATCH A1 - ENGINE 4: COMPARE & EXPLAIN
+     Component A alone / component B alone / resulting mixture, all 16
+     sections, a marker with a one-line rule/threshold reason, and the
+     severity ladder Not classified -> Warning -> Danger -> Danger + GHS06/GHS08.
+     ===================================================================== */
+  var DELTA_SECTIONS={
+    '1':'Identification','2':'Hazards identification','3':'Composition','4':'First aid',
+    '5':'Fire-fighting','6':'Accidental release','7':'Handling and storage','8':'Exposure controls',
+    '9':'Physical and chemical properties','10':'Stability and reactivity','11':'Toxicological information',
+    '12':'Ecological information','13':'Disposal','14':'Transport information','15':'Regulatory information','16':'Other information'
+  };
+  var DELTA_MARKERS=['unchanged','strengthened','weakened','added','removed','pending'];
+  function sevLabel(sev){ return sev>=3?'Danger + GHS06/GHS08':sev===2?'Danger':sev===1?'Warning':'Not classified'; }
+  function ladderHtml(sev, title, sub){
+    var steps=['Not classified','Warning','Danger','Danger + GHS06/GHS08'];
+    return '<div class="delta-ladder-card"><h4>'+esc(title)+'</h4><div class="ladder">'+steps.map(function(t,i){
+      return '<span class="ladder-step'+(i===sev?' active sev-'+i:'')+'">'+esc(t)+'</span>';
+    }).join('')+'</div><div class="delta-reason" style="margin-top:5px">'+esc(sub)+'</div></div>';
+  }
+  function compLabel(comp){
+    var f=compHazFlags(comp), bits=[];
+    if(/Flam\. Liq\./.test(comp.cls||'')) bits.push('Flam. Liq.');
+    if(f.eyeDam) bits.push('Eye Dam. 1'); else if(f.eyeIrrit) bits.push('Eye Irrit. 2');
+    if(f.stot1) bits.push('STOT SE 1'); else if(f.stot3) bits.push('STOT SE 3');
+    if(f.skinCorr) bits.push('Skin Corr. 1'); else if(f.skinIrrit) bits.push('Skin Irrit. 2');
+    if(f.acute123) bits.push('Acute Tox. 1-3'); else if(f.acute4) bits.push('Acute Tox. 4');
+    if(f.asp) bits.push('Asp. Tox. 1');
+    if(f.euh066) bits.push('EUH066');
+    return bits.length?bits.join(' - '):'Not classified';
+  }
+  function mixtureLabel(d){
+    var bits=[];
+    if(d.flammable) bits.push('Flam. Liq. '+d.flammable);
+    else if(d.pendingFlash) bits.push('flammable PENDING');
+    d.health.forEach(function(x){ bits.push(x.h==='EUH066'?'EUH066':x.cls); });
+    if(d.euh && bits.indexOf('EUH066')<0) bits.push('EUH066');
+    return bits.length?bits.join(' - '):'Not classified';
+  }
+  function componentDeltaState(comp){
+    var f=compHazFlags(comp), s={}, hsev=0, flam=/Flam\. Liq\./.test(comp.cls||'');
+    for(var n=1;n<=16;n++) s[String(n)]=0;
+    if(f.eyeDam||f.skinCorr) hsev=Math.max(hsev,2);
+    if(f.eyeIrrit||f.stot3||f.euh066) hsev=Math.max(hsev,1);
+    if(f.acute123||f.stot1||f.asp) hsev=Math.max(hsev,3);
+    if(f.acute4) hsev=Math.max(hsev,1);
+    var sev2=Math.max(hsev, flam?2:0);
+    s['2']=sev2; s['4']=hsev; s['11']=hsev;
+    s['5']=flam?2:0; s['7']=flam?2:0; s['9']=flam?2:0;
+    s['10']=f.waterReact?2:0;
+    s['12']=f.eyeIrrit?1:0;
+    s['14']=comp.cas==='78-93-3'?1:0;
+    s['8']=comp.cas==='78-93-3'?1:0;
+    return {sev:s, hsev:hsev, flam:flam, pending:{'8':(comp.cas==='78-93-3'&&!A1_TIERC.mekOel.confirmed)}};
+  }
+  function healthSums(m){
+    var p=mixPcts(m), o={eye:0,stot:0,euh:0};
+    m.components.forEach(function(c,i){
+      var cl=c.cls||'';
+      if(/Eye Irrit\. 2/.test(cl)) o.eye+=p[i];
+      if(/STOT SE 3/.test(cl)) o.stot+=p[i];
+      if(/EUH066/.test(cl)) o.euh+=p[i];
+    });
+    return o;
+  }
+  function mixtureDeltaState(m){
+    var d=deriveMixture(m), fa=mixtureFirstAid(m), s={}, hsev=0;
+    for(var n=1;n<=16;n++) s[String(n)]=0;
+    d.health.forEach(function(x){
+      if(x.h==='EUH066'||x.h==='H319'||x.h==='H336'||x.h==='H371') hsev=Math.max(hsev,1);
+      else hsev=Math.max(hsev,2);
+    });
+    [d.oral,d.dermal,d.vapour].forEach(function(a){ if(a.cat) hsev=Math.max(hsev,a.cat<=3?3:1); });
+    s['2']=Math.max(hsev,(d.flammable?(d.flammable<=2?2:1):0));
+    s['11']=hsev;
+    var maxRank=Math.max(fa.routes.skin.rank,fa.routes.eye.rank,fa.routes.inh.rank,fa.routes.ing.rank);
+    s['4']=maxRank>=5?2:maxRank>=3?1:0;
+    if(d.health.some(function(x){return x.h==='H370';})) s['4']=3;
+    s['5']=d.flammable?2:0; s['7']=d.flammable?2:0;
+    s['9']=d.flash!=null?2:0;
+    s['14']=d.pendingFlash?0:1;
+    s['8']=1;
+    return {sev:s, hsev:hsev, pending:{'2':false,'5':d.pendingFlash,'9':d.pendingFlash,'14':d.pendingFlash,'8':!A1_TIERC.mekOel.confirmed}, d:d, fa:fa};
+  }
+  function deltaMarker(no, A, B, M){
+    if(M.pending && M.pending[no]) return 'pending';
+    var base=Math.max(A.sev[no],B.sev[no]), mix=M.sev[no];
+    if(base===0&&mix===0) return 'unchanged';
+    if(base===0&&mix>0) return 'added';
+    if(base>0&&mix===0) return 'removed';
+    if(mix>base) return 'strengthened';
+    if(mix<base) return 'weakened';
+    return 'unchanged';
+  }
+  function deltaHealthMarker(no, A, B, M){
+    var base=Math.max(A.hsev,B.hsev), mix=M.hsev;
+    if(base===0&&mix===0) return 'unchanged';
+    if(base===0&&mix>0) return 'added';
+    if(base>0&&mix===0) return 'removed';
+    if(mix>base) return 'strengthened';
+    if(mix<base) return 'weakened';
+    return 'unchanged';
+  }
+  function deltaCell(no, S, ctx){
+    if(no==='2') return ctx.kind==='comp'?compLabel(ctx.comp):mixtureLabel(ctx.d);
+    if(no==='4'){
+      if(ctx.kind==='comp') return S.hsev?('Worst-case route: '+sevLabel(S.hsev)):'No special measures';
+      var fa=ctx.fa;
+      return 'Worst-case merge - eye '+(fa.eyeSum>=10?'MEK':'water')+', STOT SE 3 '+(fa.stot3Sum>=20?'kept':'removed')+', EUH066 '+(fa.euhSum>=10?'kept':'removed');
+    }
+    if(no==='8'){
+      if(ctx.kind==='comp') return ctx.comp.cas==='78-93-3'?'Tier C OEL (MEK)':'No OEL (N/A)';
+      return 'Tier C OEL (MEK) / no OEL (water)';
+    }
+    if(no==='9'){
+      if(ctx.kind==='comp') return ctx.comp.cas==='78-93-3'?'Flash point -9 C':'Not combustible';
+      return ctx.d.pendingFlash?'Flash point PENDING':('Flash point '+ctx.d.flash+' C');
+    }
+    if(no==='14'){
+      if(ctx.kind==='comp') return ctx.comp.cas==='78-93-3'?'UN 1193 - Class 3 - PG II':'Not dangerous goods';
+      return ctx.d.pendingFlash?'Transport PENDING':'Class 3 from measured FP';
+    }
+    if(no==='5'){
+      if(ctx.kind==='comp') return S.flam?'Flammable liquid':'Not combustible';
+      return ctx.d.pendingFlash?'Flammability PENDING':(ctx.d.flammable?'Flammable liquid Cat '+ctx.d.flammable:'Not flammable');
+    }
+    return S.sev[no]?'Affected':'No hazard state';
+  }
+  function deltaReason(no, marker, m, M){
+    var d=M.d, fa=M.fa, hs=healthSums(m), mekPct=mixPcts(m)[0];
+    if(no==='2'){
+      return 'MEK '+mekPct.toFixed(1)+' %: Eye Irrit. 2 '+(hs.eye>=10?'kept':'removed')+' ('+hs.eye.toFixed(1)+' % '+(hs.eye>=10?'>=':'<')+' 10 % SCL); STOT SE 3 '+(hs.stot>=20?'kept':'removed')+' ('+hs.stot.toFixed(1)+' % '+(hs.stot>=20?'>=':'<')+' 20 % SCL); EUH066 '+(hs.euh>=10?'kept':'removed')+' ('+hs.euh.toFixed(1)+' % '+(hs.euh>=10?'>=':'<')+' 10 %)'+(d.pendingFlash?'; flammable class PENDING measured FP (component bound -9 C)':'; flammable class from '+d.flashSrc)+'.';
+    }
+    if(no==='4'){
+      return 'MEK '+mekPct.toFixed(1)+' %: eye '+(fa.eyeSum>=10?'MEK text':'"no special measures"')+' ('+fa.eyeSum.toFixed(1)+' % '+(fa.eyeSum>=10?'>=':'<')+' 10 %); STOT SE 3 '+(fa.stot3Sum>=20?'kept':'removed')+' ('+fa.stot3Sum.toFixed(1)+' % '+(fa.stot3Sum>=20?'>=':'<')+' 20 %); EUH066 '+(fa.euhSum>=10?'kept':'removed')+' ('+fa.euhSum.toFixed(1)+' % '+(fa.euhSum>=10?'>=':'<')+' 10 %); ingestion worst-case rank '+fa.routes.ing.rank+(fa.waterReactive?'; water-reactive clause present':'')+'.';
+    }
+    if(no==='8') return 'MEK OELs are Tier C'+(A1_TIERC.mekOel.confirmed?' (confirmed)':' (quarantined until confirmed)')+'; water has no OEL. MEK limits are never copied from acetone or 2-heptanone.';
+    if(no==='9') return d.pendingFlash?'Flash point PENDING: a measured mixture value is required; the component bound -9 C is indicative only and never a classification input.':'Flash point '+d.flash+' C recorded from '+d.flashSrc+'.';
+    if(no==='5') return d.pendingFlash?'Flammability PENDING measured FP; MEK alone is Flam. Liq. 2.':'Flammable liquid Cat '+(d.flammable||'none')+'.';
+    if(no==='14') return d.pendingFlash?'Transport class PENDING measured FP; MEK alone is UN 1193 Class 3 PG II.':'Transport entry follows the measured flash point.';
+    if(no==='11') return 'Health effects by additivity with SCL; EUH066 is carried at >= 10 % and dropped below it.';
+    if(no==='10') return 'No water-reactive component in this mixture; the embedded-skin no-water clause is preserved whenever one is present.';
+    return 'Administrative section - the mixture does not change a hazard value here; the region pack can change the citation only.';
+  }
+  function deltaRule(no){
+    return {'2':'CLP 2.6.1 / 3.1 + SCL','4':'Section 4 worst-case merge','5':'CLP 2.6.1','8':'OEL authority','9':'CLP 2.6.1','11':'CLP 3.1 additivity','14':'UN Model Regulations'}[no]||'region pack';
+  }
+  function deltaRows(m){
+    var A=componentDeltaState(m.components[0]), B=componentDeltaState(m.components[1]), M=mixtureDeltaState(m);
+    var rows=[];
+    for(var n=1;n<=16;n++){
+      var no=String(n);
+      var marker=(no==='2')?deltaHealthMarker(no,A,B,M):deltaMarker(no,A,B,M);
+      rows.push({no:no, title:DELTA_SECTIONS[no], marker:marker,
+        a:deltaCell(no,A,{kind:'comp',comp:m.components[0]}),
+        b:deltaCell(no,B,{kind:'comp',comp:m.components[1]}),
+        mix:deltaCell(no,M,{kind:'mix',d:M.d,fa:M.fa}),
+        reason:deltaReason(no,marker,m,M), rule:deltaRule(no)});
+    }
+    return rows;
+  }
+  function maxSev(S){ return Math.min(3,Math.max(S.sev['2'],S.sev['4'],S.sev['11'])); }
+  function deltaMarkerLabel(marker){ return marker==='pending'?'PENDING INPUT':String(marker).toUpperCase(); }
+  function renderDelta(){
+    var sel=document.getElementById('deltaMixSel');
+    if(sel && !sel.options.length){
+      sel.innerHTML=MIXTURES.map(function(m){ return '<option value="'+m.id+'">'+esc(m.name)+'</option>'; }).join('');
+      sel.value='mix_mek_water';
+    }
+    var m=mixById(sel?sel.value:'mix_mek_water')||mixById('mix_mek_water');
+    var pcts=mixPcts(m), x=pcts[0];
+    var sl=document.getElementById('deltaSlider'); if(sl) sl.value=Math.round(x);
+    var lab=document.getElementById('deltaPct'); if(lab) lab.textContent=x.toFixed(1)+' / '+(100-x).toFixed(1)+' %';
+    var A=componentDeltaState(m.components[0]), B=componentDeltaState(m.components[1]), M=mixtureDeltaState(m);
+    var host=document.getElementById('deltaLadders');
+    if(host) host.innerHTML=ladderHtml(maxSev(A),m.components[0].name+' alone','Single component, 100 %')+
+      ladderHtml(maxSev(B),m.components[1].name+' alone','Single component, 100 %')+
+      ladderHtml(maxSev(M),'Resulting mixture',x.toFixed(1)+' / '+(100-x).toFixed(1)+' %');
+    var tb=document.getElementById('deltaTable');
+    if(tb) tb.innerHTML='<table class="delta"><thead><tr><th>Sec</th><th>Component A alone</th><th>Component B alone</th><th>Resulting mixture</th><th>Marker</th><th>Why (rule / threshold)</th></tr></thead><tbody>'+
+      deltaRows(m).map(function(r){
+        return '<tr><td class="dsec">'+r.no+'<br><small>'+esc(r.title)+'</small></td><td class="dval">'+esc(r.a)+'</td><td class="dval">'+esc(r.b)+'</td><td class="dval">'+esc(r.mix)+'</td><td><span class="marker '+r.marker+'">'+deltaMarkerLabel(r.marker)+'</span></td><td class="dwhy">'+esc(r.reason)+'<div class="delta-rule">'+esc(r.rule)+'</div></td></tr>';
+      }).join('')+'</tbody></table>';
+  }
+
+  /* =====================================================================
+     ACCURACY PATCH A1 - ENGINE 5: FIX RULES AND ACCEPTANCE TESTS
+     ===================================================================== */
+  var A1_REGIONS=['global','india','uk','france','us','de','es','ca'];
+  function recById(id){ for(var i=0;i<DATA.length;i++) if(DATA[i].id===id) return DATA[i]; return null; }
+  function withPcts(m,pcts,fn){
+    var old=(MIX_CONC[m.id]||[]).slice();
+    MIX_CONC[m.id]=pcts.slice();
+    try{ return fn(); } finally { MIX_CONC[m.id]=old; }
+  }
+  function sectionText(c,no){
+    var s=null; if(!c) return '';
+    c.sections.forEach(function(x){ if(String(x.no)===String(no)) s=x; });
+    return s?regionDefs(c,s).join('\n'):'';
+  }
+  function affirmativeBanned(text){
+    var t=String(text||''), bad=null, re=/(induce vomiting|faire vomir|erbrechen ausl|inducir el v[oó]mito)/gi, mm;
+    while((mm=re.exec(t))){
+      var pre=t.slice(Math.max(0,mm.index-18),mm.index).toLowerCase();
+      if(!/(not|no |ne pas|kein|nicht|pas )/.test(pre)) bad=mm[0];
+    }
+    if(/cupfuls? of milk|tasses? de lait|tassen milch|tazas de leche/i.test(t)) bad='milk';
+    return bad;
+  }
+  function fixRules(){
+    var R=[];
+    function add(id,title,status,evidence){ R.push({id:id,title:title,status:status,evidence:evidence}); }
+    var water=recById('water'), mek=recById('mek'), mix=recById('mix_mek_water'), m=mixById('mix_mek_water');
+    var all=[water,mek,mix].filter(Boolean);
+
+    /* FIX1 - untraceable Section 4 */
+    var untrace=[];
+    all.forEach(function(c){
+      var s4=null; c.sections.forEach(function(x){ if(x.no==='4') s4=x; });
+      subIds(c,s4).forEach(function(sid,i){
+        var e=provEntriesFor(c,'4',i);
+        if(!e.length||!e[0].source||!e[0].locator) untrace.push(sid);
+      });
+    });
+    add('FIX1','Untraceable Section 4',untrace.length?'FAIL':'PASS',untrace.length?'Missing provenance: '+untrace.join(', '):'Every Section 4 field has a source and an exact locator.');
+
+    /* FIX2 - hazard language on a non-classified entity */
+    var bad2=[];
+    A1_REGIONS.forEach(function(reg){
+      var fa=a1FirstAid('water',reg), t=[fa.inhalation,fa.skin,fa.eye,fa.ingestion,fa.symptoms,fa.medical].join(' ');
+      if(/(flammable|corrosive|toxic|inflammable|corrosif|toxique|entzundbar|atzend|giftig|inflamable|corrosivo|toxico)/i.test(t)||/H\d{3}/.test(t)) bad2.push(reg);
+    });
+    add('FIX2','Hazard language on a non-classified entity',bad2.length?'FAIL':'PASS',bad2.length?'Hazard claim in: '+bad2.join(', '):'Water text carries no hazard class, H/P code or flammable-solvent wording in any of the 8 regions.');
+
+    /* FIX3 - affirmative induce vomiting / milk */
+    var bad3=[];
+    A1_REGIONS.forEach(function(reg){
+      ['water','mek'].forEach(function(id){
+        var b=affirmativeBanned(Object.keys(a1FirstAid(id,reg)).map(function(k){return a1FirstAid(id,reg)[k];}).join(' '));
+        if(b) bad3.push(reg+'/'+id+': '+b);
+      });
+    });
+    [100,70,15,5].forEach(function(x){
+      var b=withPcts(m,[x,100-x],function(){ var fa=mixtureFirstAid(m).fa; return affirmativeBanned([fa.inhalation,fa.skin,fa.eye,fa.ingestion].join(' ')); });
+      if(b) bad3.push('mixture '+x+' %: '+b);
+    });
+    add('FIX3','Affirmative "induce vomiting" or milk',bad3.length?'FAIL':'PASS',bad3.length?bad3.join(' | '):'Only negated instructions ("do NOT induce vomiting") occur; no milk instruction.');
+
+    /* FIX4 - wrong physical-form P-code */
+    var bad4=[];
+    [water,mek].forEach(function(c){
+      if(!c) return;
+      ['4','8'].forEach(function(no){
+        var t=sectionText(c,no);
+        if(/dust mask|particulate (filter|respirator)|avoid dust/i.test(t)) bad4.push(c.id+' s'+no);
+      });
+    });
+    add('FIX4','Wrong physical-form P-code (dust advice on a liquid)',bad4.length?'FAIL':'PASS',bad4.length?'Dust instruction on a liquid: '+bad4.join(', '):'Liquids get vapour/eye/skin advice only; no dust-mask or particulate instruction appears for water or MEK.');
+
+    /* FIX5 - identical "not applicable" / "no data available" rendering */
+    var na=stateBadgeFor('Not applicable - nothing to look up'), nd=stateBadgeFor('No data available - not yet fetched');
+    add('FIX5','Identical "not applicable" / "no data available" rendering',(na&&nd&&na!==nd)?'PASS':'FAIL','Not applicable -> '+na+' ; no data available -> '+nd+' (distinct classes and wording).');
+
+    /* FIX6 - SDS generated when not required */
+    var bad6=A1_REGIONS.filter(function(reg){ return gateInfo({id:'water'},reg).required; });
+    var fiveClosed=withPcts(m,[5,95],function(){ return !sdsRequired({id:'mix_mek_water'}); });
+    add('FIX6','SDS generated when not required',(bad6.length||!fiveClosed)?'FAIL':'PASS',bad6.length?('Gate wrongly open in: '+bad6.join(', ')):('Gate closed for water in all 8 regions and for the 5 % MEK mixture; only the voluntary sheet is offered.'));
+
+    /* FIX7 - missing measured flash point */
+    var d7=deriveMixture(m), fpPending=(m.measuredFP==null);
+    var h225=d7.h.indexOf('H225')>=0;
+    if(fpPending) add('FIX7','Missing measured mixture flash point','BLOCKED','No H225 or H226 is emitted; flammable classification and transport are blocked until a measured FP is entered. Component bound -9 C is shown as indicative only.');
+    else add('FIX7','Missing measured mixture flash point','PASS','Measured FP '+m.measuredFP+' C recorded for '+m.measuredFPFor+' %; class Cat '+(d7.flammable||'none')+(h225?' (H225)':'')+'.');
+
+    /* FIX8 - alcohol-only RCRA exclusion on a non-alcohol */
+    var t13=m?mixSectionDef(m,'13'):'', mek13=sectionText(mek,'13');
+    var alcoholExcl=/aqueous solutions? <\s*24\s*%.*alcohol.*exclud/i.test(t13+' '+mek13);
+    add('FIX8','Alcohol-only RCRA <24 % exclusion applied to a ketone',alcoholExcl?'FAIL':'PASS',alcoholExcl?'The alcohol exclusion appears on a ketone record.':'Ketone records cite U159 and D001-by-measured-FP; the <24 % alcohol exclusion is absent.');
+
+    /* FIX9 - below-cut-off contributions */
+    var bad9=[];
+    [100,70,15,5].forEach(function(x){
+      withPcts(m,[x,100-x],function(){ healthClasses(m).forEach(function(h){ if(h.sum!=null && h.sum<h.threshold) bad9.push(x+' % '+h.h); }); });
+    });
+    add('FIX9','Below-cut-off contributions',bad9.length?'FAIL':'PASS',bad9.length?bad9.join(', '):'Every emitted class has Sum >= threshold (10 % eye / EUH066, 20 % STOT SE 3).');
+
+    /* FIX10 - missing provenance */
+    var missing10=[];
+    all.forEach(function(c){
+      c.sections.forEach(function(s){
+        subIds(c,s).forEach(function(sid,i){ if(!provEntriesFor(c,s.no,i).length) missing10.push(sid); });
+      });
+    });
+    add('FIX10','Missing provenance',missing10.length?'FAIL':'PASS',missing10.length?missing10.slice(0,8).join(', '):'Every field of water, MEK and the MEK/water mixture resolves to at least one provenance entry (explicit or Tier B fallback).');
+
+    /* FIX11 - Tier C exported */
+    var tcBlocked=!!tierCBlockedFor('mek');
+    add('FIX11','Tier C value exported as authoritative',(tcBlocked||A1_TIERC.mekOel.confirmed)?'PASS':'FAIL',
+      tcBlocked?'Tier C quarantine active: authoritative SDS export is blocked; the voluntary sheet may quote the MEK OELs with a quarantine note.':'MEK OELs confirmed by the user; the Tier C quarantine is lifted.');
+
+    /* FIX12 - region-altered clinical content */
+    var bad12=[];
+    ['water','mek'].forEach(function(id){
+      var en=a1FirstAid(id,'global');
+      var reqRinse=/rinse/i.test(en.eye), reqAir=/fresh air|not an expected/i.test(en.inhalation);
+      A1_REGIONS.forEach(function(reg){
+        var fa=a1FirstAid(id,reg), t=Object.keys(fa).map(function(k){return fa[k];}).join(' ');
+        var okV=!affirmativeBanned(t);
+        var okR=!reqRinse||/rinse|rincer|spulen|enjuagar/i.test(fa.eye);
+        var okA=!reqAir||/fresh air|air libre|frische luft|aire libre|not an expected|no especial|aucune mesure|keine besonderen|no se requieren/i.test(fa.inhalation);
+        var okN=A1_REGIONS.every(function(r2){ return t.indexOf(A1_REGION_PACK[r2].instrument)<0; });
+        if(!(okV&&okR&&okA&&okN)) bad12.push(reg+'/'+id);
+      });
+    });
+    add('FIX12','Region pack altered clinical first-aid content',bad12.length?'FAIL':'PASS',bad12.length?'Clinical content changed in: '+bad12.join(', '):'The English clinical fingerprint is preserved in all 8 regions; the region pack only selects language and citations.');
+
+    /* FIX13 - wrong Section 4 precedence */
+    var syn={id:'synth_prec',components:[{name:'Irritant',cas:'syn-a',pct:50,cls:'Skin Irrit. 2; Eye Irrit. 2'},{name:'Corrosive',cas:'syn-b',pct:50,cls:'Skin Corr. 1; Eye Dam. 1'}]};
+    var fs=mixtureFirstAid(syn).fa;
+    var ok13=/chemical burns/i.test(fs.skin)&&/immediately/i.test(fs.eye);
+    add('FIX13','Wrong Section 4 precedence',ok13?'PASS':'FAIL',ok13?'Skin Corr. 1 beats Skin Irrit. 2 and Eye Dam. 1 beats Eye Irrit. 2; the corrosive text wins and both sources are recorded.':'Precedence failed: the irritant text outranked the corrosive text.');
+
+    /* FIX14 - missing water-reactive clause */
+    var syn2={id:'synth_wr',components:[{name:'Carbide',cas:'syn-c',pct:50,cls:'Water-react. 1'},{name:'Solvent',cas:'syn-d',pct:50,cls:'Flam. Liq. 2'}]};
+    var wrText=mixtureFirstAid(syn2).fa.skin;
+    var ok14=/do NOT use water/i.test(wrText)&&/brush off/i.test(wrText);
+    add('FIX14','Missing water-reactive embedded-skin no-water clause',ok14?'PASS':'FAIL',ok14?'The no-water / brush-off clause is preserved when a water-reactive component is present.':'The water-reactive clause was lost in the merge.');
+
+    /* FIX15 - delta view missing marker or reason */
+    var rows=deltaRows(m), bad15=rows.filter(function(r){ return DELTA_MARKERS.indexOf(r.marker)<0||!r.reason||!r.rule; });
+    add('FIX15','Compare view missing a marker or reason',(rows.length===16&&!bad15.length)?'PASS':'FAIL',(rows.length===16&&!bad15.length)?'16 rows, each with a marker, a one-line reason and a rule code.':bad15.map(function(r){return r.no;}).join(', ')||'row count '+rows.length);
+
+    /* FIX16 - MEK OELs copied from acetone / 2-heptanone */
+    var mek8=sectionText(mek,'8');
+    var copied=/\b1000 ppm\b|\b500 ppm\b|\b50 ppm\b/.test(mek8);
+    var own=/200 ppm/.test(mek8)&&/300 ppm/.test(mek8)&&/acetone|2-heptanone/i.test(mek8);
+    add('FIX16','MEK OELs copied from acetone or 2-heptanone',(copied||!own)?'FAIL':'PASS',(copied||!own)?'The MEK Section 8 carries a foreign limit.':'MEK Section 8 carries MEK limits (200 ppm TWA / 300 ppm STEL) and explicitly refuses the acetone and 2-heptanone values.');
+
+    return R;
+  }
+  function acceptanceTests(){
+    var out=[], water=recById('water'), mek=recById('mek'), m=mixById('mix_mek_water');
+    /* A1 - water alone in all eight regions */
+    A1_REGIONS.forEach(function(reg){
+      var g=gateInfo({id:'water'},reg), fa=a1FirstAid('water',reg);
+      var t=[fa.inhalation,fa.skin,fa.eye,fa.ingestion,fa.symptoms,fa.medical].join(' ');
+      var haz=/(flammable|corrosive|toxic|inflammable|corrosif|toxique|entzundbar|atzend|giftig|inflamable|corrosivo|toxico)/i.test(t);
+      out.push({id:'A1',label:'Water alone - '+reg,pass:(!g.required&&!haz),detail:g.instrument+' - '+(g.required?'SDS required':'no SDS required')+(haz?' - hazard language found':' - no hazard language')});
+    });
+    /* A2 - MEK alone */
+    var mek8=sectionText(mek,'8'), faM=a1FirstAid('mek','global');
+    var a2=/Flam\. Liq\. 2/.test(A1_PROFILE.mek.classification.cls)&&A1_PROFILE.mek.transport.indexOf('UN 1193')>=0&&
+      /do NOT induce vomiting/i.test(faM.ingestion)&&/200 ppm/.test(mek8)&&!/\b1000 ppm\b|\b500 ppm\b|\b50 ppm\b/.test(mek8);
+    out.push({id:'A2',label:'MEK alone - Annex VI entry, UN 1193, MEK-specific first aid, MEK-only OELs',pass:a2,detail:a2?'Flam. Liq. 2 / Eye Irrit. 2 / STOT SE 3 / EUH066; FP -9 C; OELs Tier C and distinct from acetone / 2-heptanone.':'A MEK value is missing or copied from another ketone.'});
+    /* A3 - MEK 70 / water 30 blocked on measured FP */
+    var oldFP=m.measuredFP, oldFor=m.measuredFPFor; m.measuredFP=null; m.measuredFPFor=null;
+    var a3=withPcts(m,[70,30],function(){
+      var d=deriveMixture(m), hs=healthClasses(m);
+      return {pending:!!d.pendingFlash, noH225:d.h.indexOf('H225')<0,
+        eye:hs.some(function(x){return x.h==='H319';}), stot:hs.some(function(x){return x.h==='H336';}), euh:hs.some(function(x){return x.h==='EUH066';}),
+        blocked:sdsBlocks(recById('mix_mek_water')).indexOf('Measured mixture flash point missing')>=0};
+    });
+    m.measuredFP=oldFP; m.measuredFPFor=oldFor;
+    out.push({id:'A3',label:'MEK 70 / water 30 - blocked on the measured flash point',pass:(a3.pending&&a3.noH225&&a3.eye&&a3.stot&&a3.euh&&a3.blocked),
+      detail:'pending='+a3.pending+', H225 emitted='+(!a3.noH225)+', Eye Irrit. 2='+a3.eye+', STOT SE 3='+a3.stot+', EUH066='+a3.euh+', export blocked='+a3.blocked+'.'});
+    /* A4 - slider crossings at 20 %, 10 %, 5 % */
+    m.measuredFP=null; m.measuredFPFor=null;
+    function at(x){
+      return withPcts(m,[x,100-x],function(){
+        var hs=healthClasses(m);
+        return {eye:hs.some(function(h){return h.h==='H319';}), stot:hs.some(function(h){return h.h==='H336';}), euh:hs.some(function(h){return h.h==='EUH066';}),
+          reason:deltaRows(m).filter(function(r){return r.no==='2';})[0].reason};
+      });
+    }
+    var t201=at(20.1), t199=at(19.9), t101=at(10.1), t99=at(9.9), t5=at(5), t4=at(4.9);
+    m.measuredFP=oldFP; m.measuredFPFor=oldFor;
+    var a4=t201.stot&&!t199.stot&&t101.eye&&t101.euh&&!t99.eye&&!t99.euh&&!t5.stot&&!t5.eye&&/20 %/.test(t199.reason)&&/10 %/.test(t99.reason);
+    out.push({id:'A4',label:'Slider crossings at 20 %, 10 %, 5 % update Section 2 / 4 and are cited',pass:a4,
+      detail:'20 %: STOT SE 3 '+(t201.stot?'kept at 20.1':'removed at 19.9')+'; 10 %: Eye Irrit. 2 / EUH066 '+(t101.eye&&t101.euh?'kept at 10.1':'lost')+' -> '+(t99.eye?'kept':'removed')+' at 9.9; 5 %: all health classes '+(t5.eye||t5.stot?'still present':'removed')+'.'});
+    /* A5 - 5 % MEK fully declassified */
+    var a5=withPcts(m,[5,95],function(){ var d=deriveMixture(m); return {h:d.health.length===0, noDanger:d.signal!=='Danger', noPictos:d.pictos.length===0, gateClosed:!sdsRequired({id:'mix_mek_water'})}; });
+    out.push({id:'A5',label:'MEK 5 / water 95 - fully declassified, gate closed',pass:(a5.h&&a5.noDanger&&a5.noPictos&&a5.gateClosed),
+      detail:'health classes='+(a5.h?'none':'present')+', signal not Danger='+a5.noDanger+', pictograms='+(a5.noPictos?'none':'present')+', SDS gate closed='+a5.gateClosed+'.'});
+    return out;
+  }
+  function renderAccuracy(){
+    var fp=document.getElementById('fixPanel');
+    if(fp) fp.innerHTML=fixRules().map(function(r){
+      var cls=r.status==='PASS'?'ok':r.status==='FAIL'?'miss':'extra';
+      return '<div class="check-row"><span class="flag '+cls+'">'+r.id+' '+r.status+'</span><div><div class="msg"><b>'+esc(r.title)+'</b></div><div class="fix fix-evidence">'+esc(r.evidence)+'</div></div></div>';
+    }).join('');
+    var ap=document.getElementById('acceptPanel');
+    if(ap) ap.innerHTML=acceptanceTests().map(function(t){
+      return '<div class="check-row"><span class="flag '+(t.pass?'ok':'miss')+'">'+(t.pass?'PASS':'FAIL')+'</span><div><div class="msg"><b>'+esc(t.id)+'</b> '+esc(t.label)+'</div><div class="fix fix-evidence">'+esc(t.detail)+'</div></div></div>';
+    }).join('');
+  }
+  window.__A1={deriveMixture:deriveMixture, mixtureFirstAid:mixtureFirstAid, healthClasses:healthClasses,
+    fixRules:fixRules, acceptanceTests:acceptanceTests, sdsRequired:sdsRequired, gateInfo:gateInfo,
+    deltaRows:deltaRows, setMeasuredFP:setMeasuredFP, profileDefs:profileDefs, provEntriesFor:provEntriesFor};
 
   /* ---------------- rendering ---------------- */
   function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
@@ -2488,6 +3875,7 @@
         var defs=regionDefs(c,s);
         var subArr=(subs(s.no)||[]).map(function(lbl,i){
           return '<div class="field"><div class="lab"><span>'+esc(lbl)+'</span><em>- input value</em></div>'+
+            '<div class="field-meta" data-prov="'+fid+'-'+(i+1)+'">'+stateBadgeFor(defs[i]||'')+provForField(c,s.no,i)+'</div>'+
             '<textarea id="'+fid+'-'+(i+1)+'" data-default="'+esc(defs[i]||'')+'">'+esc(defs[i]||'')+'</textarea></div>';
         }).join('');
         sections+='<div class="section" id="wrap-'+fid+'">'+
@@ -2678,7 +4066,8 @@
   }
 
   /* ---------------- PDF ---------------- */
-  function buildPdf(){
+  function buildPdf(mode){
+    var MODE=mode||'sds';
     var J=(window.jspdf&&window.jspdf.jsPDF)||window.jsPDF;
     if(!J) return null;
     var d=new J({unit:'mm',format:'a4',compress:true}),
@@ -2687,8 +4076,14 @@
 
     function hdr(){
       var m=REGION_META[REGION];
-      d.setFont('helvetica','bold'); d.setFontSize(8.6); d.setTextColor(NAVY[0],NAVY[1],NAVY[2]);
-      d.text('SAFETY DATA SHEET  |  SECTIONS 1-16  |  '+m.label.toUpperCase(),ML,9);
+      d.setFont('helvetica','bold'); d.setFontSize(8.6);
+      if(MODE==='voluntary'){
+        d.setTextColor(180,35,24);
+        d.text('PRODUCT INFORMATION SHEET  |  VOLUNTARY  |  NOT A SAFETY DATA SHEET  |  '+m.label.toUpperCase(),ML,9);
+      } else {
+        d.setTextColor(NAVY[0],NAVY[1],NAVY[2]);
+        d.text('SAFETY DATA SHEET  |  SECTIONS 1-16  |  '+m.label.toUpperCase(),ML,9);
+      }
       d.setFont('helvetica','normal'); d.setFontSize(7.0); d.setTextColor(GREY[0],GREY[1],GREY[2]);
       d.text(m.lang+'  |  input values only',W-MR,9,{align:'right'});
       d.setDrawColor(LINE[0],LINE[1],LINE[2]); d.setLineWidth(.2);
@@ -2737,6 +4132,23 @@
     }
 
     hdr();
+    if(MODE==='voluntary'){
+      var anyReq=DATA.some(function(c){ return EXPORT[c.id] && sdsRequired(c); });
+      var volText=anyReq
+        ? 'An SDS is required for at least one exported record, but the export gate is not cleared (measured value missing or Tier C data quarantined). This voluntary sheet is a preview only - it is not an SDS and must not be used as one.'
+        : 'No SDS is legally required for this product in '+REGION_META[REGION].label+'. This sheet is voluntary and does not replace an SDS.';
+      d.setFont('helvetica','normal'); d.setFontSize(7.2);
+      var vlines=d.splitTextToSize(clean(volText),CW-7);
+      var vh=9+vlines.length*3.2;
+      need(vh+4);
+      d.setFillColor(254,243,242); d.setDrawColor(253,162,155);
+      d.roundedRect(ML,y,CW,vh,1.5,1.5,'FD');
+      d.setFont('helvetica','bold'); d.setFontSize(8.4); d.setTextColor(180,35,24);
+      d.text('VOLUNTARY PRODUCT INFORMATION SHEET - NOT AN SDS',ML+3.5,y+4.8);
+      d.setFont('helvetica','normal'); d.setFontSize(7.2);
+      vlines.forEach(function(l,i){ d.text(l,ML+3.5,y+8.4+i*3.1); });
+      y+=vh+3;
+    }
     var firstChem=true, wrote=0;
     DATA.forEach(function(c){
       if(!EXPORT[c.id]) return;
@@ -2789,12 +4201,13 @@
       /* page-1 title/subtitle - wrapped to the left of the GHS block */
       var colW=G.x0-ML-8;
       d.setFont('helvetica','bold'); d.setFontSize(18); d.setTextColor(NAVY[0],NAVY[1],NAVY[2]);
-      d.splitTextToSize('SDS Sections 1-16 - '+clean(c.short),colW).forEach(function(l){
+      d.splitTextToSize((MODE==='voluntary'?'PRODUCT INFORMATION SHEET - ':'SDS Sections 1-16 - ')+clean(c.short),colW).forEach(function(l){
         need(9); d.text(l,ML,y+7); y+=8;
       });
       y+=3;
       d.setFont('helvetica','normal'); d.setFontSize(9.2); d.setTextColor(GREY[0],GREY[1],GREY[2]);
-      d.splitTextToSize(clean(c.cas+'  |  CID '+c.cid+'  |  '+c.signal+'  |  '+c.pictos.join(' + ')),colW).forEach(function(l){
+      var subBits=[c.cas,'CID '+c.cid,c.signal||'Not classified',c.pictos.length?c.pictos.join(' + '):'no pictograms'];
+      d.splitTextToSize(clean(subBits.join('  |  ')),colW).forEach(function(l){
         need(6); d.text(l,ML,y+3); y+=5;
       });
       if(y<G.bottom+3) y=G.bottom+3;
@@ -2835,6 +4248,7 @@
       d.setFont('helvetica','normal'); d.setFontSize(6.8); d.setTextColor(GREY[0],GREY[1],GREY[2]);
       d.text('Input values only - source evidence is kept in the HTML form, not printed here',ML,H-8.5);
       var footNote='Region: '+REGION_META[REGION].label+'  |  '+REGION_META[REGION].basis;
+      if(MODE==='voluntary') footNote='VOLUNTARY - NOT AN SDS  |  '+footNote;
       if(REGION==='uk') footNote+='  |  GB only - not for NI/EU';
       if(REGION==='ca') footNote+='  |  Bilingual EN+FR required';
       d.text(clean(footNote),ML,H-5.2);
@@ -2843,24 +4257,37 @@
     return d;
   }
 
-  function doSave(){
-    var b=document.getElementById('btnPdf'), old=b.innerHTML;
-    /* 2026 currency gate: block non-conforming exports unless overridden */
-    var blocks = [];
-    DATA.filter(function(c){return EXPORT[c.id];}).forEach(function(c){ gateBlocks(c).forEach(function(x){ blocks.push(x); }); });
-    if(blocks.length && !GATE_OVERRIDE){
-      b.innerHTML='Blocked: 2026 currency gate';
+  function doSave(mode){
+    mode=mode||'sds'; EXPORT_MODE=mode;
+    var b=document.getElementById('btnPdf'), old=b?b.innerHTML:'';
+    var exported=DATA.filter(function(c){return EXPORT[c.id];});
+    var a1=[], blocks=[];
+    if(mode==='sds'){
+      exported.forEach(function(c){ sdsBlocks(c).forEach(function(x){ a1.push(c.short+': '+x); }); });
+      exported.forEach(function(c){ gateBlocks(c).forEach(function(x){ blocks.push(x); }); });
+    }
+    if(mode==='sds' && a1.length){
+      if(b) b.innerHTML='Blocked: SDS gate';
+      var st0=document.getElementById('status');
+      if(st0) st0.textContent='SDS export blocked - '+a1.join('; ')+' Use the voluntary information sheet instead.';
+      setTimeout(function(){ if(b) b.innerHTML=old; },2600);
+      return;
+    }
+    /* 2026 currency gate: block non-conforming SDS exports unless overridden */
+    if(mode==='sds' && blocks.length && !GATE_OVERRIDE){
+      if(b) b.innerHTML='Blocked: 2026 currency gate';
       var st=document.getElementById('status');
       if(st) st.textContent='Export blocked - '+blocks[0];
-      setTimeout(function(){ b.innerHTML=old; },2600);
+      setTimeout(function(){ if(b) b.innerHTML=old; },2600);
       return;
     }
     try {
-      var d=buildPdf();
+      var d=buildPdf(mode);
       if(!d) throw new Error('jsPDF unavailable');
-      d.save('SDS_Sections1-16_ThreeChemicals_'+REGION+'.pdf'); b.innerHTML='Downloaded';
-    } catch(e){ b.innerHTML='Export failed'; }
-    setTimeout(function(){ b.innerHTML=old; },2200);
+      d.save(mode==='voluntary'?'Voluntary_Product_Information_Sheet_'+REGION+'.pdf':'SDS_Sections1-16_ThreeChemicals_'+REGION+'.pdf');
+      if(b) b.innerHTML='Downloaded';
+    } catch(e){ if(b) b.innerHTML='Export failed'; }
+    setTimeout(function(){ if(b) b.innerHTML=old; },2200);
   }
   function gateBlocks(c){
     var out=[];
@@ -2877,7 +4304,8 @@
     return found;
   }
 
-  function download(){
+  function download(mode){
+    mode=mode||'sds';
     loadPictos();
     /* Never emit a blank PDF: if no selected record has values, fall back to
        the record on screen, then to the first record that has values. */
@@ -2903,12 +4331,12 @@
     });
     var keys=Object.keys(need);
     var ready=function(){ return keys.every(function(k){ return !!PICTO[k]; }); };
-    if(ready()){ doSave(); return; }
+    if(ready()){ doSave(mode); return; }
     var b=document.getElementById('btnPdf');
-    b.innerHTML='Preparing artwork...';
+    if(b) b.innerHTML='Preparing artwork...';
     var tries=0;
     (function poll(){
-      if(ready()||tries++>20){ doSave(); return; }
+      if(ready()||tries++>20){ doSave(mode); return; }
       setTimeout(poll,100);
     })();
   }
@@ -2917,6 +4345,7 @@
   var hadSaved=false;
   try{ hadSaved=!!localStorage.getItem(STORE+':'+REGION); }catch(e){}
   loadRegionVals();
+  ensureAccuracyRecords();          /* A1 water + MEK profiles, before the first render */
   try{ var savedRegion=localStorage.getItem('sds_region'); if(savedRegion&&REGION_META[savedRegion]) REGION=savedRegion; }catch(e){}
   document.querySelectorAll('.reg-btn').forEach(function(b){ b.classList.toggle('active',b.dataset.reg===REGION); });
   refreshMixtureDefs();
@@ -2929,6 +4358,7 @@
     setScope('mel'); /* default: one chemical only - Melamine */
   }
   if(REGION!=='global'){ var sv=REGION_VALS[REGION]; if(sv){ fieldIds().forEach(function(id){ var el=document.getElementById(id); if(el&&sv[id]!=null) el.value=sv[id]; }); } }
+  refreshA1StaticFields();
   updateRegionBanner();
   renderTimeline();
   renderCompliance();
@@ -2988,6 +4418,7 @@
     var cur=currentScope();
     if(cur!=='all'&&cur!=='custom'&&cur!==id){ setScope(id); }
     growAll();
+    if(typeof updateGateUI==='function') updateGateUI();
   }
 
   function buildSecNav(){
@@ -3013,6 +4444,9 @@
   showChem(DATA[0].id);
   setSelectValue('scopeSel','mel');
   buildSecNav();
+  updateGateUI();
+  renderDelta();
+  renderAccuracy();
   document.getElementById('chemSel').addEventListener('change',function(){ showChem(this.value); });
   document.getElementById('scopeSel').addEventListener('change',function(){ setScope(this.value); });
   document.getElementById('scopeTab').addEventListener('click',function(){
@@ -3047,12 +4481,48 @@
     renderCompliance();
   });
   var revEl=document.getElementById('revDate'); if(revEl) revEl.addEventListener('change',checkStaleness);
+  function refreshA1AfterComposition(m){
+    if(m && m.id==='mix_mek_water'){
+      invalidateMeasuredFP(m);          /* composition change invalidates a measured FP */
+      refreshMixtureDefs();
+      refreshMekWaterFields();          /* textareas + provenance chips */
+      updateFpBox();
+      updateGateUI();
+      renderAccuracy();
+      save();
+    }
+    renderClassify();
+    renderDelta();
+  }
   document.addEventListener('input',function(e){
     var sl=e.target.closest('input[type="range"][data-mix]'); if(!sl) return;
     var m=mixById(sl.dataset.mix), i=+sl.dataset.comp; if(!m) return;
     MIX_CONC[m.id][i]=+sl.value;
     var lab=document.getElementById('pct-'+m.id+'-'+i); if(lab) lab.textContent=(+sl.value).toFixed(2)+' %';
-    renderClassify();
+    refreshA1AfterComposition(m);
+  });
+  /* Compare & Explain live slider - drives the same composition state */
+  (function(){
+    var dsl=document.getElementById('deltaSlider');
+    if(dsl) dsl.addEventListener('input',function(){
+      var sel=document.getElementById('deltaMixSel');
+      var m=mixById(sel&&sel.value?sel.value:'mix_mek_water'); if(!m) return;
+      if(m.components.length!==2) return;
+      var x=+this.value;
+      MIX_CONC[m.id]=[x,100-x];
+      var lab=document.getElementById('deltaPct'); if(lab) lab.textContent=(+x).toFixed(1)+' / '+(100-x).toFixed(1)+' %';
+      refreshA1AfterComposition(m);
+    });
+    var dms=document.getElementById('deltaMixSel');
+    if(dms) dms.addEventListener('change',function(){ renderDelta(); });
+  })();
+  /* measured flash point: explicit Record / Clear, and change on blur */
+  document.addEventListener('click',function(e){
+    if(e.target&&e.target.id==='fpApply'){ var inp=document.getElementById('measuredFP'); setMeasuredFP(inp?inp.value:null); }
+    else if(e.target&&e.target.id==='fpClear'){ setMeasuredFP(null); }
+  });
+  document.addEventListener('change',function(e){
+    if(e.target&&e.target.id==='measuredFP') setMeasuredFP(e.target.value);
   });
   /* ---- navigation bar: switch between form and reference views ---- */
   document.getElementById('navbar').addEventListener('click',function(e){
@@ -3065,7 +4535,9 @@
     window.scrollTo(0,0);
   });
 
-  document.getElementById('btnPdf').addEventListener('click',download);
+  document.getElementById('btnPdf').addEventListener('click',function(){ download('sds'); });
+  var bv=document.getElementById('btnVoluntary');
+  if(bv) bv.addEventListener('click',function(){ download('voluntary'); });
   document.getElementById('btnPrint').addEventListener('click',function(){ window.print(); });
 })();
 </script>

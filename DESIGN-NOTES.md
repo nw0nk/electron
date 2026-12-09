@@ -141,3 +141,64 @@ A second, composition-driven tool built on the same design system but with a dif
 - **Two PDF outputs** (clean SDS + audit report) both gated by validation; jsPDF 2.5.x UMD from CDN.
 - **US trade-secret mode** displays HCS 2024 bands (0.1–1, 1–5, 5–10, 10–30, 30–60, 60–100%) with upper-bound classification.
 - **Demo blends** recompute auto identity from the new composition, preserve manual identity fields, and set `stale=true` to trigger DYN5.
+
+---
+
+## 10. Accuracy Patch A1 (`SDS_Sections1-16_ChemicalsAndMixtures.html`)
+
+The static 16-section tool gained a substance-accuracy layer rather than a rebuild. Everything stays
+in the single HTML file plus `sds-theme.css`.
+
+### 10.1 Data model
+
+- `mix_mek_water` is a demonstration mixture with a deliberately absent `flash`; `measuredFP` and
+  `measuredFPFor` live on the record. Any composition change clears them.
+- `A1_REGION_PACK` holds eight region packs (global, India, UK, France, US, Germany, Spain, Canada).
+  A pack may change citations, emergency route, language, OEL authority, waste system and the
+  Section 15 block. It must never change clinical first-aid content, thresholds or H/P codes.
+- `A1_FIRST_AID` is the canonical English clinical fingerprint (FIX12); French/German/Spanish
+  translations are semantic equivalents, so switching regions changes language and citation only.
+- `A1_PROFILE` defines water and MEK identities, classifications, OELs, transport and legal reasons.
+  `ensureAccuracyRecords()` registers them before the first render and seeds EXPORT/FILTER defaults.
+
+### 10.2 Legal gate
+
+`sdsRequired()` is driven by `recordHazardSummary()` (classification, mixture derivation, pending
+flash). A non-hazardous record closes the gate with the region's instrument and article. The closed
+state renders a banner, a visually distinct voluntary sheet path and a disabled "Generate compliant
+SDS (blocked - not required)" button. `sdsBlocks()` collects every blocking reason: not required,
+pending measured flash point, and Tier C quarantine. The button and status list all reasons, and
+`window.print()`/browser save remain the only non-gated output.
+
+### 10.3 First aid
+
+`A1_COMP_FA` stores per-component, per-route text keyed by CAS. `mixtureFirstAid()` resolves each
+route to the highest-precedence component that actually contributes at the current concentration;
+below every cut-off it uses neutral rank-1 text (`rankRouteText`), never another substance's words.
+Ties keep the winning component and both sources are reported. The eye merge appends only the
+P305+P351+P338 / P337+P313 pointer; it does not duplicate a rinse instruction.
+
+### 10.4 Provenance
+
+`PROV_MAP` gives explicit entries (source, locator, tier, date, kind, rule, formula) for A1 profile
+and mixture fields. `provEntriesFor()` resolves explicit entries first, then profile defaults,
+mixture fallbacks, and finally a Tier B legacy fallback so pre-A1 records remain exportable.
+`provChipMarkup()` renders the chip/panel and reports the worst tier when several sources merge.
+Tier C values are quarantined by `tierCBlockedFor()` until `confirmTierC()`.
+
+### 10.5 Compare & Explain
+
+`DELTA_SECTIONS` enumerates the 16 sections. `deltaRows(m)` builds three states (A alone, B alone,
+resulting mixture) with `deltaMarker()` and a severity ladder from `maxSev()`. Pending measured
+flash point renders as `PENDING INPUT`, never as an invented class. The live slider mutates the same
+`MIX_CONC` state as the form sliders, so Section 2, Section 4, the provenance chips and the export
+gate stay consistent.
+
+### 10.6 Validation
+
+`fixRules()` implements FIX1-FIX16 (untraceable Section 4, template leakage, water hazard wording,
+affirmative vomiting/milk, dust-on-liquid, vapour-on-powder, missing provenance, Tier C export,
+measured-flash gate, RCRA ketone check, region-clinical invariance, cut-off contributions,
+precedence ties, label consistency). `acceptanceTests()` runs A1-A5: water in all eight regions,
+MEK alone, the 70/30 blocked mixture, measured flash point classification, and slider crossings.
+`renderAccuracy()` displays both lists; the same functions are exposed at `window.__A1`.

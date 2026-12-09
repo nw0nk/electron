@@ -54,3 +54,21 @@ python -m http.server 8765
 
 - Source PDFs (audited SDSs and the CPCB law series) are intentionally **not** committed (see `.gitignore`).
 - The tools are study/authoring aids, not legal advice. Always verify against the current official text.
+
+---
+
+## Accuracy Patch A1 - substance-specific first aid, legal gate and delta view
+
+The Chemicals & Mixtures tool now carries an accuracy layer for the reference records
+**Water (7732-18-5)** and **Butanone / MEK (78-93-3)**, plus the **MEK / water dilution series**:
+
+- **Legal SDS-required gate.** Water is not classified, has no OEL and is not regulated for transport, so the gate closes with a region-specific citation: EU REACH Art. 31, UK REACH SI 2019/758, US 29 CFR 1910.1200, Canada HPA + HPR SOR/2015-17 as amended by SOR/2022-272, India MSIHC 1989 Schedule 9 + BIS IS 17889:2022. A closed gate offers a *voluntary product information sheet* only - visually distinct from an SDS, never carrying fabricated classification, H/P codes or first aid.
+- **Substance-specific Section 4.** Resolution order: supplier SDS Section 4 > ICSC > CAMEO/NIOSH/ATSDR > rule-derived from the record's own classification > "No data available". Water gets route-appropriate "no special measures" text; MEK gets ketone-specific first aid. Lower tiers never overwrite higher ones.
+- **Mixture Section 4 worst-case merge.** Per route, the highest-precedence component contributes its own text; ties record both sources. Skin Corr. 1 beats Skin Irrit. 2, Eye Dam. 1 beats Eye Irrit. 2, Acute Tox. 1/2/3 keeps the treatment note, STOT SE 1 keeps the target organ, Asp. Tox. 1 keeps the aspiration warning, and the water-reactive embedded-skin no-water clause is preserved. No averaging.
+- **Only components above their cut-off contribute.** The MEK/water ladder (100 %, 70/30, 15/85, 5/95) shows classification and Section 4 transitions at the CLP thresholds (Eye Irrit. 10 %, STOT SE 3 20 %, EUH066 10 %).
+- **Measured flash point gate.** No flammable class or transport class is asserted for the mixture until a *measured* mixture flash point is entered. The component value (-9 C) is shown only as an indicative bound, never as a classification input. Changing composition invalidates the measurement. The alcohol-specific RCRA <24 % exclusion is never applied to a ketone.
+- **Provenance chips on every field.** Each field exposes a panel with source name, exact locator, tier A/B/C, access/revision date, the rule in plain language plus its formula, and a source-kind label (GHS/CLP rule, harmonised entry, supplier SDS, national authority, safety card, measured value). Tier C values (MEK OELs) are quarantined and block authoritative SDS export until confirmed.
+- **Compare & Explain view.** For any two-component mixture: Component A alone / Component B alone / Resulting mixture across all 16 sections, with UNCHANGED / STRENGTHENED / WEAKENED / ADDED / REMOVED / PENDING INPUT markers, a one-line rule or threshold reason, the severity ladder (Not classified -> Warning -> Danger -> Danger + GHS06/GHS08) and a live composition slider.
+- **Validation.** FIX1-FIX16 and acceptance tests A1-A5 are visible in the **Accuracy A1** view; the same checks are exposed at `window.__A1.fixRules()` and `window.__A1.acceptanceTests()`.
+
+All A1 records are engine-derived: saved textareas cannot override the current classification, gate or clinical first-aid text after reload or a region switch.
