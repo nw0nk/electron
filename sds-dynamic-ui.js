@@ -624,6 +624,7 @@
         '<div class="prov-row"><b>Source</b><span>' + esc(p.source || '—') + '</span></div>' +
         '<div class="prov-row"><b>Locator</b><span>' + esc(p.locator || '—') + '</span></div>' +
         '<div class="prov-row"><b>Tier</b><span>' + esc(p.tier || 'B') + ' · ' + esc(p.kind || 'record') + ' · accessed/revision ' + esc(p.date || D.A1_ACCESSED || D.today()) + '</span></div>' +
+        (p.ruleId ? '<div class="prov-row"><b>Rule ID</b><span><code>' + esc(p.ruleId) + '</code></span></div>' : '') +
         (p.rule ? '<div class="prov-rule"><div class="prov-row"><b>Rule</b><span>' + esc(p.rule) + '</span></div>' : '') +
         (p.formula ? '<div class="prov-row"><b>Formula</b><span><code>' + esc(p.formula) + '</code></span></div>' : '') +
         (p.rule ? '</div>' : '') +
@@ -653,12 +654,21 @@
     var xref = '';
     if (f.derives && f.derives.length) xref += f.derives.map(function (x) { return '<span>derives: ' + esc(x) + '</span>'; }).join('');
     if (f.feeds && f.feeds.length) xref += f.feeds.map(function (x) { return '<span>feeds §' + esc(x) + '</span>'; }).join('');
+    var hint = f.hint ? '<div class="field-hint"><b>Hint:</b> ' + esc(f.hint) + '</div>' : '';
+    var suggest = '';
+    if (f.active && f.suggest && f.suggest.length) {
+      suggest = '<div class="field-suggest"><span>Standard text:</span>' +
+        f.suggest.map(function (s, i) {
+          return '<button class="btn-ghost btn-xs" type="button" data-suggest="' + sec.no + ':' + f.id + ':' + i + '">' + esc(s) + '</button>';
+        }).join('') + '</div>';
+    }
     return '<div class="field-block' + (f.missing ? ' field-missing' : '') + (!f.active ? ' field-inactive' : '') + '" id="fldwrap-' + sec.no + '-' + f.id + '">' +
       '<div class="field-head"><label for="fld-' + sec.no + '-' + f.id + '">' + esc(f.label) + '</label>' + chips +
       '<span class="why"><button class="btn-ghost btn-xs" type="button" data-inspect="' + sec.no + ':' + f.id + '">Why this field</button></span></div>' +
       '<div class="field-meta">' + provDetails(sec, f) + '</div>' +
       (f.reason ? '<div class="field-reason">' + esc(f.reason) + (f.requiredIf ? ' <b>Required if:</b> ' + esc(f.requiredIf) + '.' : '') + '</div>' : '') +
-      '<div class="field-input">' + fieldInputHtml(sec.no, f) + '</div>' +
+      hint +
+      '<div class="field-input">' + suggest + fieldInputHtml(sec.no, f) + '</div>' +
       (tools || xref ? '<div class="field-tools">' + tools + (xref ? '<span class="xref">' + xref + '</span>' : '') + '</div>' : '') +
       '</div>';
   }
@@ -1158,7 +1168,16 @@
 
   /* ---------------- custom component ---------------- */
   function updateCustomPreview() {
-    var box = $('#customHPreview'); if (!box) return;
+    var box = $('#customHPreview');
+    var casEl = $('#cfCas'), casHint = $('#cfCasHint');
+    if (casEl && casHint) {
+      var cs = D.casStatus(casEl.value);
+      casHint.textContent = !String(casEl.value || '').trim()
+        ? 'Format 67-64-1; the check digit is validated when you save.'
+        : (cs.ok ? 'CAS valid: ' + cs.normalized + '.' : 'Invalid CAS: ' + cs.reason);
+      casHint.className = 'sub' + (String(casEl.value || '').trim() && !cs.ok ? ' bad' : '');
+    }
+    if (!box) return;
     var vals = $$('#cfClasses input:checked').map(function (i) { return i.value; });
     var map = { skinCorr1: 'H314', eyeDam1: 'H318', eyeIrrit2: 'H319', skinIrrit2: 'H315', skinSens1: 'H317', stotSe1: 'H370', stotSe2: 'H371', stotSe3: 'H336', carc1B: 'H350' };
     var codes = vals.map(function (v) { return (D.HAZ[v] && D.HAZ[v].h) || map[v] || ''; }).filter(Boolean);
@@ -1188,8 +1207,10 @@
     var form = e.currentTarget, fd = new FormData(form);
     var g = function (k) { var v = fd.get(k); return v == null ? '' : String(v); };
     if (!g('name').trim()) { toast('A component name is required', 'bad'); return; }
+    var casInfo = D.casStatus(g('cas'));
+    if (g('cas').trim() && !casInfo.ok) { toast('CAS ' + g('cas').trim() + ' is not valid: ' + casInfo.reason, 'bad'); return; }
     var f = {
-      name: g('name'), cas: g('cas'), ec: g('ec'), index: g('index'), synonyms: g('synonyms'),
+      name: g('name'), cas: casInfo.ok ? casInfo.normalized : '', ec: g('ec'), index: g('index'), synonyms: g('synonyms'),
       formula: g('formula'), mw: g('mw'), form: g('form'), role: g('role'),
       flash: g('flash'), bp: g('bp'), storeMin: g('storeMin'), storeMax: g('storeMax'),
       freeze: g('freeze'), decomp: g('decomp'),
@@ -1413,6 +1434,20 @@
     logAudit('field-edit', { section: sec, field: id, before: before, after: val });
     recompute({});
   }
+  function applyFieldSuggestion(token) {
+    var parts = String(token || '').split(':');
+    var sec = Number(parts[0]), id = parts[1], idx = Number(parts[2]);
+    var section = (M.sections || []).filter(function (s) { return s.no === sec; })[0];
+    var f = section && section.fields.filter(function (x) { return x.id === id; })[0];
+    if (!f || !f.suggest || !f.suggest[idx]) return;
+    var before = S.fields[id];
+    S.fields[id] = f.suggest[idx];
+    S.acks = {};
+    if (f.state === 'CONFIRM') S.confirmed[id] = true;
+    S.lastChanged = 'field:' + id;
+    logAudit('field-fill', { section: sec, field: id, before: before, after: S.fields[id] });
+    recompute({});
+  }
   function doExport(kind) {
     if (!V) recompute({});
     if (kind === 'voluntary') {
@@ -1585,7 +1620,7 @@
     var form = $('#customForm'); if (form) form.addEventListener('submit', onCustomSubmit);
     var classes = $('#cfClasses'); if (classes) classes.addEventListener('change', updateCustomPreview);
     var groups = $('#cfGroups'); if (groups) groups.addEventListener('change', updateCustomPreview);
-    ['cfName', 'cfFormula', 'cfSyn'].forEach(function (id) {
+    ['cfName', 'cfFormula', 'cfSyn', 'cfCas'].forEach(function (id) {
       var el = $('#' + id);
       if (el) el.addEventListener('input', updateCustomPreview);
       if (el) el.addEventListener('change', updateCustomPreview);
@@ -1598,6 +1633,8 @@
   }
   function onClick(e) {
     var t = e.target;
+    var sug = t.closest ? t.closest('[data-suggest]') : null;
+    if (sug) { applyFieldSuggestion(sug.getAttribute('data-suggest')); return; }
     var view = t.closest ? t.closest('[data-view]') : null;
     if (view) { setView(view.getAttribute('data-view')); return; }
     var demo = t.closest ? t.closest('[data-demo]') : null;

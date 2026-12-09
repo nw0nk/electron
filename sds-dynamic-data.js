@@ -494,6 +494,60 @@
     ]
   };
 
+  /* ---------- blank-field guidance and standard-text shortcuts ----------
+     Hints are shown under a field. Suggestions insert a reviewed standard
+     sentence, so the author does not have to retype boilerplate. */
+  D.FIELD_HINTS = {
+    tradeName: 'Short commercial name, not a chemical name. Example: "MEK 70/30 cleaning blend".',
+    productCode: 'Internal product or batch code. Example: "MEK-7030-2026".',
+    supplier: 'Legal entity name, full address and telephone. This is printed in §1.3.',
+    emergency: 'A 24-hour staffed number with the country code. Do not use a sales line.',
+    recommendedUse: 'Short identified use. Example: "Industrial cleaning solvent".',
+    ufi: '16-character UFI from the mixture formula. Required for the selected EU region.',
+    localLanguageRef: 'Reference to the translated SDS or label supplied for this region.',
+    labelComponents: 'Component names that must appear on the label. Confirm the engine suggestion.',
+    labelRationale: 'One line explaining the label selection. Confirm or correct the engine draft.',
+    classificationOverride: 'Only when the engine classification is wrong. State the corrected class and H codes.',
+    overrideReason: 'Why the override is necessary and who approved it.',
+    balanceNature: 'Select what the remaining percentage is. "Unknown" blocks export.',
+    concentrationBasis: 'State whether the percentages are exact, range or trade-secret bands.',
+    antidote: 'Specific antidote only. If none, write "No specific antidote".',
+    eyeRinse: 'Standard is at least 15 minutes. Change only with a cited source.',
+    physicianNote: 'One or two lines for the treating physician.',
+    absorbent: 'Choose a compatible absorbent. Do not use water if the product is water-reactive.',
+    controlledArrangement: 'Describe the controlled storage or temperature arrangement.',
+    dateMarking: 'Example: peroxide test every 3 months; discard after 12 months.',
+    inhibitorControls: 'Name the inhibitor, concentration and monitoring interval.',
+    dustControls: 'Example: local exhaust ventilation; no dry sweeping.',
+    appearance: 'Example: "Clear, colourless liquid; mild odour".',
+    particleSize: 'Include the measurement method, e.g. laser diffraction.',
+    ph: 'Measured value and temperature. Do not estimate.',
+    density: 'Measured value at 20 °C, with units.',
+    incompatText: 'Confirm the engine list and add any plant-specific incompatibilities.',
+    incompatMirror: 'Must match §10.3. Confirm or correct.',
+    polymerisation: 'Inhibitor, concentration and monitoring interval.',
+    symptoms: 'Short-term effects by route. Confirm the engine draft.',
+    woe: 'Weight-of-evidence justification for the ATE band.',
+    confirmChronic: 'Tick only if the component chronic data supports H412.',
+    reconcile: 'Explain the chronic / rapid-degradability reconciliation.',
+    wasteCode: 'Local waste code. Example: 07 01 04* (EU) or D001 (US).',
+    disposalText: 'Confirm the disposal route and any local restrictions.',
+    technicalNames: 'Technical names required for an N.O.S. entry.',
+    specificConfirm: 'Tick to confirm the specific UN entry suggested by the composition.'
+  };
+
+  D.FIELD_SUGGESTIONS = {
+    antidote: ['No specific antidote.', 'Treat symptomatically.'],
+    eyeRinse: ['Rinse for at least 15 minutes.', 'Rinse for at least 20 minutes.', 'Rinse and seek immediate medical attention.'],
+    physicianNote: ['Treat symptomatically. No specific antidote.', 'Immediate medical attention. Show this SDS to the physician.'],
+    absorbent: ['Sand', 'Earth', 'Vermiculite', 'Inert absorbent', 'Do not use water'],
+    disposalText: ['Dispose via a licensed hazardous-waste contractor.', 'Incinerate in a permitted facility.', 'Recover by distillation.', 'Do not discharge to drain.'],
+    appearance: ['Clear, colourless liquid', 'Clear, colourless liquid; mild odour', 'White powder', 'Colourless gas'],
+    controlledArrangement: ['Store in a temperature-controlled warehouse.', 'Store in a cool, dry, well-ventilated area.', 'Store away from ignition sources.'],
+    dustControls: ['Local exhaust ventilation; no dry sweeping.', 'Water spray to suppress dust.', 'Closed transfer and dust extraction.'],
+    technicalNames: ['Butanone', 'Butanone; water']
+  };
+
   D.today = function () {
     var d = new Date();
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');

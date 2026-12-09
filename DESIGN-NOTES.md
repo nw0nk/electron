@@ -255,12 +255,32 @@ use the static-style citations (`CLP 2.6.1 / 3.1 + SCL`, `Section 4 worst-case m
 ### 11.4 Provenance and validation
 
 Every dynamic field carries a provenance chip/panel: source name, exact locator, tier A/B/C,
-access/revision date, plain-language rule plus formula, and a source-kind label. Tier C values are
-quarantined and cannot export as authoritative until `D.a1ConfirmTierC()` records the confirmation.
-FIX1-FIX16 and acceptance A1-A5 are rendered in the Validation view and exposed as
-`D.a1FixRules()` / `D.a1AcceptanceTests()`. They are quality checks, separate from the DYN export gate.
+access/revision date, plain-language rule plus formula, a rule ID where a first-aid decision exists,
+and a source-kind label. Tier C values are quarantined and cannot export as authoritative until
+`D.a1ConfirmTierC()` records the confirmation. FIX1-FIX16 and acceptance A1-A5 are rendered in the
+Validation view and exposed as `D.a1FixRules()` / `D.a1AcceptanceTests()`. They are quality checks,
+separate from the DYN export gate.
 
-### 11.5 PDF contract
+### 11.5 Rule registry, decision log and blank-field guidance
+
+`A1_FA_RULE_SET` identifies the clinical rule-set version (`id`, effective date, authority). The
+per-route thresholds live in `A1_RANK_RULES`; each rule has a stable ID, a minimum percentage, a
+severity rank and a plain-language condition. `D.a1DecisionLog(M)` returns one row per route with the
+winning component, CAS, rule ID, condition, actual percentage, result (selected / tie / neutral) and
+source tier. Add-on clauses (EUH066, P305+P351+P338, STOT SE 3, aspiration, water-reactive) are listed
+separately. The audit PDF prints this as section D.1, so the §4 conclusion can be reproduced from the
+report.
+
+`D.casStatus()` normalises a CAS number, verifies the final check digit and rejects a malformed value
+before a custom Tier C component is created. A valid check digit proves the number is well-formed, not
+that the identity is correct; the name, EC and Index number still have to match.
+
+`D.FIELD_HINTS` and `D.FIELD_SUGGESTIONS` drive the blank-field UX: a required field stays blank until
+the author supplies the value, shows a short hint under the field, and offers reviewed standard-text
+buttons where a controlled sentence is appropriate. Engine-derived fields remain locked as AUTO; a
+suggestion never overwrites a measured value or a confirmed classification.
+
+### 11.6 PDF contract
 
 Three export modes share one renderer: `clean`, `audit` and `voluntary`. The clean and audit modes obey
 both the A1 legal gate and the DYN validation gate. The voluntary information sheet is visually

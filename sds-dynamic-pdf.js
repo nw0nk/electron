@@ -656,6 +656,7 @@
       ['Acute toxicity', M.acuteSummary],
       ['Component tiers', 'A ' + M.tierCounts.A + ' · B ' + M.tierCounts.B + ' · C ' + M.tierCounts.C + (M.tierC.length ? ' · ' + M.tierC.map(function (c) { return c.name + (c.confirmed ? ' confirmed' : ' unconfirmed'); }).join(', ') : '')],
       ['DYN validation', M.validation.passes + ' pass · ' + M.validation.warns + ' warning(s) (' + (M.validation.unacked || 0) + ' unacknowledged) · ' + M.validation.fails + ' DYN failure(s) · ' + (M.validation.missing || 0) + ' missing field(s) · export ' + (M.validation.exportable ? 'allowed' : 'blocked')],
+      ['First-aid rule set', D.A1_FA_RULE_SET ? (D.A1_FA_RULE_SET.id + ' · effective ' + D.A1_FA_RULE_SET.effective + ' · ' + D.A1_FA_RULE_SET.authority) : 'not loaded'],
       ['Data confidence', S.dataConfidence + ' · cascade ' + (S.cascade || 0) + ' updates · revision ' + (S.fields.revisionDate || today())]
     ]);
 
@@ -733,6 +734,22 @@
       }, this);
       this.y += 1;
     }, this);
+
+    this.subTitle('D.1 · First-aid rule decision log');
+    var faLog = typeof D.a1DecisionLog === 'function' ? D.a1DecisionLog(M) : null;
+    if (!faLog || !faLog.rows.length) {
+      this.para('No first-aid decision is available for this composition.', { size: 7.6, color: C.grey });
+    } else {
+      this.para('Rule set ' + faLog.ruleSet.id + ' · effective ' + faLog.ruleSet.effective + ' · composition ' + (faLog.composition || '-') + '. Each route records the winner, the condition, the actual percentage and the source tier.', { size: 7.2, color: C.grey, lh: 3.4 });
+      this.table(['Route', 'Component / CAS', 'Rule ID', 'Condition', 'Actual', 'Result', 'Source / tier'],
+        faLog.rows.map(function (r) {
+          return [r.route, (r.component || '-') + (r.cas && r.cas !== '—' ? ' / ' + r.cas : ''), r.ruleId, r.condition, r.actual, r.result, (r.source || '-') + ' · ' + (r.tier || '-')];
+        }),
+        [16, 30, 26, 44, 14, 16, 34]);
+      if (faLog.addOns && faLog.addOns.length) {
+        this.para('Add-on clauses applied: ' + faLog.addOns.map(function (a) { return a.ruleId + ' (' + a.condition + '; ' + a.actual + ')'; }).join(' · ') + '.', { size: 6.9, color: C.grey, lh: 3.3 });
+      }
+    }
 
     this.subTitle('E · DYN validation record');
     this.kvTable([

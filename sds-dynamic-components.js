@@ -13,6 +13,32 @@
     };
   }
 
+  /* ---------- CAS identity guard ----------
+     The CAS Registry Number is an identifier, not a hazard class. Accept
+     the canonical n...n-nn-c form, normalise a bare digit string, and verify
+     the final check digit. A valid check digit only proves the number is
+     well-formed; identity still has to be confirmed against the name/EC/Index. */
+  D.normalizeCas = function (value) {
+    var s = String(value == null ? '' : value).trim().replace(/\s+/g, '');
+    if (/^\d{4,10}$/.test(s)) s = s.slice(0, -3) + '-' + s.slice(-3, -1) + '-' + s.slice(-1);
+    return s;
+  };
+  D.casStatus = function (value) {
+    var raw = String(value == null ? '' : value).trim();
+    var normal = D.normalizeCas(raw);
+    if (!raw) return { ok: false, empty: true, normalized: '', reason: 'No CAS number supplied.' };
+    var m = /^(\d{2,7})-(\d{2})-(\d)$/.exec(normal);
+    if (!m) return { ok: false, empty: false, normalized: normal, reason: 'Expected the form 1234-56-7.' };
+    var digits = (m[1] + m[2]).split('').reverse();
+    var sum = digits.reduce(function (a, d, i) { return a + Number(d) * (i + 1); }, 0);
+    var check = sum % 10;
+    if (check !== Number(m[3])) {
+      return { ok: false, empty: false, normalized: normal, reason: 'Check digit should be ' + check + ', not ' + m[3] + '.' };
+    }
+    return { ok: true, empty: false, normalized: normal, reason: 'CAS format and check digit valid.' };
+  };
+  D.isValidCas = function (value) { return D.casStatus(value).ok; };
+
   var C = [
     {
       id: 'acetone', name: 'Acetone', cas: '67-64-1', ec: '200-662-2', index: '606-001-00-8',
@@ -337,10 +363,14 @@
       if (v !== '' && v != null && isFinite(Number(v))) ate[r] = Number(v);
     });
     var name = String(f.name || 'Unlisted component').trim();
+    var casInfo = D.casStatus(f.cas);
     return {
       id: 'custom_' + name.toLowerCase().replace(/[^a-z0-9]+/g, '_') + '_' + Math.random().toString(36).slice(2, 6),
       name: name,
-      cas: f.cas || '', ec: f.ec || '', index: f.index || '',
+      cas: casInfo.ok ? casInfo.normalized : String(f.cas || '').trim(),
+      casValid: casInfo.ok,
+      casNormalized: casInfo.normalized,
+      ec: f.ec || '', index: f.index || '',
       synonyms: String(f.synonyms || '').split(',').map(function (s) { return s.trim(); }).filter(Boolean),
       formula: f.formula || '', mw: f.mw || '',
       form: f.form || 'liquid',

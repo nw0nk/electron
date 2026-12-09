@@ -12,6 +12,18 @@
   D.A1_NODATA = 'No data available';
   D.A1_ACCESSED = ACCESSED;
 
+  /* Every first-aid decision cites a stable rule-set version. The text is
+     still the locked substance record or the reviewed route text; this
+     registry adds the identity, precedence and audit trail around it. */
+  var A1_RULE_SET = {
+    id: 'A1-FA-2026.1',
+    effective: '2026-12-09',
+    accessed: ACCESSED,
+    authority: 'Supplier SDS §4 / ICSC / CAMEO-NIOSH / ATSDR',
+    note: 'Exact substance identity first; per-route worst-case merge; no random or nearest-CAS fallback.'
+  };
+  D.A1_FA_RULE_SET = A1_RULE_SET;
+
   /* ------------------------------------------------------------------
      Region legal pack. A region may change the citation, emergency
      route, language, OEL authority, waste system and §15 block. It may
@@ -190,29 +202,46 @@
     };
   }
 
-  function rankFor(route, f, p) {
-    if (route === 'skin') {
-      if (p >= 1 && f.skinCorr) return 5;
-      if (p >= 10 && f.skinIrrit) return 3;
-      if (p >= 10 && f.euh066) return 3;
-      return 1;
+  /* Ordered rule registry. The first matching rule wins. Every rule has a
+     stable ID, a condition and a concentration cut-off, so the audit report
+     can say exactly why a route text was selected. */
+  var A1_RANK_RULES = {
+    skin: [
+      { id: 'FA-SKIN-CORR-01', min: 1, rank: 5, on: function (f) { return f.skinCorr; }, condition: 'Skin Corr. 1 at >= 1 %' },
+      { id: 'FA-SKIN-IRR-01', min: 10, rank: 3, on: function (f) { return f.skinIrrit; }, condition: 'Skin Irrit. 2 at >= 10 %' },
+      { id: 'FA-SKIN-EUH066-01', min: 10, rank: 3, on: function (f) { return f.euh066; }, condition: 'EUH066 at >= 10 %' }
+    ],
+    eye: [
+      { id: 'FA-EYE-DAM-01', min: 3, rank: 5, on: function (f) { return f.eyeDam; }, condition: 'Eye Dam. 1 at >= 3 %' },
+      { id: 'FA-EYE-IRR-01', min: 10, rank: 3, on: function (f) { return f.eyeIrrit; }, condition: 'Eye Irrit. 2 at >= 10 %' }
+    ],
+    inhalation: [
+      { id: 'FA-INH-STOT1-01', min: 10, rank: 5, on: function (f) { return f.stot1; }, condition: 'STOT SE 1/2 or STOT RE 1 at >= 10 %' },
+      { id: 'FA-INH-ACUTE123-01', min: 1, rank: 4, on: function (f) { return f.acute123; }, condition: 'Acute Tox. 1/2/3 at >= 1 %' },
+      { id: 'FA-INH-STOT3-01', min: 20, rank: 3, on: function (f) { return f.stot3; }, condition: 'STOT SE 3 at >= 20 %' },
+      { id: 'FA-INH-ACUTE4-01', min: 1, rank: 2, on: function (f) { return f.acute4; }, condition: 'Acute Tox. 4 at >= 1 %' }
+    ],
+    ingestion: [
+      { id: 'FA-ING-ACUTE123-ASP-01', min: 1, rank: 5, on: function (f) { return f.acute123 || f.asp; }, condition: 'Acute Tox. 1/2/3 or aspiration at >= 1 %' },
+      { id: 'FA-ING-ACUTE4-01', min: 1, rank: 2, on: function (f) { return f.acute4; }, condition: 'Acute Tox. 4 at >= 1 %' }
+    ]
+  };
+  var A1_BASE_RULES = {
+    inhalation: { id: 'FA-INH-BASE-01', rank: 1, condition: 'No inhalation hazard above its cut-off' },
+    skin: { id: 'FA-SKIN-BASE-01', rank: 1, condition: 'No skin hazard above its cut-off' },
+    eye: { id: 'FA-EYE-BASE-01', rank: 1, condition: 'No eye hazard above its cut-off' },
+    ingestion: { id: 'FA-ING-BASE-01', rank: 1, condition: 'No ingestion hazard above its cut-off' }
+  };
+
+  function rankRule(route, f, p) {
+    var list = A1_RANK_RULES[route] || [];
+    for (var i = 0; i < list.length; i++) {
+      var r = list[i];
+      if (p >= r.min && r.on(f)) return r;
     }
-    if (route === 'eye') {
-      if (p >= 3 && f.eyeDam) return 5;
-      if (p >= 10 && f.eyeIrrit) return 3;
-      return 1;
-    }
-    if (route === 'inhalation') {
-      if (p >= 10 && f.stot1) return 5;
-      if (p >= 1 && f.acute123) return 4;
-      if (p >= 20 && f.stot3) return 3;
-      if (p >= 1 && f.acute4) return 2;
-      return 1;
-    }
-    if (p >= 1 && (f.acute123 || f.asp)) return 5;
-    if (p >= 1 && f.acute4) return 2;
-    return 1;
+    return A1_BASE_RULES[route] || { id: 'FA-' + route + '-BASE-01', rank: 1, condition: 'No rule matched' };
   }
+  function rankFor(route, f, p) { return rankRule(route, f, p).rank; }
 
   function rankText(route, rank) {
     if (route === 'skin') {
@@ -236,8 +265,8 @@
     return 'Rinse mouth. No special measures required.';
   }
 
-  function provEntry(source, locator, tier, kind, rule, formula) {
-    return { source: source, locator: locator, tier: tier || 'B', date: ACCESSED, kind: kind || 'supplier SDS', rule: rule || '', formula: formula || '' };
+  function provEntry(source, locator, tier, kind, rule, formula, ruleId) {
+    return { source: source, locator: locator, tier: tier || 'B', date: ACCESSED, kind: kind || 'supplier SDS', rule: rule || '', formula: formula || '', ruleId: ruleId || '' };
   }
 
   function textRecord(c) {
@@ -251,7 +280,7 @@
      CAMEO/NIOSH/ATSDR > rule-derived from the own classification >
      "No data available". A lower tier never overwrites a higher one. */
   D.a1FirstAid = function (M) {
-    var out = { a1: null, routes: {}, prov: {}, text: '', waterReactive: false };
+    var out = { a1: null, routes: {}, prov: {}, text: '', waterReactive: false, ruleSet: A1_RULE_SET };
     if (!M || !M.comps || !M.comps.length) {
       out.text = 'No components selected. First aid cannot be derived.';
       return out;
@@ -265,7 +294,8 @@
         out.prov[r.key] = [provEntry('Supplier SDS §4 / ICSC card for ' + only.name + ' (CAS ' + only.cas + ')',
           'locked ' + only.a1 + ' first-aid record, route ' + r.key, 'A', 'supplier SDS',
           'Substance-specific record; no generic template is used.',
-          'firstAid(route) = locked record for CAS ' + only.cas)];
+          'firstAid(route) = locked record for CAS ' + only.cas,
+          'FA-' + only.a1.toUpperCase() + '-SINGLE-01')];
       });
       out.text = ROUTES.map(function (r) { return r.label.toUpperCase() + ': ' + out.routes[r.key]; }).join('\n');
       return out;
@@ -273,22 +303,32 @@
 
     var comps = M.comps.map(function (x) {
       var f = compFlags(x);
+      var rules = {
+        skin: rankRule('skin', f, x.pct),
+        eye: rankRule('eye', f, x.pct),
+        inhalation: rankRule('inhalation', f, x.pct),
+        ingestion: rankRule('ingestion', f, x.pct)
+      };
       return {
-        c: x.c, name: x.c.name, cas: x.c.cas, pct: x.pct, f: f,
-        skin: rankFor('skin', f, x.pct),
-        eye: rankFor('eye', f, x.pct),
-        inhalation: rankFor('inhalation', f, x.pct),
-        ingestion: rankFor('ingestion', f, x.pct)
+        c: x.c, name: x.c.name, cas: x.c.cas, pct: x.pct, f: f, rules: rules,
+        skin: rules.skin.rank,
+        eye: rules.eye.rank,
+        inhalation: rules.inhalation.rank,
+        ingestion: rules.ingestion.rank
       };
     });
     function pick(route) {
       var max = comps.reduce(function (a, c) { return Math.max(a, c[route]); }, 1);
       var win = comps.filter(function (c) { return c[route] === max; });
-      if (max <= 1) return { rank: 1, winners: win, use: null, text: rankText(route, 1), fromTable: false };
+      if (max <= 1) {
+        var base = A1_BASE_RULES[route] || { id: 'FA-' + route + '-BASE-01', condition: 'No rule matched' };
+        return { rank: 1, winners: win, use: null, text: rankText(route, 1), fromTable: false, ruleId: base.id, condition: base.condition, threshold: null };
+      }
       var withText = win.filter(function (c) { return !!a1Text(c.c, route); });
       var use = withText[0] || win[0];
       var text = a1Text(use.c, route) || rankText(route, max);
-      return { rank: max, winners: win, use: use, text: text, fromTable: !!a1Text(use.c, route) };
+      var rule = (use.rules && use.rules[route]) || { id: 'FA-' + route + '-BASE-01', condition: 'No rule matched' };
+      return { rank: max, winners: win, use: use, text: text, fromTable: !!a1Text(use.c, route), ruleId: rule.id, condition: rule.condition, threshold: rule.min };
     }
     var ih = pick('inhalation'), sk = pick('skin'), ey = pick('eye'), ing = pick('ingestion');
     function sum(flag) { return comps.reduce(function (a, c) { return a + (c.f[flag] ? c.pct : 0); }, 0); }
@@ -320,19 +360,21 @@
     };
 
     function provFor(list, extra) {
-      var names = [], tier = 'A';
+      var names = [], tier = 'A', ids = [];
       list.forEach(function (r) {
         r.winners.forEach(function (c) {
           var label = c.name + ' (CAS ' + c.cas + ')';
           if (names.indexOf(label) < 0) names.push(label);
         });
+        if (r.ruleId && ids.indexOf(r.ruleId) < 0) ids.push(r.ruleId);
         if (!r.use || !r.fromTable) tier = 'B';
       });
-      return [provEntry(names.join(' / ') || 'component records',
+      return [provEntry('Supplier SDS §4 / ICSC card for ' + (names.join(', ') || 'the selected components'),
         'component SDS §4 / ICSC card for ' + (names.join(', ') || 'the selected components'),
         tier, 'supplier SDS',
         'Worst-case precedence per route - never averaged. Only components above their applicable cut-off contribute; the highest-precedence component supplies its own route text and ties record both sources.' + (extra ? ' ' + extra : ''),
-        '§4(route) = argmax severity(component, route), Ci >= cut-off; Skin Corr. 1 > Skin Irrit. 2; Eye Dam. 1 > Eye Irrit. 2')];
+        '§4(route) = argmax severity(component, route), Ci >= cut-off; Skin Corr. 1 > Skin Irrit. 2; Eye Dam. 1 > Eye Irrit. 2',
+        ids.join(' + '))];
     }
     out.prov.inhalation = provFor([ih]);
     out.prov.skin = provFor([sk]);
@@ -344,8 +386,74 @@
       'A corrosive exposure or an Acute Tox. 1/2/3 route always adds a treatment note.', 'medical = f(max(corr, acute tox))')];
 
     out.eyeSum = eyeSum; out.stot3Sum = stot3Sum; out.euhSum = euhSum;
+    out.stot1Sum = stot1Sum; out.aspSum = aspSum; out.corrSum = corrSum;
     out.routesRaw = { skin: sk, eye: ey, inh: ih, ing: ing };
     out.text = ROUTES.map(function (r) { return r.label.toUpperCase() + ': ' + out.routes[r.key]; }).join('\n');
+    return out;
+  };
+
+  /* Machine-readable decision trail for §4. Each route states the winner,
+     the rule ID, the condition that matched, the actual percentage, the
+     source/tier and whether the text was a tie. Add-on clauses are listed
+     separately so they cannot be lost inside a merged paragraph. */
+  D.a1DecisionLog = function (M) {
+    var out = { ruleSet: A1_RULE_SET, composition: (M && M.compSignature) || '', rows: [], addOns: [] };
+    if (!M || !M.comps || !M.comps.length) return out;
+    var fa = M.firstAid || D.a1FirstAid(M);
+    var only = M.comps.length === 1 && M.comps[0].pct >= 99.5 ? M.comps[0].c : null;
+    var routes = [
+      { key: 'inhalation', raw: 'inh' },
+      { key: 'skin', raw: 'skin' },
+      { key: 'eye', raw: 'eye' },
+      { key: 'ingestion', raw: 'ing' }
+    ];
+    function baseRow(r, p) {
+      var base = A1_BASE_RULES[r.key] || { id: 'FA-' + r.key + '-BASE-01', condition: 'No rule matched' };
+      return {
+        route: r.key, component: '—', cas: '—', pct: null, rank: 1,
+        ruleId: base.id, condition: base.condition, threshold: 'below cut-off',
+        actual: 'below cut-off', result: 'neutral text', text: fa.routes[r.key],
+        source: p.source || 'Rule-derived neutral text', tier: p.tier || 'B', date: p.date || ACCESSED
+      };
+    }
+    routes.forEach(function (r) {
+      var p = (fa.prov && fa.prov[r.key] && fa.prov[r.key][0]) || {};
+      if (only && only.a1 && A1_FA[only.a1]) {
+        out.rows.push({
+          route: r.key, component: only.name, cas: only.cas, pct: M.comps[0].pct, rank: 'locked',
+          ruleId: 'FA-' + only.a1.toUpperCase() + '-SINGLE-01',
+          condition: 'Locked substance-specific record', threshold: 'substance record',
+          actual: M.comps[0].pct + ' %', result: 'selected', text: fa.routes[r.key],
+          source: p.source || '', tier: p.tier || 'A', date: p.date || ACCESSED
+        });
+        return;
+      }
+      var raw = fa.routesRaw && fa.routesRaw[r.raw];
+      if (!raw) return;
+      if (raw.rank <= 1) { out.rows.push(baseRow(r, p)); return; }
+      var winners = raw.winners || [];
+      winners.forEach(function (c) {
+        var rule = rankRule(r.key, c.f, c.pct);
+        out.rows.push({
+          route: r.key, component: c.name, cas: c.cas, pct: c.pct, rank: raw.rank,
+          ruleId: rule.id, condition: rule.condition,
+          threshold: rule.min == null ? 'substance record' : '>= ' + rule.min + ' %',
+          actual: c.pct + ' %',
+          result: c === raw.use ? (winners.length > 1 ? 'selected (tie)' : 'selected') : 'tie candidate',
+          text: a1Text(c.c, r.key) || rankText(r.key, raw.rank),
+          source: p.source || '', tier: p.tier || 'B', date: p.date || ACCESSED
+        });
+      });
+      if (!winners.length) out.rows.push(baseRow(r, p));
+    });
+    function addOn(route, id, condition, actual, result) {
+      out.addOns.push({ route: route, ruleId: id, condition: condition, actual: actual, result: result || 'applied', source: 'Component hazard flags / rule-derived', tier: 'A/B', date: ACCESSED });
+    }
+    if (fa.euhSum >= 10) addOn('skin', 'FA-SKIN-EUH066-ADD-01', 'Sum EUH066 >= 10 %', fa.euhSum + ' %');
+    if (fa.eyeSum >= 10) addOn('eye', 'FA-EYE-P305-ADD-01', 'Sum Eye Irrit. 2 >= 10 %', fa.eyeSum + ' %');
+    if (fa.stot3Sum >= 20) addOn('inhalation', 'FA-INH-STOT3-ADD-01', 'Sum STOT SE 3 >= 20 %', fa.stot3Sum + ' %');
+    if (fa.aspSum >= 1) addOn('ingestion', 'FA-ING-ASP-ADD-01', 'Sum aspiration hazard >= 1 %', fa.aspSum + ' %');
+    if (fa.waterReactive) addOn('skin', 'FA-WATER-REACT-01', 'Water-reactive component at >= 1 %', 'present', 'no-water / brush-off clause');
     return out;
   };
 

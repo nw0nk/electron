@@ -21,7 +21,9 @@
       source: o.source || '', derives: o.derives || [], feeds: o.feeds || [], prov: o.prov || null, tier: o.tier || '', type: o.type || 'auto',
       options: o.options || null, placeholder: o.placeholder || '', missing: missing,
       stale: active && state === 'CONFIRM' && !!o.stale, locked: state === 'AUTO', unit: o.unit || '',
-      requiresValue: o.requiresValue !== false, note: o.note || '', bind: o.bind || null, requiredIf: o.requiredIf || ''
+      requiresValue: o.requiresValue !== false, note: o.note || '', bind: o.bind || null, requiredIf: o.requiredIf || '',
+      hint: o.hint || (D.FIELD_HINTS && D.FIELD_HINTS[o.id]) || '',
+      suggest: o.suggest || (D.FIELD_SUGGESTIONS && D.FIELD_SUGGESTIONS[o.id]) || null
     };
   }
   function hasKey(M, p) { return M.hazards.some(function (h) { return h.key.indexOf(p) === 0; }); }

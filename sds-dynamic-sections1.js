@@ -21,14 +21,16 @@
       locked: state === 'AUTO', unit: o.unit || '', rows: o.rows || null,
       requiresValue: o.requiresValue !== false, note: o.note || '', bind: o.bind || null,
       cols: o.cols || null, requiredIf: o.requiredIf || '', autoKey: o.autoKey || '',
-      prov: o.prov || null, tier: o.tier || ''
+      prov: o.prov || null, tier: o.tier || '',
+      hint: o.hint || (D.FIELD_HINTS && D.FIELD_HINTS[o.id]) || '',
+      suggest: o.suggest || (D.FIELD_SUGGESTIONS && D.FIELD_SUGGESTIONS[o.id]) || null
     };
   }
   function faProvList(fa) {
     var out = [];
     Object.keys(fa.prov || {}).forEach(function (k) {
       (fa.prov[k] || []).forEach(function (p) {
-        out.push({ route: k, source: p.source, locator: p.locator, tier: p.tier, date: p.date, kind: p.kind, rule: p.rule, formula: p.formula });
+        out.push({ route: k, source: p.source, locator: p.locator, tier: p.tier, date: p.date, kind: p.kind, rule: p.rule, formula: p.formula, ruleId: p.ruleId || '' });
       });
     });
     return out;

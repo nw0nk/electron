@@ -249,6 +249,11 @@ body{background:var(--bg);}
 .field-head .why{margin-left:auto}
 .field-reason{font-size:10.5px;color:var(--text-secondary);line-height:1.45;margin:2px 0 5px}
 .field-reason b{color:var(--text-primary)}
+.field-hint{font-size:10.5px;color:var(--text-secondary);line-height:1.45;margin:2px 0 5px}
+.field-hint b{color:var(--text-primary)}
+.field-suggest{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin:0 0 6px}
+.field-suggest>span{font-size:10.5px;color:var(--text-secondary);margin-right:2px}
+.ctrl .sub.bad{color:var(--fail)}
 .field-input textarea,.field-input input[type=text],.field-input input[type=number],.field-input select{
   width:100%;border:1px solid var(--border-strong);border-radius:4px;padding:6px 8px;
   font-size:12px;background:var(--surface);font-family:var(--font-sans);line-height:1.45;
