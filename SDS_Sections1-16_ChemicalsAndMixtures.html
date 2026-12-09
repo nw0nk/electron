@@ -4072,7 +4072,7 @@
     var J=(window.jspdf&&window.jspdf.jsPDF)||window.jsPDF;
     if(!J) return null;
     var d=new J({unit:'mm',format:'a4',compress:true}),
-        W=210,H=297,ML=15,MR=15,TOP=17,BOT=17,CW=W-ML-MR,y=TOP;
+        W=210,H=297,ML=15,MR=15,TOP=22,BOT=17,CW=W-ML-MR,y=TOP;
     var NAVY=[18,58,99], INK=[29,39,51], GREY=[91,107,124], BODY=[43,54,66], LINE=[212,221,230], SOFT=[244,247,250];
 
     function hdr(){
@@ -4095,10 +4095,14 @@
       d.setFont('helvetica','normal'); d.setFontSize(7.0); d.setTextColor(GREY[0],GREY[1],GREY[2]);
       d.text(m.lang+'  |  input values only',W-MR,8.2,{align:'right'});
       d.setDrawColor(LINE[0],LINE[1],LINE[2]); d.setLineWidth(.2);
-      d.line(ML,12,W-MR,12);
-      d.setFont('helvetica','normal'); d.setFontSize(5.6); d.setTextColor(GREY[0],GREY[1],GREY[2]);
-      d.text('Electron  ·  230, New Apollo Estate, Mogra Lane, Andheri (E), Mumbai – 400069',ML,13.4);
-      d.text('Ph: +91 99200 77766   |   Email: info@electrongroup.com   |   Web: www.electrongroup.com',ML,14.8);
+      d.line(ML,13,W-MR,13);
+      d.setFont('helvetica','bold'); d.setFontSize(7); d.setTextColor(GREY[0],GREY[1],GREY[2]);
+      d.text('Electron',ML,16.4);
+      var elw=d.getTextWidth('Electron');
+      d.setFont('helvetica','normal');
+      d.text('  ·  230, New Apollo Estate, Mogra Lane, Andheri (E), Mumbai – 400069',ML+elw+1.5,16.4);
+      d.setFontSize(6.8);
+      d.text('Ph: +91 99200 77766   |   Email: info@electrongroup.com   |   Web: www.electrongroup.com',ML,19.6);
       y=TOP;
     }
     function newPage(){ d.addPage(); hdr(); }

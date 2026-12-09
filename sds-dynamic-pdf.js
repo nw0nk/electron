@@ -37,7 +37,7 @@
     if (!J) return null;
     this.S = S; this.M = M; this.kind = kind;
     this.d = new J({ unit: 'mm', format: 'a4', compress: true });
-    this.W = 210; this.H = 297; this.ML = 15; this.MR = 15; this.TOP = 22; this.BOT = 18;
+    this.W = 210; this.H = 297; this.ML = 15; this.MR = 15; this.TOP = 23.5; this.BOT = 18;
     this.CW = this.W - this.ML - this.MR;
     this.y = this.TOP;
     this.product = this.productName();
@@ -87,13 +87,19 @@
     this.y = this.TOP;
   };
 
-  /* Electron company contact block printed on every page header, below the rule. */
+  /* Electron company contact block printed on every page header, below the rule.
+     Two clean lines: line 1 baseline 17.2 (clear of the rule at 14), line 2 at
+     20.4 (3.2 mm leading, clear of line 1 and of the content top at 23.5). */
   Doc.prototype.companyBlock = function () {
     var d = this.d;
-    d.setFont('helvetica', 'normal'); d.setFontSize(5.6);
     d.setTextColor(C.body[0], C.body[1], C.body[2]);
-    d.text(pdfSafe('Electron  ·  230, New Apollo Estate, Mogra Lane, Andheri (E), Mumbai – 400069'), this.ML, 15.2);
-    d.text(pdfSafe('Ph: +91 99200 77766   |   Email: info@electrongroup.com   |   Web: www.electrongroup.com'), this.ML, 16.6);
+    d.setFont('helvetica', 'bold'); d.setFontSize(7);
+    d.text(pdfSafe('Electron'), this.ML, 17.2);
+    var w = d.getTextWidth('Electron');
+    d.setFont('helvetica', 'normal');
+    d.text(pdfSafe('  ·  230, New Apollo Estate, Mogra Lane, Andheri (E), Mumbai – 400069'), this.ML + w + 1.5, 17.2);
+    d.setFontSize(6.8);
+    d.text(pdfSafe('Ph: +91 99200 77766   |   Email: info@electrongroup.com   |   Web: www.electrongroup.com'), this.ML, 20.4);
   };
   Doc.prototype.newPage = function () {
     this.d.addPage();
