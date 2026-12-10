@@ -36,14 +36,18 @@
     return out;
   }
   function compNames(M) { return M.comps.map(function (x) { return x.c.name; }); }
-  function compList(M) { return M.comps.map(function (x) { return x.c.name + ' (' + D.pctLabel(x.row, M.region) + ')'; }).join('; ') || 'No components selected'; }
+  function compList(M) { return M.comps.map(function (x) { return (D.strengthDisplay ? D.strengthDisplay(x.c) : x.c.name) + ' (' + D.pctLabel(x.row, M.region) + ')'; }).join('; ') || 'No components selected'; }
   function compTable(M) {
     if (!M.comps.length) return 'No components selected.';
-    return M.comps.map(function (x) {
+    var lines = M.comps.map(function (x) {
       var c = x.c;
-      return c.name + '  |  CAS ' + (c.cas || '—') + '  |  EC ' + (c.ec || '—') + '  |  Index ' + (c.index || '—') +
+      return (D.strengthDisplay ? D.strengthDisplay(c) : c.name) + '  |  CAS ' + (c.cas || '—') + '  |  EC ' + (c.ec || '—') + '  |  Index ' + (c.index || '—') +
         '  |  ' + D.pctLabel(x.row, M.region) + '  |  Tier ' + c.tier;
-    }).join('\n') + (Math.abs(M.balance) > 0.005 ? '\nBalance (' + M.S.balance + '): ' + D.fmt(M.balance, 2) + ' %' : '');
+    });
+    var notes = (M.effectiveStrength || []).filter(function (e) { return e.note; }).map(function (e) { return e.note; });
+    if (notes.length) lines.push('Solution strength: ' + notes.join(' '));
+    if (Math.abs(M.balance) > 0.005) lines.push('Balance (' + M.S.balance + '): ' + D.fmt(M.balance, 2) + ' %');
+    return lines.join('\n');
   }
   function hazardNames(M) { return M.hazards.map(function (h) { return h.label; }); }
   function hasKey(M, pre) { return M.hazards.some(function (h) { return h.key.indexOf(pre) === 0; }); }
@@ -208,10 +212,10 @@
       source: 'Prudence rule', derives: ['P-code union'], feeds: ['2'], stale: S.stale
     }));
     s2.push(field({
-      id: 'blendFeasibility', label: 'Blend feasibility / exceptional protocol', state: 'AUTO', type: 'auto',
-      value: (M.blend ? M.blend.summary : 'Blend feasibility not computed.'),
-      reason: 'Derived from the percentage-aware blend-feasibility rules. A prohibited combination is labelled NOT POSSIBLE and blocks export unless an exceptional protocol is recorded.',
-      source: 'Blend feasibility engine', derives: ['§3 composition'], feeds: ['2', '10', '16']
+      id: 'blendFeasibility', label: 'Validity gate / authoring precondition', state: 'AUTO', type: 'auto',
+      value: (M.validity ? M.validity.label + ' — ' + M.validity.summary : 'Validity gate not computed.'),
+      reason: 'Derived from the five-gate validity check. BLOCKED or UNDETERMINED makes authoring and every PDF unreachable; an exceptional protocol cannot override it.',
+      source: 'Validity gate (Part 5)', derives: ['§3 composition', '§7 storage', '§9 measured data'], feeds: ['2', '10', '16']
     }));
     s2.push(field({
       id: 'additionalEuh', label: 'Additional EUH statements (optional)', state: 'OPTIONAL', type: 'text',
@@ -241,6 +245,51 @@
 
     /* ---------------- 3 ---------------- */
     var s3 = [];
+    /* PART 6 STEP 1 — §3.1 substance composition / §3.2 mixture components.
+       Exactly one of the two renders per mode; the other says not applicable. */
+    var substanceMode = M.mode === 'substance';
+    var subComp = substanceMode ? M.comps[0] : null;
+    var subPub = subComp && D.PUBLISHED ? D.PUBLISHED[subComp.c.id] : null;
+    var strengthOf = {};
+    (M.effectiveStrength || []).forEach(function (e) { strengthOf[e.id] = e; });
+    s3.push(field({
+      id: 'substanceComposition', label: '§3.1 Substance composition', state: 'AUTO', type: 'auto',
+      value: !substanceMode
+        ? 'Not applicable — this product is a mixture. See §3.2 component list.'
+        : (function () {
+          var c = subComp.c;
+          var st = strengthOf[c.id];
+          var rows = [
+            (st ? st.displayName : c.name) + ' — single chemical substance, ' + D.pctLabel(subComp.row, M.region) + ' of the product.',
+            'CAS ' + (c.cas || '—') + ' · EC ' + (c.ec || '—') + ' · Index ' + (c.index || '—') + ' · Formula ' + (c.formula || '—'),
+            'Tier ' + c.tier + ' — ' + (c.source || 'supplier record') + '.'
+          ];
+          if (subPub) {
+            if (subPub.flash) rows.push('Flash point: ' + D.publishedText(subPub.flash) + ' (' + (subPub.flash.tier === 'A' ? 'Published / verified' : 'Public data — check it') + ').');
+            if (subPub.bp) rows.push('Boiling behaviour: ' + subPub.bp.value + '.');
+            if (subPub.density) rows.push('Density: ' + subPub.density.value + '.');
+            if (subPub.bulk) rows.push('Bulk density: ' + subPub.bulk.value + '.');
+            if (subPub.un) rows.push('Transport: ' + subPub.un.value + (subPub.pg && subPub.pg !== '—' ? ' · PG ' + subPub.pg : '') + '.');
+          }
+          if (st && st.note) rows.push(st.note);
+          return rows.join('\n');
+        })(),
+      reason: 'The substance identity block for a single-chemical product. Populated from the component record; a mixture renders this section as not applicable.',
+      source: 'Component record / supplier SDS', derives: ['component picker'], feeds: ['2', '4', '9', '14']
+    }));
+    s3.push(field({
+      id: 'mixtureComponents', label: '§3.2 Components of the mixture', state: 'AUTO', type: 'auto',
+      value: substanceMode
+        ? 'Not applicable — single substance.'
+        : (M.comps.length
+          ? M.comps.map(function (x) {
+            var st = strengthOf[x.c.id];
+            return (st ? st.displayName : x.c.name) + ' — ' + D.pctLabel(x.row, M.region) + (st && st.note ? ' · ' + st.note : '');
+          }).join('\n')
+          : 'No components selected.'),
+      reason: 'Every component with its concentration and solution strength. A single-substance product renders this section as not applicable.',
+      source: 'Composition engine', derives: ['component picker'], feeds: ['2', '8', '11', '12', '15']
+    }));
     s3.push(field({
       id: 'compositionTable', label: 'Component table', state: 'AUTO', type: 'auto',
       value: compTable(M),
@@ -373,14 +422,14 @@
     s7.push(field({
       id: 'storageClass', label: 'Storage class / segregation', state: 'AUTO', type: 'auto',
       value: (M.storage.classes.join('; ') || 'No specific storage class assigned.') + (M.incompat.pairs.length ? '\nSegregate: ' + M.incompat.pairs.map(function (p) { return p.a + ' / ' + p.b; }).join('; ') + '.' : ''),
-      reason: 'Derived from component storage classes and the documented incompatibility matrix.',
-      source: 'Component data + matrix', derives: ['§3', '§10'], feeds: ['7', '10']
+      reason: 'Derived from component storage classes and the fixed group × group validity matrix.',
+      source: 'Component data + R01-R26 matrix', derives: ['§3', '§10'], feeds: ['7', '10']
     }));
     s7.push(field({
       id: 'incompatStorage', label: 'Incompatibilities / materials to avoid', state: 'AUTO', type: 'auto',
       value: M.incompat.text + (M.packaging.issues.length ? '\nPackaging: ' + M.packaging.issues.map(function (x) { return x.text; }).join(' ') : ''),
-      reason: 'Mirrors §10.3 and packaging compatibility. Undetermined pairs read "no data", never "compatible".',
-      source: 'Incompatibility matrix', derives: ['§3', '§10'], feeds: ['7', '10']
+      reason: 'Mirrors §10.3 and packaging compatibility. An undeclared reactive group reads "no data", never "compatible".',
+      source: 'Fixed group × group matrix', derives: ['§3', '§10'], feeds: ['7', '10']
     }));
     s7.push(field({
       id: 'controlledArrangement', label: 'Controlled storage arrangement', state: 'REQUIRED', active: !M.storage.ambientOK, type: 'textarea',
@@ -405,6 +454,13 @@
       value: val(S, 'dustControls', 'Use local exhaust ventilation and dust extraction. Prevent accumulation and avoid compressed-air cleaning. Bond and earth equipment. Use non-sparking tools in a dust cloud.'),
       reason: 'Required for a powder/solid form. The physical-form gate must never put a dust instruction on a liquid or paste.',
       source: 'Physical form', requiredIf: 'form is solid/powder', feeds: ['7', '8', '9']
+    }));
+    s7.push(field({
+      id: 'specificUses', label: '§7.3 Specific end uses / use descriptors', state: 'REQUIRED', type: 'textarea',
+      value: val(S, 'specificUses', ''),
+      placeholder: 'Industrial/professional use only — name the process, application method and sector before release.',
+      reason: 'The SDS must state the specific uses actually supported. The engine proposes a generic use in §1.2 but cannot know the marketed process; this field is mandatory and blocks the validity gate until completed.',
+      source: 'User input / exposure scenario', requiredIf: 'always (Gate D)', feeds: ['1', '7', '8', '15']
     }));
     s7.push(field({
       id: 'packagingNote', label: 'Packaging material compatibility', state: 'AUTO', type: 'auto',
@@ -442,6 +498,24 @@
       value: ppeText(M),
       reason: 'Union of component PPE. A glove is only a candidate until breakthrough data for the actual mixture is available.',
       source: 'Component PPE', derives: ['§3', '§6'], feeds: ['8']
+    }));
+    /* PART 6 STEP 1 — single substance: supplier-published glove data applies.
+       Mixture mode is unchanged: REQUIRED, manual, never auto-filled. */
+    var subGlove = null;
+    if (M.mode === 'substance' && typeof D.gateSubstanceConfirms === 'function') {
+      subGlove = D.gateSubstanceConfirms(M).filter(function (cf) { return cf.id === 'gloveBreakthrough'; })[0] || null;
+    }
+    s8.push(field({
+      id: 'gloveBreakthrough', label: subGlove ? '§8.2 Glove breakthrough time' : '§8.2 Glove breakthrough time for this mixture',
+      state: subGlove ? 'CONFIRM' : 'REQUIRED', type: 'textarea',
+      value: val(S, 'gloveBreakthrough', ''),
+      placeholder: subGlove ? 'Adopt the published glove data or enter your own measured/verified record.' : 'Glove material, measured breakthrough time (min) and test standard — for this mixture, not a candidate list.',
+      suggest: subGlove ? { label: 'Adopt published glove data', value: subGlove.published, tier: subGlove.tier, source: subGlove.source } : null,
+      reason: subGlove
+        ? 'Single substance — supplier-published glove data applies (' + subGlove.published + '; ' + (subGlove.tier === 'A' ? 'Published / verified' : 'Public data — check it') + '). Confirm it matches your glove and use conditions. Nothing exports until you confirm.'
+        : 'The component PPE table only lists candidate glove materials. A breakthrough time for the actual mixture must be measured or obtained from the glove supplier; the engine must not auto-fill it. Gate D blocks authoring until this is recorded.',
+      source: subGlove ? 'Supplier SDS §8.2 (published glove record)' : 'Measured permeation data / glove supplier',
+      requiredIf: subGlove ? 'confirm before export (Gate D)' : 'always (Gate D)', feeds: ['8']
     }));
     s8.push(field({
       id: 'filterClass', label: 'Respiratory filter class', state: 'AUTO', type: 'auto',

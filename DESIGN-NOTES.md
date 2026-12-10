@@ -129,13 +129,13 @@ Verified by reading the generated PDF, not by eyeballing the screen.
 A second, composition-driven tool built on the same design system but with a different architecture:
 
 - **Multi-file vanilla JS** (`sds-dynamic-*.js`) loaded as plain scripts, no build step. Namespace `window.SDSD`.
-- **12 seeded components** (acetone, ethanol, methanol, IPA, H₂O₂, NaOH 50%, KOH 45%, butyl acrylate, melamine, TiO₂, quinoline, ammonium nitrate) plus a Tier C custom-component factory.
+- **17 seeded components** (acetone, ethanol, methanol, IPA, H₂O₂, NaOH 50%, KOH 45%, butyl acrylate, melamine, TiO₂, quinoline, ammonium nitrate, water, MEK, HCl, acetic anhydride, MDI) plus a Tier C custom-component factory.
 - **19 rail controls**: region, product type, form, concentration mode, balance nature, intended user, pack size, packaging, storage regime, ambient range, REACH descriptors, water-reactive, peroxide former, inhibitor, nanoform, waste route, transport mode, measured flash point and method, data confidence.
 - **Five field states** (AUTO, CONFIRM, REQUIRED, CONDITIONAL, OPTIONAL) with plain-language reasons and audit trail.
 - **Region schema registry** computes section counts (global 54, EU 57, UK 50, US 53, CA 48, India 58) — never hardcoded.
 - **H₂O₂ SCL ladder** (30/35/50/70%) with distinct H335 respiratory entry; SCL override then generic additivity; ATE_mix additive formula with route-specific Cat 4 ceilings via exported `D.ROUTES`.
-- **Validation**: DYN1–DYN22 + explicit `REQ` gate for active required/conditional fields; warnings require explicit acknowledgement (`S.acks`) before export; stale confirmations cleared by upstream changes or field edits.
-- **Blend feasibility**: reactive groups are seeded or inferred for custom components; nine percentage-aware rules (BR01–BR09) classify each pair as prohibited, conditional or below threshold. A prohibited pair is labelled **NOT POSSIBLE** and blocks export. A complete exceptional protocol (`S.blendException`: protocol, reason, controls, authorisation) converts the verdict to **EXCEPTIONAL BLEND**, prints a warning in the clean PDF and adds a blend-feasibility section to the audit report.
+- **Validation**: DYN1–DYN22 + explicit `REQ` gate for active required/conditional fields + VG1–VG15 for the validity gate; warnings require explicit acknowledgement (`S.acks`) before export; stale confirmations cleared by upstream changes or field edits.
+- **Part 5 validity gate**: five gates (A reactive chemistry, B physical compatibility, C storage/packaging, D mandatory data/legal, E composition/accounting) drive a four-state verdict. Gate A uses 23 reactive groups and a fixed group × group matrix of 26 documented rules (R01–R26), never a component-pair table. The verdict is BLOCKED, UNDETERMINED, CONDITIONAL or VIABLE, with precedence BLOCKED > UNDETERMINED > CONDITIONAL > VIABLE. BLOCKED and UNDETERMINED make authoring, Sections 1–16, Compare & Explain and every PDF unreachable; CONDITIONAL requires the named controls and measurements. Every verdict carries a confidence record with gates run, data tiers A/B/C, missing data and sources. The old exceptional-protocol override is rejected: it cannot convert a blocked or undetermined result into an authorable blend. See section 12.
 - **Light and dark themes**: the toolbar toggle switches the interface palette, persists the choice in `localStorage` (`sdsd_theme`) and otherwise follows the operating-system colour scheme. The PDFs remain light for print.
 - **Blend-derived Section 1 identity**: `D.suggestIdentity(S, M)` derives the trade name, product code and identified use from the current component names, formulae, roles and percentages. `S.identity.nameAuto/codeAuto/useAuto` track whether each field follows the blend; editing a field switches it to manual, and the Auto from blend control restores the derivation. Existing drafts migrate with legacy demo names treated as auto and custom names treated as manual. The clean PDF title reads the same derived trade name.
 - **Two PDF outputs** (clean SDS + audit report) both gated by validation; jsPDF 2.5.x UMD from CDN.
@@ -292,3 +292,84 @@ exportable. Every page header carries the Electron mark at the top-left. The ima
 `sds-dynamic-logo.js` as a data URI, so the export is identical offline and on GitHub Pages and does
 not depend on an asynchronous image load. The static A1 reference export loads the same file and
 draws the mark in its page header, so the two tools stay visually consistent.
+
+---
+
+## 12. Part 5 - The Validity Gate (`sds-dynamic-gate.js`)
+
+The gate module is loaded after `sds-dynamic-a1.js` and registers everything on `window.SDSD`. It is the
+single authoring and export precondition; no view can bypass it.
+
+### 12.1 Reactive-group taxonomy and fixed matrix
+
+`D.GATE_GROUPS` defines 23 groups (strong/weak acid, strong base, strong/moderate oxidiser, water-reactive,
+cyanide, sulfide, hypochlorite, ketone, alcohol, aldehyde, organic fuel, monomer, amine, isocyanate,
+anhydride, metal powder, reducing agent and water). Components declare one primary group by default; an
+explicit inert declaration is separate and never inferred from an empty group list.
+custom components may declare a group explicitly, and an undeclared custom group stays `groupsKnown:false`
+and Tier C. It is never defaulted to inert.
+
+`D.GATE_RULES` is the fixed rule matrix: 26 documented rules R01-R26, each with a title, effect, remedy,
+standard position and basis. `D.gateGroupFindings()` applies the matrix to the groups present; it never
+enumerates component pairs, and `D.PAIR_TEXT` / `SEED_REACT` / `BLEND_RULES` no longer exist. R25 and
+other multi-part rules are expanded symmetrically into directed cells by `D.gateMatrix()`, which the
+Group × group matrix view renders as a 23 × 23 reference table. A blank cell means no documented rule,
+not compatibility.
+
+### 12.2 Gates A-E
+
+- **A - Reactive chemistry / group matrix.** Findings from R01-R26. A missing reactive group forces
+  `UNDETERMINED`; hydrogen peroxide is `G-OX-STRONG` at every seeded concentration.
+- **B - Physical compatibility.** Miscibility, two-phase systems, dispersions, density-driven settling and
+  vapour-pressure composition drift. Unknown miscibility is `UNDETERMINED`.
+- **C - Storage and packaging window.** Intersection of component storage limits against the site ambient,
+  packaging material restrictions, inert/air atmosphere conflicts and venting requirements.
+- **D - Mandatory data and legal restrictions.** The mandatory field list plus measured flash point and
+  method, Tier C confirmation, legal prohibitions/restrictions and the A1 SDS-duty gate. Gate D re-runs on
+  region or use changes, but its inputs are kept out of the classification and hazard records; the
+  toxicology fingerprint must not change. The trace log keeps the H₂O₂ stabiliser at 0.006 % even below
+  the 0.1 % display threshold.
+- **E - Composition and accounting.** Σ percentages, range-interval satisfiability, declared balance and
+  US HCS 2024 trade-secret bands.
+
+### 12.3 Verdict and confidence
+
+`D.gateCombine()` enforces `BLOCKED > UNDETERMINED > CONDITIONAL > VIABLE`. `D.validityGate(S, M)` returns
+`{ verdict, label, summary, gates, gateList, findings, blocking, conditional, missing, confidence,
+toxicologyFingerprint, hardBlocked }`. `confidence` records the version, generation time, verdict, the five
+gate records, data-tier counts, lowest tier, every missing item, every source finding and the composition
+signature. `D.validityExportAllowed(M)` is the validity precondition used by every export path:
+BLOCKED and UNDETERMINED return `allowed:false`; CONDITIONAL returns `allowed:true` only when no gate
+C/D/E measurement is still missing; VIABLE returns `allowed:true`. The existing A1 legal gate and DYN
+validation still apply on top of it.
+
+`D.blendFromGate(M)` adapts the verdict to the older `M.blend` / `M.incompat` shape used by the §10 text
+and PDF tables, but the verdict itself always comes from `M.validity`. An exceptional protocol is neither
+read nor accepted as an override.
+
+### 12.4 Mandatory manual fields
+
+The gate requires §1 trade identity, supplier and 24-hour emergency contact; §7.3 specific uses; §8.2
+glove breakthrough measured for the mixture (never auto-filled); §9 pH where aqueous, density and boiling
+behaviour; §13.1 waste code (blank by default with a suggested placeholder that is not accepted as a
+value); §16 revision date and preparer; measured mixture flash point and method; and the EU UFI for an EU
+mixture. Empty or placeholder values are missing; they can never satisfy Gate D.
+
+### 12.5 UI and validation (Part 6 update)
+
+The builder carries a live five-check panel and verdict banner, compact chips, blocking findings,
+collapsible conditional findings and sources, a reactive-group inspector and a genuinely useful blocked
+screen with inline gate inputs. Part 6 replaces the nine flat tabs with the six-step spine
+(Composition, Use & Place, Measurements, Identity, Review, Export); matrix/groupmatrix/guide sit under
+Reference, and existing view ids keep working as deep links. The authored Sections stay locked while
+Compare & Explain remains reachable read-only (`D.authoringLocks`); locked navigation uses the real
+`disabled` attribute plus `aria-disabled`, `setView` guards the transition, and every export path
+(clean, audit, voluntary) calls `D.validityExportAllowed(M)`. A persistent required-input tray mirrors
+the active missing items, and an untouched draft presents as NOT STARTED (neutral, never red).
+
+VG1-VG15 validate the gate itself: four-state vocabulary, precedence, no pair table, rule traceability,
+confidence record, group-only Gate A, unknown miscibility, stabiliser trace, region/use re-run without
+toxicology change, HCS bands, manual glove field, hard export precondition, custom Tier C/UNDETERMINED and
+A1 preservation. VG-A1 to VG-A19 are the acceptance tests (VG-A13-A18 single-substance path, VG-A19
+read-only Compare & Explain while locked). `D.runTests()` includes both sets (45 checks); the Review step
+renders VG1-VG15, VG-A1 to VG-A19 and the A1 acceptance set alongside DYN1-DYN22 and REQ.

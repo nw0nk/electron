@@ -29,6 +29,10 @@
       note: data.note || ''
     });
     if (S.audit.length > 400) S.audit.length = 400;
+    /* PART 6 STEP 2 — every audited action is a real edit: the draft leaves
+       the "Not started" presentation. Presentation-only; the verdict and the
+       export precondition are computed as usual and stay hard. */
+    if (S.started !== true) S.started = true;
   }
   function toast(msg, kind) {
     var el = $('#toast'); if (!el) return;
@@ -36,6 +40,44 @@
     el.className = 'toast show' + (kind ? ' ' + kind : '');
     if (toastTimer) clearTimeout(toastTimer);
     toastTimer = setTimeout(function () { el.className = 'toast' + (kind ? ' ' + kind : ''); }, 3400);
+  }
+  /* PART 6 STEP 11 — undo for removing a component or clearing a composition.
+     The snapshot is the exact prior rows and percentages; the toast lives for
+     8 seconds and carries an Undo button. */
+  var UNDO_SNAP = null, undoTimer = null;
+  function snapshotComponents() { return clone(S.components || []); }
+  function offerUndo(label) {
+    var el = $('#toast'); if (!el) return;
+    el.innerHTML = esc(label) + ' <button class="btn btn-sm" type="button" data-undo-comp="1">Undo</button>';
+    el.className = 'toast show warn';
+    if (undoTimer) clearTimeout(undoTimer);
+    if (toastTimer) clearTimeout(toastTimer);
+    undoTimer = setTimeout(function () {
+      UNDO_SNAP = null;
+      el.className = 'toast';
+    }, 8000);
+  }
+  function undoComponents() {
+    if (!UNDO_SNAP) return;
+    S.components = clone(UNDO_SNAP);
+    UNDO_SNAP = null;
+    if (undoTimer) clearTimeout(undoTimer);
+    var el = $('#toast'); if (el) el.className = 'toast';
+    logAudit('component-undo', { field: 'components', after: 'restored prior rows', note: 'Undo: composition restored exactly' });
+    recompute({ upstream: true, control: 'components', impact: 12, note: 'Composition restored (undo)' });
+    toast('Composition restored', 'ok');
+  }
+  /* PART 6 STEP 11 — composition-change warning for a measured flash point.
+     The value is tied to its composition signature; editing percentages
+     would make it stale, so the user confirms before it is cleared. */
+  function flashWillStale() {
+    return S.flash !== '' && S.flash != null && !!S.flashFor && S.flashFor !== D.compSignature(S);
+  }
+  function confirmFlashClear() {
+    if (!flashWillStale()) return true;
+    var ok = window.confirm('Flash point belongs to the previous composition and will be cleared. Continue?');
+    if (!ok) toast('Change cancelled — the entered flash point is unchanged.', 'warn');
+    return ok;
   }
 
   /* ---------------- theme ---------------- */
@@ -80,6 +122,11 @@
       if (typeof st.identity.codeAuto !== 'boolean') st.identity.codeAuto = true;
       if (typeof st.identity.useAuto !== 'boolean') st.identity.useAuto = true;
       Object.keys(base).forEach(function (k) { if (!(k in st)) st[k] = base[k]; });
+      Object.keys(base.fields).forEach(function (k) { if (!(k in st.fields)) st.fields[k] = base.fields[k]; });
+      if (!st.venting) st.venting = 'vented';
+      /* PART 6 STEP 2 migration: a saved draft is never an untouched default. */
+      if (st.started == null) st.started = true;
+      if (!st.gateAcks || typeof st.gateAcks !== 'object') st.gateAcks = {};
       if (!Array.isArray(st.audit)) st.audit = [];
       if (!st.acks || typeof st.acks !== 'object') st.acks = {};
       if (!st.tierCConfirmed || typeof st.tierCConfirmed !== 'object') st.tierCConfirmed = {};
@@ -95,7 +142,19 @@
     } catch (e) { return D.defaultState(); }
   }
   function saveState() {
-    try { localStorage.setItem(STORE, JSON.stringify(S)); } catch (e) { /* private mode */ }
+    /* PART 6 STEP 11 — autosave indicator in the header, keyed to the same
+       storage key as the draft itself. */
+    var el = $('#saveStatus'); if (el) el.textContent = 'Saving…';
+    try {
+      localStorage.setItem(STORE, JSON.stringify(S));
+      if (el) {
+        var d = new Date();
+        var hh = String(d.getHours()).padStart(2, '0'), mm = String(d.getMinutes()).padStart(2, '0');
+        el.textContent = 'Saved · ' + hh + ':' + mm;
+      }
+    } catch (e) {
+      if (el) el.textContent = 'Save unavailable';
+    }
   }
 
   function applyConfirmState(m) {
@@ -116,13 +175,9 @@
       S.stale = true;
       S.confirmed = {};
       S.acks = {};
-      if (opts.control === 'components') {
-        var bex = S.blendException;
-        if (bex && (bex.protocol || bex.reason || bex.controls || bex.confirmed)) {
-          S.blendException = { protocol: '', reason: '', controls: '', confirmed: false };
-          logAudit('blend-exception', { field: 'exception', before: 'recorded', after: 'cleared — composition changed', note: 'Exceptional protocol invalidated by a composition change' });
-        }
-      }
+      /* PART 6 STEP 11 — S.blendException is legacy state: kept for saved
+         drafts, never surfaced in the UI, and exceptionComplete stays false.
+         An exceptional protocol can never override the validity gate. */
       S.cascade = (S.cascade || 0) + (opts.impact || 1);
       S.impact = S.impact || {};
       if (opts.control) S.impact[opts.control] = (S.impact[opts.control] || 0) + 1;
@@ -286,66 +341,141 @@
     var fill = $('#sumFill'); if (fill) { fill.style.width = sm.width + '%'; fill.className = 'sum-fill' + (M.sum > 100.5 ? ' over' : ''); }
     var side = $('#sumSide'); if (side) side.textContent = sm.side;
   }
-  /* ---------------- blend feasibility panel ---------------- */
-  function blendMeta() {
-    var b = M.blend || { verdict: 'standard', prohibited: [], conditional: [], info: [], summary: '' };
-    if (b.verdict === 'prohibited') return { kind: 'prohibited', cls: 'bad', label: 'NOT POSSIBLE', text: b.summary };
-    if (b.verdict === 'exceptional') return { kind: 'exceptional', cls: 'warn', label: 'EXCEPTIONAL BLEND', text: b.summary };
-    if (b.verdict === 'conditional') return { kind: 'conditional', cls: 'warn', label: 'EXPERT PROTOCOL', text: b.summary };
-    return { kind: 'standard', cls: 'ok', label: 'STANDARD BLEND', text: b.summary };
+  /* ---------------- validity gate panel (builder) ---------------- */
+  function validityMeta() {
+    var v = M.validity;
+    if (!v) return { kind: 'undetermined', cls: 'bad', label: 'UNDETERMINED', text: 'The validity gate has not run.', validity: null };
+    var cls = v.verdict === 'viable' ? 'ok' : (v.verdict === 'conditional' ? 'warn' : 'bad');
+    return { kind: v.verdict, cls: cls, label: v.label, text: v.summary, validity: v };
+  }
+  function gateStatusClass(status) {
+    return status === 'viable' ? 'ok' : (status === 'conditional' ? 'warn' : 'bad');
   }
   function blendExplain(kind) {
-    if (kind === 'prohibited') return 'A standard formulation cannot contain this pair at these percentages. Remove one component, dilute below the stated limit, or record an exceptional protocol. Export stays blocked until one of those is done.';
-    if (kind === 'exceptional') return 'The prohibited pair is authorised only by the recorded protocol. The clean SDS is labelled as an exceptional blend, not a standard formulation.';
-    if (kind === 'conditional') return 'This pair is possible only with documented controls. Acknowledge the expert-protocol warning in validation before export.';
-    return 'No prohibited or conditional pair is above its standard threshold. This check is not a substitute for a full chemical-safety assessment.';
+    if (kind === 'blocked') return 'The authored Sections and every PDF are locked until the finding below is removed or the composition is changed. Compare & Explain stays available read-only so you can see what changed.';
+    if (kind === 'undetermined') return 'An unknown outcome is never treated as ready, so the authored Sections and export stay locked until every named value is supplied. Compare & Explain stays available.';
+    if (kind === 'conditional') return 'Authoring may proceed only with the controls and measurements named in the findings. Any missing mandatory measurement still blocks export.';
+    return 'This is a screening check, not a substitute for a full chemical-safety assessment.';
+  }
+  /* PART 6 STEP 5 — plain language everywhere, jargon in a tooltip. The
+     internal codes stay in the audit PDF and the confidence record. */
+  var VERDICT_PLAIN = {
+    blocked: { text: 'Cannot proceed', code: 'BLOCKED' },
+    undetermined: { text: 'Information missing', code: 'UNDETERMINED' },
+    conditional: { text: 'Allowed with controls', code: 'CONDITIONAL' },
+    viable: { text: 'Ready', code: 'VIABLE' }
+  };
+  var GATE_PLAIN = {
+    A: { text: 'Reactive chemistry', code: 'A' },
+    B: { text: 'Will it mix?', code: 'B' },
+    C: { text: 'Storage & container', code: 'C' },
+    D: { text: 'Required information', code: 'D' },
+    E: { text: 'Percentages add up', code: 'E' }
+  };
+  var RULE_TIP_TITLE = {
+    R26: 'Peroxide + strong acid', 'A-GROUP': 'Reactive group not known', 'D-MANDATORY': 'Required field empty'
+  };
+  var TIER_PLAIN = { A: 'Published / verified', B: 'Public data — check it', C: 'You entered this — unverified' };
+  function verdictPlain(v) { return VERDICT_PLAIN[String(v || '').toLowerCase()] || VERDICT_PLAIN.undetermined; }
+  function verdictBadgeHtml(v) {
+    var p = verdictPlain(v);
+    return '<span class="verdict-badge ' + esc(String(v || 'undetermined').toLowerCase()) + '" title="' + esc(p.code) + '">' + esc(p.text) + '</span>';
+  }
+  function gatePlain(id) { return GATE_PLAIN[id] || { text: String(id || ''), code: String(id || '') }; }
+  function ruleTitlePlain(ruleId) { return RULE_TIP_TITLE[ruleId] || ''; }
+  function fixButtonHtml(field, label) {
+    return '<button class="btn btn-sm" type="button" data-fixfield="' + esc(field) + '">' + esc(label || 'Fix') + '</button>';
+  }
+  function plainLabelForMissing(m) {
+    if (!m) return 'Required field empty';
+    var label = m.label || m.code || 'Required field empty';
+    return label;
   }
   function blendFindingHtml(f) {
-    var cls = f.severity === 'prohibited' ? 'bad' : (f.severity === 'conditional' ? 'warn' : 'info');
-    var label = f.severity === 'prohibited' ? 'NOT POSSIBLE' : (f.severity === 'conditional' ? 'EXPERT PROTOCOL' : 'BELOW THRESHOLD');
+    var sev = String(f.verdict || f.severity || 'conditional').toLowerCase();
+    var cls = sev === 'blocked' ? 'bad' : 'warn';
+    var plain = verdictPlain(sev);
+    var pair = '';
+    if (f.a || f.b) {
+      pair = '<span class="small muted">' + esc(f.a || '—') +
+        (f.aPct != null ? ' ' + fmt(f.aPct, 2) + ' %' : '') + ' + ' +
+        esc(f.b || '—') + (f.bPct != null ? ' ' + fmt(f.bPct, 2) + ' %' : '') + '</span>';
+    }
+    var ruleId = f.ruleId || '';
+    var ruleTip = ruleTitlePlain(ruleId);
+    var srcParts = [];
+    if (ruleId) srcParts.push(ruleId);
+    if (f.standard) srcParts.push('Standard: ' + f.standard);
+    if (f.basis) srcParts.push('Basis: ' + f.basis);
+    var src = srcParts.length ? '<details class="finding-source"><summary>Source</summary><div class="small muted">' + srcParts.map(esc).join(' · ') + '</div></details>' : '';
+    var gp = gatePlain(f.gate);
     return '<div class="blend-finding ' + cls + '">' +
-      '<div class="blend-finding-head"><b>' + esc(f.a) + ' ' + fmt(f.aPct, 2) + ' % + ' + esc(f.b) + ' ' + fmt(f.bPct, 2) + ' %</b>' +
-      '<span class="pill ' + cls + '">' + esc(label) + '</span><span class="tiny muted">Rule ' + esc(f.ruleId) + '</span></div>' +
-      '<p class="blend-effect"><b>' + esc(f.title) + '.</b> ' + esc(f.effect) + '</p>' +
-      '<div class="blend-limit"><b>Standard limit:</b> ' + esc(f.standard) + ' <span class="muted">The rule fires at ' + esc(f.threshold) + '.</span></div>' +
-      '<div class="blend-protocol"><b>Protocol required:</b> ' + esc(f.protocol) + '</div>' +
-      '</div>';
-  }
-  function blendExceptionHtml(b) {
-    if (!b.prohibited || !b.prohibited.length) return '';
-    var ex = b.exception || {};
-    return '<div class="blend-exception">' +
-      '<div class="blend-exception-head"><h4>Exceptional blend protocol</h4>' +
-      (b.exceptionComplete ? '<span class="pill ok">protocol recorded</span>' : '<span class="pill bad">protocol incomplete</span>') +
-      '<span class="spacer"></span><button class="btn-ghost btn-xs" type="button" data-blendclear="1">Clear protocol</button></div>' +
-      '<p class="small muted">A prohibited combination is not a standard blend. It can be issued only after the protocol, reason, engineering controls and authorisation are recorded. The clean SDS will carry an exceptional-blend statement.</p>' +
-      '<div class="blend-form">' +
-        '<label>Protocol / permit reference<input type="text" data-blend="protocol" value="' + esc(ex.protocol || '') + '" placeholder="e.g. HAZOP-2026-014 / permit 1234"></label>' +
-        '<label>Why is this blend necessary?<textarea data-blend="reason" rows="2" placeholder="Process reason, alternative assessment, customer requirement">' + esc(ex.reason || '') + '</textarea></label>' +
-        '<label>Engineering controls and emergency arrangements<textarea data-blend="controls" rows="2" placeholder="Closed reactor, scrubbing, gas detection, emergency plan">' + esc(ex.controls || '') + '</textarea></label>' +
-        '<label class="inline-check"><input type="checkbox" data-blend="confirmed"' + (ex.confirmed ? ' checked' : '') + '> I have read the protocol and confirm this exceptional blend is authorised.</label>' +
+      '<div class="blend-finding-head"><b>' + esc(f.title || 'Finding') + '</b>' +
+      '<span class="pill ' + cls + '" title="' + esc(plain.code) + '">' + esc(plain.text) + '</span>' +
+      (f.gate ? '<span class="pill" title="Gate ' + esc(f.gate) + '">' + esc(gp.text) + '</span>' : '') +
       '</div>' +
-      (b.exceptionComplete
-        ? '<div class="note-box warn" style="margin-top:8px"><b>Protocol recorded.</b> ' + esc(ex.protocol) + ' — the clean SDS will be labelled as an exceptional blend, not a standard formulation.</div>'
-        : '<div class="note-box fail" style="margin-top:8px"><b>Protocol incomplete.</b> Export stays blocked until every field is filled and the authorisation is ticked.</div>') +
+      '<p class="blend-effect"><b>What happens.</b> ' + esc(f.effect || '') + '</p>' +
+      (f.protocol ? '<div class="blend-protocol"><b>What to do:</b> ' + esc(f.protocol) + '</div>' : '') +
+      pair +
+      (ruleTip ? '<div class="small muted" title="' + esc(ruleId) + '">' + esc(ruleTip) + '</div>' : '') +
+      src +
       '</div>';
   }
   function blendPanelHtml() {
-    var b = M.blend || { findings: [], prohibited: [], conditional: [], info: [], exception: {} };
-    var meta = blendMeta();
-    var findings = (b.findings || []).map(blendFindingHtml).join('');
-    var ack = (b.conditional && b.conditional.length && !(S.acks || {}).DYN21)
-      ? '<button class="btn btn-sm" type="button" data-ack="DYN21">Acknowledge expert protocol</button>' : '';
+    var v = M.validity;
+    var meta = validityMeta();
+    if (!v) {
+      return '<div class="note-box fail"><b>Validity gate unavailable.</b> The five-gate result was not computed, so authoring and export are locked by default.</div>';
+    }
+    var exp = D.validityExportAllowed ? D.validityExportAllowed(M) : { allowed: false, reason: 'The validity gate is unavailable.' };
+    var conf = v.confidence || {};
+    var gates = (v.gateList || []).map(function (g) {
+      var gp = gatePlain(g.id);
+      var stp = verdictPlain(g.status);
+      return '<span class="pill ' + gateStatusClass(g.status) + '" title="Gate ' + esc(g.id) + ' · ' + esc(stp.code) + ' — ' + g.findings + ' finding(s), ' + g.missing + ' missing">' +
+        esc(gp.text) + ' · ' + esc(stp.text) + '</span>';
+    }).join(' ');
+    var blocked = (v.findings || []).filter(function (f) { return f.verdict === 'blocked'; });
+    var conditional = (v.findings || []).filter(function (f) { return f.verdict === 'conditional'; });
+    var missing = v.missing || [];
+    var missingField = missing.filter(function (m) { return !!m.field; });
+    var missingOther = missing.filter(function (m) { return !m.field; });
+    var missingHtml = missing.length
+      ? '<div class="note-box warn"><b>' + missing.length + ' missing item' + (missing.length === 1 ? '' : 's') + '.</b> ' +
+        esc(verdictPlain(v.verdict).text) + ' until these are resolved: ' +
+        (missingField.length ? missingField.slice(0, 3).map(function (m) { return '<b>§' + esc(m.sec || '?') + '</b> ' + esc(plainLabelForMissing(m)); }).join('; ') + '.' : '') +
+        (missingOther.length ? '<ul class="gate-missing">' + missingOther.slice(0, 5).map(function (m) { return '<li>' + esc(m.label || 'Required field empty') + '</li>'; }).join('') + '</ul>' : '') +
+        (missingField.length ? missingField.slice(0, 3).map(function (m) { return ' ' + fixButtonHtml(m.field, 'Enter §' + (m.sec || '?')); }).join('') : '') +
+        '</div>'
+      : '';
+    var sources = (conf.sources || []).length
+      ? '<div class="tbl-wrap" style="margin-top:6px"><table class="dtbl"><thead><tr><th>Gate</th><th>Rule</th><th>Source finding</th><th>Basis</th></tr></thead><tbody>' +
+        conf.sources.map(function (s) {
+          return '<tr><td>' + esc(s.gate) + '</td><td>' + esc(s.ruleId) + '</td><td>' + esc(s.title) + '</td><td class="small">' + esc(s.basis || '—') + '</td></tr>';
+        }).join('') + '</tbody></table></div>'
+      : '<p class="small muted">No finding contributed a source.</p>';
+    var vp = verdictPlain(v.verdict);
     return '<div class="blend-banner ' + meta.cls + '">' +
-        '<span class="blend-verdict ' + meta.cls + '">' + esc(meta.label) + '</span>' +
-        '<div class="blend-banner-body"><b>' + esc(meta.text) + '</b>' +
-        '<div class="small muted" style="margin-top:3px">' + esc(blendExplain(meta.kind)) + '</div></div>' +
-        '<div class="blend-banner-actions">' + ack + '<button class="btn-ghost btn-sm" type="button" data-goview="validation">Open validation</button></div>' +
+        '<span class="verdict-badge ' + esc(v.verdict) + '" title="' + esc(vp.code) + '">' + esc(vp.text) + '</span>' +
+        '<div class="blend-banner-body"><b>' + esc(vp.text) + '</b>' +
+        '<div class="small muted" style="margin-top:3px">' + esc(meta.text) + ' ' + esc(blendExplain(meta.kind)) + '</div>' +
+        '<div class="small" style="margin-top:4px">' + (exp.allowed ? 'Authoring and export are allowed.' : 'The authored Sections and every PDF stay locked. Compare &amp; Explain remains available, read-only.') + '</div>' +
+        '<div style="margin-top:6px">' + gates + '</div></div>' +
+        '<div class="blend-banner-actions"><button class="btn-ghost btn-sm" type="button" data-goview="validation">Open review</button>' +
+        '<button class="btn-ghost btn-sm" type="button" data-goview="explain">Compare &amp; Explain</button></div>' +
       '</div>' +
-      (findings ? '<div class="blend-findings">' + findings + '</div>'
-        : '<div class="note-box"><b>No rule fired.</b> Every pair was checked against its reactive groups and the standard percentage thresholds. Undetermined pairs are still not a compatibility guarantee.</div>') +
-      '<div class="blend-legend"><span><b>NOT POSSIBLE</b> — not a standard blend; export blocked.</span><span><b>EXPERT PROTOCOL</b> — possible only with documented controls; warning must be acknowledged.</span><span><b>BELOW THRESHOLD</b> — outside the rule threshold but still review.</span></div>' +
-      blendExceptionHtml(b);
+      (blocked.length ? '<div class="section-kicker">Stop here — resolve first (' + blocked.length + ')</div>' + blocked.map(blendFindingHtml).join('') : '') +
+      (conditional.length ? '<details class="gate-details"><summary>Allowed with controls — findings and remedies (' + conditional.length + ')</summary>' + conditional.map(blendFindingHtml).join('') + '</details>' : '') +
+      (!blocked.length && !conditional.length ? '<div class="note-box"><b>No rule fired.</b> All five gates completed without a blocking or conditional finding. A blank group-matrix cell is still not a compatibility guarantee.</div>' : '') +
+      missingHtml +
+      '<details class="gate-details"><summary>Source and confidence record</summary><div class="small">Version ' + esc(conf.version || '—') +
+        ' · verdict ' + esc(conf.verdict || v.label) + ' · precedence ' + esc(conf.rule || 'BLOCKED > UNDETERMINED > CONDITIONAL > VIABLE') +
+        ' · tiers A' + ((conf.dataTiers || {}).A || 0) + '/B' + ((conf.dataTiers || {}).B || 0) + '/C' + ((conf.dataTiers || {}).C || 0) +
+        ' · lowest tier ' + esc(conf.lowestTier || '—') + ' · composition ' + esc(conf.composition || '—') + '</div>' +
+        '<div class="tbl-wrap" style="margin-top:6px"><table class="dtbl"><thead><tr><th>Check</th><th>Result</th><th>Findings</th><th>Missing</th></tr></thead><tbody>' +
+        (conf.gatesRun || []).map(function (g) { return '<tr><td>' + esc(gatePlain(g.id).text) + ' <span class="muted">(' + esc(g.id) + ')</span></td><td>' + esc(g.label) + '</td><td>' + g.findings + '</td><td>' + g.missing + '</td></tr>'; }).join('') +
+        '</tbody></table></div>' + sources + '</details>' +
+      '<div class="blend-legend"><span><b>Cannot proceed</b> — hard conflict; authoring and export locked.</span><span><b>Information missing</b> — required data missing; never treated as ready.</span><span><b>Allowed with controls</b> — authoring only with the named controls and measurements.</span><span><b>Ready</b> — all five checks completed.</span></div>';
   }
   function renderBlend() {
     var html = blendPanelHtml();
@@ -353,7 +483,7 @@
       var el = document.getElementById(id); if (el) el.innerHTML = html;
     });
     var pill = $('#blendPill');
-    if (pill) { var meta = blendMeta(); pill.textContent = meta.label; pill.className = 'pill ' + meta.cls; }
+    if (pill) { var meta = validityMeta(); var vp2 = verdictPlain(meta.kind); pill.textContent = vp2.text; pill.title = vp2.code; pill.className = 'pill ' + meta.cls; }
   }
 
   function renderComposer() {
@@ -374,8 +504,11 @@
     }
     var sub = $('#composerSub');
     if (sub) sub.textContent = M.comps.length
-      ? 'Σ ' + fmt(M.sum, 2) + ' % · ' + M.tierCounts.A + ' verified · ' + M.tierCounts.B + ' public · ' + M.tierCounts.C + ' unverified'
+      ? 'Σ ' + fmt(M.sum, 2) + ' % · ' + M.tierCounts.A + ' published / verified · ' + M.tierCounts.B + ' public data — check it · ' + M.tierCounts.C + ' you entered this — unverified'
       : 'Pick components, set percentages, close the balance.';
+    /* PART 6 STEP 11 — inline stale-flash warning next to the composition. */
+    var fw = $('#flashStaleWarn');
+    if (fw) fw.classList.toggle('hidden', !(M.physical && M.physical.staleFlash));
   }
   function initPicker() {
     var el = $('#addComp'); if (!el) return;
@@ -447,6 +580,13 @@
       row.hi = h == null ? '' : h;
       if (h != null) row.pct = h;
     }
+    /* PART 6 STEP 11 — predictable stale-flash handling: confirm before the
+       entered measured flash point is invalidated by this edit. */
+    if (!confirmFlashClear()) {
+      S.components[index] = before;
+      recompute({});
+      return;
+    }
     logAudit('composition-edit', { field: 'component:' + row.id, before: JSON.stringify(before), after: JSON.stringify(row) });
     recompute({ upstream: true, control: 'components', impact: part === 'mode' ? 6 : 10, note: 'Component percentage changed' });
   }
@@ -454,6 +594,7 @@
     var total = S.components.reduce(function (a, r) { return a + D.effPct(r); }, 0);
     if (!S.components.length) { toast('Nothing to normalise', 'bad'); return; }
     if (total <= 0) { toast('Total is zero — enter a percentage first', 'bad'); return; }
+    var snap = snapshotComponents();
     var factor = 100 / total;
     S.components.forEach(function (row) {
       if (row.mode === 'exact') row.pct = Math.round((num(row.pct) || 0) * factor * 100) / 100;
@@ -463,12 +604,14 @@
         row.pct = row.hi;
       }
     });
+    if (!confirmFlashClear()) { S.components = snap; recompute({}); return; }
     logAudit('normalise', { field: 'components', before: fmt(total, 2) + ' %', after: '100 %' });
     recompute({ upstream: true, control: 'components', impact: 12, note: 'Composition normalised to 100 %' });
     toast('Composition normalised to 100 %', 'ok');
   }
   function clearBlend() {
     if (!S.components.length) return;
+    UNDO_SNAP = snapshotComponents();
     logAudit('clear', { field: 'components', before: M.comps.length + ' components', after: 'empty' });
     S.components = [];
     S.identity = { nameAuto: true, codeAuto: true, useAuto: true };
@@ -479,7 +622,7 @@
     delete S.confirmed.productCode;
     delete S.confirmed.recommendedUse;
     recompute({ upstream: true, control: 'components', impact: 16, note: 'Blend cleared' });
-    toast('Blend cleared');
+    offerUndo('Blend cleared');
   }
 
   /* ---------------- pictograms (inline SVG from D.PICTO_SHAPES) ---------------- */
@@ -576,8 +719,8 @@
 
   /* ---------------- sections ---------------- */
   function hasOwn(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
-  function fieldInputHtml(secNo, f) {
-    var id = 'fld-' + secNo + '-' + f.id;
+  function fieldInputHtml(secNo, f, prefix) {
+    var id = (prefix || '') + 'fld-' + secNo + '-' + f.id;
     if (!f.active) {
       return '<div class="auto-value" style="opacity:.7">Inactive — the trigger for this field has not fired.</div>';
     }
@@ -632,7 +775,8 @@
     }).join('');
     return '<details class="prov">' + summary + body + '</details>';
   }
-  function fieldHtml(sec, f) {
+  function fieldHtml(sec, f, prefix) {
+    var pid = prefix || '';
     var cls = 'field-block' + (f.missing ? ' field-missing' : '') + (!f.active ? ' field-inactive' : '');
     var autoOn = f.autoKey ? (!S.identity || S.identity[f.autoKey] !== false) : null;
     var chips = chip(f.state);
@@ -662,13 +806,23 @@
           return '<button class="btn-ghost btn-xs" type="button" data-suggest="' + sec.no + ':' + f.id + ':' + i + '">' + esc(s) + '</button>';
         }).join('') + '</div>';
     }
-    return '<div class="field-block' + (f.missing ? ' field-missing' : '') + (!f.active ? ' field-inactive' : '') + '" id="fldwrap-' + sec.no + '-' + f.id + '">' +
-      '<div class="field-head"><label for="fld-' + sec.no + '-' + f.id + '">' + esc(f.label) + '</label>' + chips +
+    /* PART 6 STEP 1 — published-value proposal with provenance chip and a
+       one-click adopt. The proposal is never written to state by itself. */
+    if (f.active && f.suggest && !Array.isArray(f.suggest) && f.suggest.value) {
+      var ptier = f.suggest.tier === 'A' ? 'A' : 'B';
+      suggest = '<div class="field-suggest published"><span>Published value <span class="prov-chip tier-' + ptier + '">' + ptier + '</span>' +
+        (f.suggest.verify === false ? ' published / verified' : ' public data — check it') + ':</span>' +
+        '<button class="btn btn-sm" type="button" data-adoptpub="' + sec.no + ':' + f.id + '">' + esc(f.suggest.label || 'Adopt published value') + '</button>' +
+        '<span class="small muted">' + esc(f.suggest.value) + '</span>' +
+        (f.suggest.source ? '<div class="small muted">Source: ' + esc(f.suggest.source) + '</div>' : '') + '</div>';
+    }
+    return '<div class="field-block' + (f.missing ? ' field-missing' : '') + (!f.active ? ' field-inactive' : '') + '" id="' + pid + 'fldwrap-' + sec.no + '-' + f.id + '">' +
+      '<div class="field-head"><label for="' + pid + 'fld-' + sec.no + '-' + f.id + '">' + esc(f.label) + '</label>' + chips +
       '<span class="why"><button class="btn-ghost btn-xs" type="button" data-inspect="' + sec.no + ':' + f.id + '">Why this field</button></span></div>' +
       '<div class="field-meta">' + provDetails(sec, f) + '</div>' +
       (f.reason ? '<div class="field-reason">' + esc(f.reason) + (f.requiredIf ? ' <b>Required if:</b> ' + esc(f.requiredIf) + '.' : '') + '</div>' : '') +
       hint +
-      '<div class="field-input">' + suggest + fieldInputHtml(sec.no, f) + '</div>' +
+      '<div class="field-input">' + suggest + fieldInputHtml(sec.no, f, pid) + '</div>' +
       (tools || xref ? '<div class="field-tools">' + tools + (xref ? '<span class="xref">' + xref + '</span>' : '') + '</div>' : '') +
       '</div>';
   }
@@ -713,7 +867,7 @@
       ? '<div class="derivation-list">' + M.incompat.pairs.map(function (p) {
         return '<div class="deriv"><div class="deriv-head"><b>' + esc(p.a) + ' + ' + esc(p.b) + '</b><span class="pill ' + (p.risk === 'high' ? 'bad' : 'warn') + '">' + (p.risk === 'high' ? 'HIGH' : 'EXO') + '</span></div><p>' + esc(p.hazard) + '</p></div>';
       }).join('') + '</div>'
-      : '<div class="note-box"><b>No documented pair.</b> ' + esc(M.incompat.text) + '</div>';
+      : '<div class="note-box"><b>No Gate A finding.</b> ' + esc(M.incompat.text) + '</div>';
     var pack = M.packaging.ok
       ? '<div class="note-box"><b>' + esc(M.packaging.material) + ':</b> no seeded incompatibility. This is not a compatibility guarantee; confirm with the packaging supplier.</div>'
       : '<div class="note-box fail"><b>' + esc(M.packaging.material) + ' is incompatible.</b> ' + esc(M.packaging.issues.map(function (x) { return x.text; }).join(' ')) + '</div>';
@@ -819,6 +973,298 @@
     host.className = 'gate-banner ' + g.status;
     host.innerHTML = html;
   }
+  /* ---------------- Part 5 validity gate ---------------- */
+  function gateFieldValue(id) {
+    if (id === 'flash') return S.flash == null ? '' : S.flash;
+    if (id === 'flashMethod') return S.flashMethod || '';
+    return (S.fields || {})[id] == null ? '' : S.fields[id];
+  }
+  function gateMissingInputs(v) {
+    var rows = (v.missing || []).filter(function (m) { return !!m.field; });
+    if (!rows.length) return '';
+    return '<div class="gate-inputs"><div class="section-kicker">Complete these mandatory inputs</div>' +
+      rows.map(function (m) {
+        var type = m.field === 'flash' ? 'number' : 'text';
+        /* Substance-mode confirm rows carry a published proposal: provenance
+           chip + one-click adopt, never an automatic write. */
+        var adopt = m.confirm
+          ? '<button class="btn btn-sm" type="button" data-gateadopt="' + esc(m.field) + '">Adopt published value</button>' +
+            '<span class="prov-chip tier-' + esc(m.tier === 'A' ? 'A' : 'B') + '">' + esc(m.tier === 'A' ? 'A' : 'B') + '</span>' +
+            '<span class="small muted">' + esc(m.published || '') + (m.verify ? ' — public data, check it' : '') +
+            (m.source ? ' · ' + esc(m.source) : '') + '</span>'
+          : '';
+        return '<label class="gate-input"><span>§' + esc(m.sec || '?') + ' · ' + esc(m.label) + '</span>' +
+          (adopt ? '<span class="gate-adopt-row">' + adopt + '</span>' : '') +
+          '<input type="' + type + '" data-gatefield="' + esc(m.field) + '" data-sec="' + esc(m.sec || '') + '" value="' + esc(gateFieldValue(m.field)) + '" placeholder="' + esc(m.placeholder ? 'Required — placeholder is not accepted' : 'Required before authoring') + '"></label>';
+      }).join('') + '<div class="hint">These values are also editable in the Sections view. The gate re-runs on every change.</div></div>';
+  }
+  function gateFindingList(list) {
+    if (!list || !list.length) return '<p class="small muted">No findings.</p>';
+    return '<ul class="gate-findings">' + list.map(function (f) {
+      var plain = verdictPlain(f.verdict);
+      var gp = gatePlain(f.gate);
+      var srcParts = [];
+      if (f.ruleId) srcParts.push(f.ruleId);
+      if (f.standard) srcParts.push('Standard: ' + f.standard);
+      if (f.basis) srcParts.push('Basis: ' + f.basis);
+      var src = srcParts.length ? '<details class="finding-source"><summary>Source</summary><div class="small muted">' + srcParts.map(esc).join(' · ') + '</div></details>' : '';
+      return '<li class="gate-finding ' + esc(f.verdict) + '"><b>' + esc(f.title) + '</b> ' +
+        '<span class="pill" title="' + esc(plain.code) + '">' + esc(plain.text) + '</span> ' +
+        (f.gate ? '<span class="pill" title="Gate ' + esc(f.gate) + '">' + esc(gp.text) + '</span>' : '') +
+        (ruleTitlePlain(f.ruleId) ? '<span class="small muted" title="' + esc(f.ruleId || '') + '">' + esc(ruleTitlePlain(f.ruleId)) + '</span>' : '') +
+        '<div><b>What happens.</b> ' + esc(f.effect) + '</div>' +
+        '<div class="gate-remedy"><b>What to do:</b> ' + esc(f.protocol || 'See gate detail.') + '</div>' + src + '</li>';
+    }).join('') + '</ul>';
+  }
+  function groupInspectorHtml() {
+    if (!M.comps.length) return '<p class="small muted">No components selected.</p>';
+    return '<div class="tbl-wrap"><table class="dtbl group-inspector"><thead><tr><th>Component</th><th>Reactive groups</th><th>Declaration</th><th>Physical inputs</th></tr></thead><tbody>' +
+      M.comps.map(function (x) {
+        var groups = D.gateGroupsFor ? D.gateGroupsFor(x.c) : [];
+        var known = D.gateGroupsKnown ? D.gateGroupsKnown(x.c) : (x.c.groupsKnown !== false && (x.c.inert || groups.length));
+        return '<tr><td><b>' + esc(x.c.name) + '</b><div class="small muted">' + esc(x.c.cas || 'no CAS') + ' · ' + D.pctLabel(x.row, S.region) + '</div></td>' +
+          '<td>' + (x.c.inert ? '<span class="pill ok">known inert</span>' : (groups.length ? groups.map(function (g) { var gm = D.GATE_GROUP_MAP[g]; return '<span class="group-chip">' + esc(gm ? gm.short : g) + '<span class="small"> ' + esc(gm ? gm.label : '') + '</span></span>'; }).join(' ') : '<span class="pill bad">no group declared</span>')) + '</td>' +
+          '<td>' + (known ? '<span class="pill ok">known</span>' : '<span class="pill bad" title="UNDETERMINED">Information missing</span>') + '</td>' +
+          '<td class="small">' + esc((x.c.densityNum == null ? 'density ?' : x.c.densityNum + ' g/cm³') + ' · vp ' + (x.c.vp == null ? '?' : x.c.vp) + ' · ' + (x.c.miscibility || 'miscibility ?')) + '</td></tr>';
+      }).join('') + '</tbody></table></div>';
+  }
+  function renderValidity() {
+    var v = M.validity;
+    if (!v) return;
+    var exp = D.validityExportAllowed ? D.validityExportAllowed(M) : { allowed: false, reason: 'Validity gate unavailable.' };
+    var hard = !exp.allowed;
+    /* PART 6 STEP 2 — presentation-only first-run state. The verdict is
+       untouched (still undetermined); only the presentation changes. */
+    var notStarted = v.started === false || M.started === false;
+    var pill = $('#validityPill');
+    if (pill) {
+      if (notStarted) { pill.textContent = 'NOT STARTED'; pill.title = 'UNDETERMINED'; pill.className = 'pill notstarted'; }
+      else { var pp = verdictPlain(v.verdict); pill.textContent = pp.text + ' · ' + v.gateList.filter(function (g) { return g.status === 'viable'; }).length + '/5 ready'; pill.title = pp.code; pill.className = 'pill ' + (v.verdict === 'viable' ? 'ok' : (v.verdict === 'conditional' ? 'warn' : 'bad')); }
+    }
+    var banner = $('#validityBanner');
+    if (banner) {
+      if (notStarted) {
+        banner.className = 'validity-banner notstarted';
+        banner.innerHTML = '<div class="vb-main"><span class="verdict-badge notstarted">NOT STARTED</span>' +
+          '<div><b>Not started — build your product below</b> <span class="small">The validity gate runs as soon as a composition exists. No SDS text and no PDF are possible before that.</span></div></div>' +
+          '<div class="vb-actions"><button class="btn btn-sm" type="button" data-startpath="substance">Single chemical</button>' +
+          '<button class="btn btn-sm" type="button" data-startpath="mixture">Mixture of chemicals</button></div>';
+      } else {
+        banner.className = 'validity-banner ' + v.verdict;
+        var bp = verdictPlain(v.verdict);
+        banner.innerHTML = '<div class="vb-main"><span class="verdict-badge ' + esc(v.verdict) + '" title="' + esc(bp.code) + '">' + esc(bp.text) + '</span>' +
+          '<div><b>' + esc(bp.text) + '</b> <span class="small">' + esc(v.summary) + '</span>' +
+          '<div class="small muted">' + (exp.allowed ? 'Authoring and export are allowed.' : 'The authored Sections and every PDF stay locked. Compare &amp; Explain remains available, read-only.') +
+          ' Checks: ' + v.gateList.map(function (g) { return esc(gatePlain(g.id).text) + ' ' + esc(verdictPlain(g.status).text); }).join(' · ') + '.</div></div></div>' +
+          '<div class="vb-actions"><button class="btn btn-sm" type="button" data-goview="validation">Open review</button>' +
+          '<button class="btn btn-sm" type="button" data-goview="explain">Compare &amp; Explain</button></div>';
+      }
+    }
+    var panel = $('#validityPanel');
+    if (panel) {
+      if (notStarted) {
+        panel.innerHTML = '<div class="start-card"><h4>Build your product</h4>' +
+          '<p>Pick a path, then add your composition. The five-gate validity check, the required-input tray and every export control activate once the product exists.</p>' +
+          '<div class="start-actions">' +
+          '<button class="btn btn-primary" type="button" data-startpath="substance">Single chemical</button>' +
+          '<button class="btn" type="button" data-startpath="mixture">Mixture of chemicals</button>' +
+          '</div>' +
+          '<div class="small muted">You can also just start adding components in the builder — the product type can be changed at any time.</div></div>';
+        applyAuthoringLocks();
+        return;
+      }
+      var confidence = v.confidence || {};
+      var missingNoField = (v.missing || []).filter(function (m) { return !m.field; });
+      var missingField = (v.missing || []).filter(function (m) { return !!m.field; });
+      var vp3 = verdictPlain(v.verdict);
+      var html = '<div class="validity-top"><div><span class="verdict-badge ' + esc(v.verdict) + '" title="' + esc(vp3.code) + '">' + esc(vp3.text) + '</span> ' +
+        '<span class="pill">' + esc(M.mode === 'substance' ? 'Single substance' : 'Mixture') + '</span> ' +
+        '<b>' + esc(exp.reason) + '</b></div><div class="small muted">' +
+        (M.modeNote ? esc(M.modeNote) + ' · ' : '') +
+        'Checks run: ' + (confidence.gatesRun || []).map(function (g) { return esc(gatePlain(g.id).text) + ': ' + esc(verdictPlain(g.status).text); }).join(' · ') +
+        ' · Data: ' + esc(TIER_PLAIN.A) + ' ' + ((confidence.dataTiers || {}).A || 0) + ' · ' + esc(TIER_PLAIN.B) + ' ' + ((confidence.dataTiers || {}).B || 0) + ' · ' + esc(TIER_PLAIN.C) + ' ' + ((confidence.dataTiers || {}).C || 0) +
+        ' · Missing: ' + ((confidence.missingData || []).length) + '</div></div>';
+      var gateGridHtml = '<div class="gate-grid">' + v.gateList.map(function (g) {
+        var gp3 = gatePlain(g.id);
+        var stp3 = verdictPlain(g.status);
+        return '<div class="gate-card ' + esc(g.status) + (g.skipped ? ' skipped' : '') + '"><div class="gate-card-head"><span class="gate-id" title="Gate ' + esc(g.id) + '">' + esc(gp3.text) + '</span>' +
+          '<span class="gate-state" title="' + esc(stp3.code) + '">' + esc(stp3.text) + '</span></div>' +
+          (g.skipped
+            ? '<div class="small muted gate-skipped">Not applicable — ' + esc(g.skipped) + '.</div>'
+            : '<div class="small muted">' + g.findings.length + ' finding' + (g.findings.length === 1 ? '' : 's') + ' · ' + g.missing.length + ' missing</div>') +
+          (g.findings.length ? '<details><summary>Source</summary>' + gateFindingList(g.findings) + '</details>' : '') +
+          (g.missing.length ? '<ul class="gate-missing">' + g.missing.map(function (m) { return '<li>' + esc(m.label || 'Required field empty') + '</li>'; }).join('') + '</ul>' : '') +
+          '</div>';
+      }).join('') + '</div>';
+      if (hard) {
+        /* PART 6 STEP 6 — useful blocked screen, in order: (1) one sentence
+           naming the most important blocker, (2) Fix these first (max 3,
+           inline inputs), (3) Then these (collapsed), (4) What changed,
+           (5) full check detail behind a disclosure. The five cards never
+           sit above the fold at equal weight. */
+        var topBlocker = (v.blocking && v.blocking[0]) || null;
+        var topSentence = topBlocker
+          ? esc(topBlocker.title) + ' — ' + esc(topBlocker.effect || '')
+          : (missingField.length ? esc(plainLabelForMissing(missingField[0])) + ' ( §' + esc(missingField[0].sec || '?') + ' ).'
+            : (missingNoField.length ? esc(missingNoField[0].label || 'Information is missing.') : esc(v.summary)));
+        var fixMiss = missingField.slice(0, 3);
+        var restMiss = missingField.slice(3);
+        var lastAudit = (S.audit && S.audit[0]) || null;
+        var whatChanged = lastAudit
+          ? '<b>What changed:</b> ' + esc(lastAudit.note || lastAudit.action || 'edit') + (lastAudit.field ? ' (' + esc(lastAudit.field) + ')' : '') +
+            ' <button class="btn-ghost btn-xs" type="button" data-goview="explain">See the diff in Compare &amp; Explain</button>'
+          : '<b>What changed:</b> no edit recorded yet. <button class="btn-ghost btn-xs" type="button" data-goview="explain">Open Compare &amp; Explain</button>';
+        var fixHtml = fixMiss.length
+          ? '<ol class="fix-list">' + fixMiss.map(function (m) {
+            var type = m.field === 'flash' ? 'number' : 'text';
+            var adopt = m.confirm
+              ? ' <button class="btn btn-sm" type="button" data-gateadopt="' + esc(m.field) + '">Adopt published value</button>' +
+                ' <span class="prov-chip tier-' + esc(m.tier === 'A' ? 'A' : 'B') + '" title="' + esc(TIER_PLAIN[m.tier === 'A' ? 'A' : 'B']) + '">' + esc(m.tier === 'A' ? 'A' : 'B') + '</span>' +
+                ' <span class="small muted">' + esc(m.published || '') + '</span>'
+              : '';
+            return '<li><label class="gate-input"><span>§' + esc(m.sec || '?') + ' · ' + esc(plainLabelForMissing(m)) + '</span>' +
+              '<input type="' + type + '" data-gatefield="' + esc(m.field) + '" data-sec="' + esc(m.sec || '') + '" value="' + esc(gateFieldValue(m.field)) + '" placeholder="Required before authoring">' +
+              adopt + '</label></li>';
+          }).join('') + '</ol>'
+          : ((v.blocking && v.blocking.length) ? gateFindingList(v.blocking.slice(0, 1))
+            : '<p class="small muted">No direct field to fill — resolve the finding named above. Compare &amp; Explain shows exactly what changed.</p>');
+        var thenParts = '';
+        if (v.blocking && v.blocking.length > 1) thenParts += gateFindingList(v.blocking.slice(1));
+        if (missingNoField.length) thenParts += '<ul class="gate-missing">' + missingNoField.map(function (m) { return '<li>' + esc(m.label || 'Required field empty') + '</li>'; }).join('') + '</ul>';
+        if (restMiss.length) {
+          thenParts += '<div class="section-kicker">Remaining required inputs</div>' + restMiss.map(function (m) {
+            return '<label class="gate-input"><span>§' + esc(m.sec || '?') + ' · ' + esc(plainLabelForMissing(m)) + '</span>' +
+              '<input type="text" data-gatefield="' + esc(m.field) + '" data-sec="' + esc(m.sec || '') + '" value="' + esc(gateFieldValue(m.field)) + '" placeholder="Required before authoring"></label>';
+          }).join('');
+        }
+        if (!thenParts) thenParts = '<p class="small muted">Nothing else outstanding once the first items are fixed.</p>';
+        html += '<div class="blocked-screen"><div class="blocked-head">' + verdictBadgeHtml(v.verdict) +
+          '<h4>' + esc(vp3.text) + ' — authoring is locked</h4></div>' +
+          '<p class="blocker-sentence">' + topSentence + '</p>' +
+          '<div class="section-kicker">Fix these first</div>' + fixHtml +
+          '<details class="gate-details"><summary>Then these</summary>' + thenParts + '</details>' +
+          '<div class="what-changed small">' + whatChanged + '</div>' +
+          '<div class="gate-lock-note">The authored Sections stay locked until this clears. Compare &amp; Explain remains available, read-only. The builder and the fields above stay editable — the checks re-run automatically.</div>' +
+          '<details class="gate-details gate-detail-fold"><summary>Full check detail — all five checks</summary>' + gateGridHtml + '</details></div>';
+      } else {
+        html += gateGridHtml;
+        if (v.verdict === 'conditional') {
+          html += '<div class="note-box warn"><b>Allowed with controls.</b> Authoring is allowed only with the controls and measurements named above. Missing mandatory measurements still block export.</div>';
+        }
+      }
+      html += '<details class="gate-details"><summary>Reactive-group inspector (' + M.comps.length + ' component' + (M.comps.length === 1 ? '' : 's') + ')</summary>' + groupInspectorHtml() + '</details>';
+      html += '<details class="gate-details"><summary>Confidence record and provenance</summary><div class="small">Version ' + esc(confidence.version || '—') +
+        ' · verdict ' + esc(confidence.verdict || v.label) + ' · precedence ' + esc(confidence.rule || 'BLOCKED > UNDETERMINED > CONDITIONAL > VIABLE') +
+        ' · lowest tier ' + esc(confidence.lowestTier || '—') + ' · composition ' + esc(confidence.composition || '—') + '</div>' +
+        '<div class="tbl-wrap" style="margin-top:6px"><table class="dtbl"><thead><tr><th>Check</th><th>Result</th><th>Findings</th><th>Missing</th></tr></thead><tbody>' +
+        (confidence.gatesRun || []).map(function (g) { return '<tr><td>' + esc(gatePlain(g.id).text) + ' <span class="muted">(' + esc(g.id) + ')</span></td><td>' + esc(g.label) + '</td><td>' + g.findings + '</td><td>' + g.missing + '</td></tr>'; }).join('') +
+        '</tbody></table></div></details>';
+      panel.innerHTML = html;
+    }
+    applyAuthoringLocks();
+  }
+  var GM_SHOW_ALL = false;
+  function renderGroupMatrix() {
+    var host = $('#groupMatrixWrap');
+    if (host && D.gateMatrix) {
+      var gm = D.gateMatrix();
+      var byId = {};
+      gm.rules.forEach(function (r) { byId[r.id] = r; });
+      /* PART 6 STEP 9 — default to the groups actually in this product; the
+         full 23×23 reference sits behind a toggle. */
+      var inProduct = {};
+      (M.comps || []).forEach(function (x) {
+        (D.gateGroupsFor ? D.gateGroupsFor(x.c) : []).forEach(function (g) { inProduct[g] = true; });
+      });
+      var groups = GM_SHOW_ALL ? gm.groups : gm.groups.filter(function (g) { return inProduct[g.code]; });
+      if (!groups.length) groups = gm.groups;
+      var inSet = {};
+      groups.forEach(function (g) { inSet[g.code] = true; });
+      var head = '<tr><th>Group</th>' + groups.map(function (g) { return '<th title="' + esc(g.label + ' — ' + g.desc) + '">' + esc(g.short) + '</th>'; }).join('') + '</tr>';
+      var body = groups.map(function (ga) {
+        return '<tr><th title="' + esc(ga.label + ' — ' + ga.desc) + '">' + esc(ga.short) + ' <span class="small muted">' + esc(ga.label) + '</span></th>' +
+          groups.map(function (gb) {
+            if (ga.code === gb.code) return '<td class="gm-self">—</td>';
+            var id = gm.cells[ga.code + '|' + gb.code];
+            if (!id) return '<td class="gm-none" title="No rule means no documented interaction in this screening matrix — it does not mean the combination is safe.">·</td>';
+            var r = byId[id];
+            return '<td class="' + (r.verdict === 'blocked' ? 'gm-blocked' : 'gm-conditional') + '" title="' + esc(r.id + ' · ' + r.title + ' — ' + r.effect + ' Remedy: ' + r.protocol) + '">' + esc(id) + '</td>';
+          }).join('') + '</tr>';
+      }).join('');
+      var shownRules = gm.rules.filter(function (r) {
+        var bs = Array.isArray(r.b) ? r.b : [r.b];
+        return GM_SHOW_ALL || (inSet[r.a] && bs.some(function (b) { return inSet[b]; }));
+      });
+      var ruleRows = shownRules.map(function (r) {
+        var bs = Array.isArray(r.b) ? r.b : [r.b];
+        return '<tr><td>' + esc(r.id) + '</td><td>' + esc(r.a) + ' × ' + bs.map(esc).join(', ') + '</td>' +
+          '<td>' + esc(r.title) + '</td><td>' + esc(verdictPlain(r.verdict).text) + '</td>' +
+          '<td>≥ ' + esc(r.min == null ? '0.1' : r.min) + ' %</td></tr>';
+      }).join('');
+      host.innerHTML = '<div class="note-box"><b>Fixed group × group matrix.</b> ' + gm.groups.length + ' reactive groups and ' + gm.ruleCount + ' rules R01–R26. A product selects groups, not component pairs. Red = Cannot proceed; amber = Allowed with controls; · = no rule.</div>' +
+        '<div class="note-box warn"><b>No rule means no documented interaction in this screening matrix — it does not mean the combination is safe.</b></div>' +
+        '<label class="inline-check gm-filter"><input type="checkbox" data-gmtoggle="1"' + (GM_SHOW_ALL ? '' : ' checked') + '> Only groups in this product (' + groups.length + ' of ' + gm.groups.length + ')</label> ' +
+        '<button class="btn-ghost btn-xs" type="button" data-gmtogglebtn="1">' + (GM_SHOW_ALL ? 'Show only my blend' : 'Show the full 23×23 reference') + '</button>' +
+        '<div class="tbl-wrap gm-wrap"><table class="dtbl group-matrix"><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>' +
+        '<div class="legend-row"><span class="gm-key gm-blocked">Cannot proceed rule</span><span class="gm-key gm-conditional">Allowed with controls rule</span><span class="gm-key gm-none">no rule</span></div>' +
+        '<details class="gate-details"><summary>Rules shown (' + shownRules.length + ') with thresholds</summary>' +
+        '<div class="tbl-wrap"><table class="dtbl"><thead><tr><th>Rule</th><th>Pair</th><th>Finding</th><th>Result</th><th>Threshold</th></tr></thead><tbody>' + ruleRows + '</tbody></table></div></details>';
+    }
+    var insp = $('#groupInspectorWrap');
+    if (insp) insp.innerHTML = groupInspectorHtml();
+  }
+  function applyAuthoringLocks() {
+    var exp = D.validityExportAllowed ? D.validityExportAllowed(M) : { allowed: false, reason: 'no validity gate' };
+    var allow = !!exp.allowed;
+    /* PART 6 STEP 7 — only the authored Sections stay locked. Compare &
+       Explain is always reachable read-only (diff + change reasons, no
+       authorable SDS text, no export control). */
+    var locks = (typeof D.authoringLocks === 'function') ? D.authoringLocks(M) : { sectionsLocked: !allow, explainLocked: false, exportAllowed: allow, reason: exp.reason };
+    var sectionsLocked = locks.sectionsLocked !== false;
+    var explainLocked = locks.explainLocked === true;
+    /* PART 6 STEP 2 — before the product exists the export controls explain
+       the real reason: there is nothing to export yet. */
+    var lockTitle = allow ? '' : ((M && M.started === false) ? 'Add your composition first.' : 'Locked by the validity gate: ' + exp.reason);
+    document.body.classList.toggle('validity-locked', !allow);
+    $$('.nav-btn, [data-view="sections"], [data-view="explain"]').forEach(function (b) {
+      var name = b.getAttribute('data-view');
+      if (name !== 'sections' && name !== 'explain') return;
+      var locked = name === 'sections' ? sectionsLocked : explainLocked;
+      b.classList.toggle('locked-view', locked);
+      b.setAttribute('aria-disabled', locked ? 'true' : 'false');
+      b.disabled = locked;
+      b.title = locked ? 'Locked by the validity gate: ' + exp.reason : '';
+    });
+    $$('[data-export]').forEach(function (b) {
+      b.disabled = !allow;
+      b.title = lockTitle;
+    });
+    /* If the gate turns while a field is being edited in a locked view, leave
+        Sections immediately instead of showing unreachable content. Explain is
+       never locked, so it is never redirected. */
+    if (sectionsLocked) {
+      var authoringView = document.querySelector('#view-sections:not(.hidden)');
+      if (authoringView) setView('builder');
+    }
+  }
+  function gateFieldChanged(el) {
+    var id = el.getAttribute('data-gatefield'), sec = Number(el.getAttribute('data-sec')) || 1;
+    if (!id) return;
+    var val = el.value;
+    if (id === 'flash') {
+      S.flash = val === '' ? '' : Number(val);
+      S.flashFor = S.flash === '' ? '' : D.compSignature(S);
+    } else if (id === 'flashMethod') {
+      S.flashMethod = val;
+    } else {
+      S.fields[id] = val;
+    }
+    S.acks = {};
+    logAudit('gate-input', { section: sec, field: id, after: val });
+    recompute({});
+    toast('Validity gate re-run', 'ok');
+  }
+
   function renderFpBox() {
     var host = $('#fpBox'); if (!host) return;
     if (!M.physical || !M.physical.applicable || !M.physical.required || S.productType !== 'mixture') {
@@ -902,19 +1348,23 @@
       if (V.unacked) why.push(V.unacked + ' unacknowledged warning' + (V.unacked === 1 ? '' : 's'));
       var legal = M.gate || { status: 'open', blocks: [], closed: false };
       var legalBlocks = (legal.blocks || []).map(function (b) { return String(b).replace(/[.]+$/, ''); });
+      var vexp = D.validityExportAllowed ? D.validityExportAllowed(M) : { allowed: false, reason: 'Validity gate unavailable.' };
+      if (!vexp.allowed) why.unshift((M.validity ? verdictPlain(M.validity.verdict).text : 'Information missing') + ' (validity checks)');
       if (legal.closed) why.push('no SDS is legally required in ' + legal.regionLabel);
       else if (legal.status === 'pending') why.push(legalBlocks.join(' · ') || 'A1 input pending');
-      var sdsBlocked = !V.exportable || legal.closed || legal.status === 'pending';
-      var reasonText = legal.closed
-        ? 'No SDS is legally required for this product in ' + legal.regionLabel + '. Only the voluntary information sheet is available.'
-        : (legal.status === 'pending'
-          ? 'The authoritative SDS is blocked: ' + legalBlocks.join(' · ') + '. The voluntary information sheet is still available.'
-          : (V.exportable ? 'The draft passes every blocking rule and every warning has a recorded decision.' : 'Resolve ' + why.join(' · ') + ' before export.'));
-      gate.innerHTML = '<span class="state ' + (sdsBlocked ? 'blocked' : 'ok') + '">' + (sdsBlocked ? 'SDS export blocked' : 'SDS export allowed') + '</span>' +
+      var sdsBlocked = !V.exportable || legal.closed || legal.status === 'pending' || !vexp.allowed;
+      var reasonText = !vexp.allowed
+        ? 'The validity gate blocks every output: ' + vexp.reason
+        : (legal.closed
+          ? 'No SDS is legally required for this product in ' + legal.regionLabel + '. Only the voluntary information sheet is available.'
+          : (legal.status === 'pending'
+            ? 'The authoritative SDS is blocked: ' + legalBlocks.join(' · ') + '. The voluntary information sheet is still available.'
+            : (V.exportable ? 'The draft passes every blocking rule and every warning has a recorded decision.' : 'Resolve ' + why.join(' · ') + ' before export.')));
+      gate.innerHTML = '<span class="state ' + (sdsBlocked ? 'blocked' : 'ok') + '">' + (sdsBlocked ? 'Export blocked' : 'Export allowed') + '</span>' +
         '<div class="grow"><b>' + esc(reasonText) + '</b>' +
-        '<div class="small muted">' + V.passes + ' pass · ' + V.warns + ' warning' + (V.warns === 1 ? '' : 's') + ' (' + V.unacked + ' unacknowledged) · ' + V.fails + ' fail · ' + V.missing + ' missing field' + (V.missing === 1 ? '' : 's') + '.</div></div>' +
+        '<div class="small muted">' + (M.validity ? 'Validity ' + esc(M.validity.label) + ' · ' : '') + V.passes + ' pass · ' + V.warns + ' warning' + (V.warns === 1 ? '' : 's') + ' (' + V.unacked + ' unacknowledged) · ' + V.fails + ' fail · ' + V.missing + ' missing field' + (V.missing === 1 ? '' : 's') + '.</div></div>' +
         '<button class="btn btn-primary btn-sm" type="button" data-export="clean"' + (sdsBlocked ? ' disabled title="Blocked: ' + esc(why.join(' · ')) + '"' : '') + '>Clean SDS PDF</button>' +
-        '<button class="btn btn-sm" type="button" data-export="voluntary">Voluntary information sheet</button>' +
+        '<button class="btn btn-sm" type="button" data-export="voluntary"' + (!vexp.allowed ? ' disabled title="Blocked by the validity gate"' : '') + '>Voluntary information sheet</button>' +
         '<button class="btn btn-sm" type="button" data-export="audit"' + (sdsBlocked ? ' disabled title="Blocked: ' + esc(why.join(' · ')) + '"' : '') + '>Audit PDF</button>';
     }
     var sum = $('#valSummary');
@@ -944,7 +1394,7 @@
           }
         }
         if (r.id === 'DYN21' && (r.status === 'fail' || r.status === 'warn')) {
-          fix = '<div class="val-fix"><button class="btn btn-sm" type="button" data-blendgoto="1">Open blend check</button></div>';
+          fix = '<div class="val-fix"><button class="btn btn-sm" type="button" data-blendgoto="1">Open validity gate</button></div>';
         }
         return '<div class="val-item"><span class="val-id">' + esc(r.id) + '</span>' +
           '<div class="val-main"><b>' + esc(r.title) + '</b><span>' + esc(r.evidence) + '</span><span class="remedy">' + esc(r.remedy) + '</span>' + ack + fix + '</div>' +
@@ -1214,6 +1664,11 @@
       formula: g('formula'), mw: g('mw'), form: g('form'), role: g('role'),
       flash: g('flash'), bp: g('bp'), storeMin: g('storeMin'), storeMax: g('storeMax'),
       freeze: g('freeze'), decomp: g('decomp'),
+      density: g('density'), vp: g('vp'), miscibility: g('miscibility'), waterMiscibility: g('waterMiscibility'),
+      solubility: g('solubility'), atmosphere: g('atmosphere'), venting: g('venting'),
+      stabiliserName: g('stabiliserName'), stabiliserCas: g('stabiliserCas'), stabiliserPct: g('stabiliserPct'),
+      stabiliserRole: g('stabiliserRole'), moistureSensitive: !!fd.get('moistureSensitive'),
+      inert: !!fd.get('inert'),
       classes: fd.getAll('classes'), sclClass: g('sclClass'), sclH: g('sclH'),
       sclMin: g('sclMin'), sclMax: g('sclMax'), targets: g('targets'),
       ate_oral: g('ate_oral'), ate_dermal: g('ate_dermal'), ate_vapour: g('ate_vapour'), ate_dust: g('ate_dust'),
@@ -1249,22 +1704,41 @@
     return '';
   }
   function setView(name, skipHash) {
-    var ids = ['builder', 'sections', 'explain', 'validation', 'library', 'matrix', 'regions', 'guide'];
+    var ids = ['builder', 'sections', 'explain', 'validation', 'library', 'matrix', 'groupmatrix', 'regions', 'guide', 'measure', 'identity', 'export'];
     if (ids.indexOf(name) < 0) name = 'builder';
+    /* PART 6 STEP 7 — only 'sections' is lock-guarded; 'explain' is always
+       reachable read-only so the diff is visible exactly when it is needed. */
+    if (name === 'sections' && M && M.validity && D.validityExportAllowed && !D.validityExportAllowed(M).allowed) {
+      toast('Locked by the validity gate: ' + D.validityExportAllowed(M).reason + ' Compare & Explain stays available.', 'bad');
+      name = 'builder';
+      var card = document.getElementById('validityCard');
+      if (card && card.scrollIntoView) setTimeout(function () { card.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 30);
+    }
     ids.forEach(function (id) {
       var v = document.getElementById('view-' + id);
       if (v) v.classList.toggle('hidden', id !== name);
     });
-    $$('.nav-btn').forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-view') === name); });
+    CUR_VIEW = name;
+    $$('.nav-btn').forEach(function (b) {
+      var dv = b.getAttribute('data-view');
+      if (dv) { b.classList.toggle('active', dv === name); return; }
+      var st = b.getAttribute('data-step');
+      if (st) b.classList.toggle('active', (VIEW_STEP[name] || 0) === Number(st));
+    });
     if (!skipHash) {
       try { history.replaceState(null, '', '#' + name); } catch (e) { /* file mode */ }
     }
     if (name === 'validation') renderValidation();
     if (name === 'library') renderLibrary();
     if (name === 'matrix') renderMatrix();
+    if (name === 'groupmatrix') renderGroupMatrix();
     if (name === 'regions') renderRegions();
     if (name === 'sections') renderSections();
     if (name === 'explain') renderExplain();
+    if (name === 'measure') renderMeasure();
+    if (name === 'identity') renderIdentity();
+    if (name === 'export') renderExport();
+    updateSpine();
   }
   function jumpToSection(no) {
     setView('sections', true);
@@ -1335,30 +1809,6 @@
     recompute({});
     toast('Warning ' + id + ' acknowledged', 'ok');
   }
-  function blendExceptionChanged(el) {
-    var key = el.getAttribute('data-blend');
-    if (!key) return;
-    var val = el.type === 'checkbox' ? el.checked : el.value;
-    S.blendException = S.blendException || { protocol: '', reason: '', controls: '', confirmed: false };
-    var before = S.blendException[key];
-    S.blendException[key] = val;
-    logAudit('blend-exception', { field: key, before: before, after: val });
-    var active = document.activeElement;
-    var activeKey = active && active.getAttribute ? active.getAttribute('data-blend') : null;
-    var selStart = active && active.selectionStart != null ? active.selectionStart : null;
-    var selEnd = active && active.selectionEnd != null ? active.selectionEnd : null;
-    recompute({});
-    if (activeKey) {
-      var next = document.querySelector('[data-blend="' + activeKey + '"]');
-      if (next && next.focus) {
-        next.focus();
-        if (selStart != null && next.setSelectionRange) {
-          try { next.setSelectionRange(selStart, selEnd); } catch (e) { /* not a text field */ }
-        }
-      }
-    }
-    if (key === 'confirmed' && val) toast('Exceptional blend protocol recorded', 'ok');
-  }
   function setBlendPct(value) {
     if (S.components.length < 2) return;
     var a = clamp(Number(value), 0, 100);
@@ -1376,6 +1826,7 @@
     updateChrome();
     renderClassification();
     renderGate();
+    renderValidity();
     renderFpBox();
     renderExplain();
   }
@@ -1426,8 +1877,9 @@
       recompute({ upstream: true, control: 'balance', impact: D.IMPACT.balance || 2, note: 'Balance nature set in §3' });
       return;
     }
-    var before = S.fields[id];
-    S.fields[id] = val;
+    var before = id === 'flashMethod' ? S.flashMethod : S.fields[id];
+    if (id === 'flashMethod') S.flashMethod = val;
+    else S.fields[id] = val;
     S.acks = {};
     if (el.getAttribute('data-state') === 'CONFIRM') S.confirmed[id] = true;
     S.lastChanged = 'field:' + id;
@@ -1448,8 +1900,48 @@
     logAudit('field-fill', { section: sec, field: id, before: before, after: S.fields[id] });
     recompute({});
   }
+  /* PART 6 STEP 1 — one-click "Adopt published value". Writes the published
+     value into the real storage (S.flash / S.flashMethod / S.fields) and
+     re-keys the measured-flash signature, so the confirm is an explicit user
+     act — a pre-filled proposal alone never satisfies Gate D. */
+  function adoptPublishedField(token) {
+    if (!M || !M.comps || !M.comps.length) return;
+    var id = String(token || '').split(':').pop();
+    var confirms = (typeof D.gateSubstanceConfirms === 'function') ? D.gateSubstanceConfirms(M) : [];
+    var cf = confirms.filter(function (c) { return c.id === id; })[0];
+    if (!cf) { toast('No published value is available for this field.', 'bad'); return; }
+    if (id === 'flash') {
+      var n = cf.num != null ? cf.num : parseFloat(String(cf.published).replace(',', '.'));
+      if (!isFinite(n)) { toast('The published flash point is not numeric — enter it manually.', 'bad'); return; }
+      S.flash = n;
+      var pubFlash = (D.PUBLISHED && D.PUBLISHED[M.comps[0].c.id] || {}).flash || {};
+      S.flashMethod = pubFlash.method || 'closed cup';
+      S.flashFor = D.compSignature(S);
+    } else if (id === 'flashMethod') {
+      S.flashMethod = cf.published;
+      if (S.flash != null && S.flash !== '') S.flashFor = D.compSignature(S);
+    } else {
+      S.fields = S.fields || {};
+      S.fields[id] = cf.published;
+      S.confirmed = S.confirmed || {};
+      S.confirmed[id] = true;
+    }
+    S.stale = false;
+    S.lastChanged = 'adopt-published:' + id;
+    logAudit('adopt-published', { field: id, value: cf.published, tier: cf.tier, source: cf.source });
+    recompute({});
+    toast('Adopted published value: ' + cf.published + (cf.verify ? ' — Tier B, check it before export.' : '.'), cf.verify ? 'warn' : 'ok');
+  }
   function doExport(kind) {
     if (!V) recompute({});
+    var vexp = D.validityExportAllowed ? D.validityExportAllowed(M) : { allowed: false, reason: 'The validity gate is not available.' };
+    if (!vexp.allowed) {
+      setView('builder');
+      var vcard = document.getElementById('validityCard');
+      if (vcard && vcard.scrollIntoView) vcard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      toast('Export blocked by the validity gate: ' + vexp.reason, 'bad');
+      return;
+    }
     if (kind === 'voluntary') {
       if (typeof D.exportPdf !== 'function') { toast('The PDF module is not loaded.', 'bad'); return; }
       try {
@@ -1512,6 +2004,7 @@
     if (st.identity.useAuto === false) st.fields.recommendedUse = S.fields.recommendedUse;
     st.productType = 'mixture';
     st.form = 'liquid';
+    st.started = true;
     st.confirmed = {};
     st.stale = true;
     return st;
@@ -1558,6 +2051,8 @@
     S = D.defaultState();
     S.audit = [];
     logAudit('reset', { field: 'state', after: 'default', note: 'Working draft reset' });
+    /* A reset returns to the untouched default: back to Not started. */
+    S.started = false;
     recompute({ upstream: true, control: 'reset', impact: 0, note: 'Draft reset' });
     initPicker();
     toast('Draft reset to the default demonstration', 'ok');
@@ -1579,6 +2074,304 @@
       tt.textContent = V.exportable ? ('Draft exportable · ' + V.warns + ' warning' + (V.warns === 1 ? '' : 's')) : (V.blocking + ' blocking item' + (V.blocking === 1 ? '' : 's'));
     }
   }
+  /* ---------------- PART 6 STEP 3 — six-step guided workflow ----------------
+     The spine replaces the nine flat tabs. Existing view ids keep working as
+     deep links; matrix / groupmatrix / guide live under the Reference menu.
+     Steps are navigable in any order — nothing is ever trapped. */
+  var STEPS = [
+    { n: 1, label: 'Composition', view: 'builder' },
+    { n: 2, label: 'Use & Place', view: 'regions' },
+    { n: 3, label: 'Measurements', view: 'measure' },
+    { n: 4, label: 'Identity', view: 'identity' },
+    { n: 5, label: 'Review', view: 'validation' },
+    { n: 6, label: 'Export', view: 'export' }
+  ];
+  var VIEW_STEP = { builder: 1, library: 1, regions: 2, measure: 3, identity: 4, validation: 5, explain: 5, export: 6, sections: 5, matrix: 0, groupmatrix: 0, guide: 0 };
+  var CUR_VIEW = 'builder';
+
+  function filledVal(x) { return String(x == null ? '' : x).trim() !== ''; }
+  function toggleRefMenu() {
+    var d = $('#refDropdown'), b = $('#btnRefMenu'); if (!d) return;
+    var open = !d.classList.toggle('hidden');
+    if (b) b.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+  function closeRefMenu() {
+    var d = $('#refDropdown'), b = $('#btnRefMenu');
+    if (d) d.classList.add('hidden');
+    if (b) b.setAttribute('aria-expanded', 'false');
+  }
+  function setStep(n) {
+    var st = STEPS.filter(function (s) { return s.n === Number(n); })[0];
+    if (!st) return;
+    closeRefMenu();
+    setView(st.view);
+    if (st.n === 1) {
+      var card = document.getElementById('composerCard');
+      if (card && card.scrollIntoView) setTimeout(function () { card.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 40);
+    }
+  }
+
+  /* Live completion per step. Counts only currently-active items. */
+  function stepCompletion() {
+    var out = {};
+    if (!M || !M.validity) return out;
+    var v = M.validity;
+    var sumClosed = Math.abs(M.sum - 100) <= 0.5 || M.balanceKnown;
+    out[1] = { done: (M.comps.length ? 1 : 0) + (sumClosed ? 1 : 0), total: 2 };
+    var bandOK = (M.storage && M.storage.ambientOK) || filledVal((S.fields || {}).controlledArrangement);
+    out[2] = { done: (S.region ? 1 : 0) + (S.user ? 1 : 0) + (S.packaging ? 1 : 0) + (bandOK ? 1 : 0), total: 4 };
+    var subC = {};
+    if (typeof D.gateSubstanceConfirms === 'function') D.gateSubstanceConfirms(M).forEach(function (cf) { subC[cf.id] = cf; });
+    var secs = M.sections || [];
+    function fld(no, id) {
+      var s = secs.filter(function (x) { return x.no === no; })[0];
+      return s ? s.fields.filter(function (f) { return f.id === id; })[0] : null;
+    }
+    var mItems = [];
+    if ((M.physical && M.physical.required) || subC.flash) mItems.push(S.flash != null && S.flash !== '');
+    if ((M.physical && M.physical.required) || subC.flashMethod) mItems.push(filledVal(S.flashMethod));
+    var fPh = fld(9, 'ph'); if (fPh && fPh.active) mItems.push(filledVal(S.fields.ph));
+    var fDen = fld(9, 'density'); if (fDen && fDen.active) mItems.push(filledVal(S.fields.density));
+    var fBoil = fld(9, 'boilingBehaviour'); if (fBoil && fBoil.active) mItems.push(filledVal(S.fields.boilingBehaviour));
+    var fGlove = fld(8, 'gloveBreakthrough'); if (fGlove && fGlove.active) mItems.push(filledVal(S.fields.gloveBreakthrough));
+    out[3] = { done: mItems.filter(Boolean).length, total: mItems.length || 1 };
+    var mand = (v.gates.D && v.gates.D.mandatory) || [];
+    var idItems = mand.filter(function (m) { return [1, 7, 13, 16].indexOf(m.sec) >= 0; });
+    out[4] = { done: idItems.filter(function (m) { return m.complete; }).length, total: idItems.length || 1 };
+    out[5] = { done: (v.gateList || []).filter(function (g) { return g.status === 'viable' || g.status === 'conditional'; }).length, total: 5 };
+    var exp = D.validityExportAllowed ? D.validityExportAllowed(M) : { allowed: false };
+    out[6] = { done: exp.allowed ? 1 : 0, total: 1 };
+    return out;
+  }
+
+  function updateSpine() {
+    var comp = stepCompletion();
+    var nextN = 0;
+    for (var i = 0; i < STEPS.length; i++) {
+      var c = comp[STEPS[i].n];
+      if (c && c.done < c.total) { nextN = STEPS[i].n; break; }
+    }
+    var curStep = VIEW_STEP[CUR_VIEW] || 0;
+    $$('.step-btn').forEach(function (b) {
+      var n = Number(b.getAttribute('data-step'));
+      b.classList.toggle('active', n === curStep);
+      b.classList.toggle('step-next', n === nextN && n !== curStep);
+      var cnt = b.querySelector('.step-count');
+      var cc = comp[n];
+      if (cnt && cc) cnt.textContent = cc.done + '/' + cc.total;
+    });
+  }
+
+  /* Jump to the real input for a field: the Measurements or Identity panel
+     first (they are always available), then the Sections view when unlocked. */
+  function focusField(fieldId) {
+    var measureIds = ['flash', 'flashMethod', 'ph', 'density', 'boilingBehaviour', 'gloveBreakthrough'];
+    var target = measureIds.indexOf(fieldId) >= 0 ? 'measure' : 'identity';
+    setView(target, true);
+    setTimeout(function () {
+      var el = document.querySelector('#view-' + target + ' [data-gatefield="' + fieldId + '"], #view-' + target + ' [data-field="' + fieldId + '"]');
+      if (!el) el = document.querySelector('#view-sections [data-field="' + fieldId + '"]');
+      if (el) { el.focus(); if (el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+    }, 60);
+  }
+
+  /* PART 6 STEP 4 — persistent required-input tray. Lists only currently
+     active missing items from the validity gate plus DYN/section missing,
+     grouped by workflow step. Plain labels only — never internal codes. */
+  var TRAY_STEP_OF_FIELD = {
+    balanceNature: 1,
+    controlledArrangement: 2,
+    flash: 3, flashMethod: 3, ph: 3, density: 3, boilingBehaviour: 3, gloveBreakthrough: 3,
+    tradeName: 4, productCode: 4, supplier: 4, emergency: 4, ufi: 4, recommendedUse: 4,
+    specificUses: 4, wasteCode: 4, revisionDate: 4, preparer: 4
+  };
+  var TRAY_STEP_NAME = { 1: 'Composition', 2: 'Use & Place', 3: 'Measurements', 4: 'Identity' };
+  function trayItems() {
+    var items = [], seen = {};
+    function push(field, sec, label, step) {
+      var key = field ? (field + '|' + (sec || '')) : (label + '|' + (sec || ''));
+      if (seen[key]) return;
+      seen[key] = 1;
+      items.push({ field: field || '', sec: sec || null, label: label, step: step });
+    }
+    var v = M.validity || {};
+    (v.missing || []).forEach(function (m) {
+      var step = m.field && TRAY_STEP_OF_FIELD[m.field]
+        ? TRAY_STEP_OF_FIELD[m.field]
+        : ({ A: 1, B: 1, C: 2, D: 4, E: 1 }[m.gate] || 4);
+      push(m.field || '', m.sec || null, plainLabelForMissing(m).replace(/ — or enter your own value\.?$/, ''), step);
+    });
+    /* DYN/section missing: active REQUIRED fields with no value. */
+    (M.sections || []).forEach(function (s) {
+      s.fields.forEach(function (f) {
+        if (!f.missing) return;
+        var field = f.id === 'flashPoint' ? 'flash' : f.id;
+        var step = TRAY_STEP_OF_FIELD[field] || (s.no === 9 || s.no === 8 ? 3 : 4);
+        push(field, s.no, f.label, step);
+      });
+    });
+    return items;
+  }
+  function renderTray() {
+    var tray = $('#requiredTray'), body = $('#trayBody'), cnt = $('#trayCount'), tog = $('#trayToggle');
+    if (!tray || !body) return;
+    if (!M || M.started === false) { tray.classList.add('hidden'); if (tog) tog.classList.add('hidden'); return; }
+    var collapsed = false;
+    try { collapsed = localStorage.getItem('sdsd_tray_collapsed') === '1'; } catch (e) { /* private mode */ }
+    var items = trayItems();
+    var exp = D.validityExportAllowed ? D.validityExportAllowed(M) : { allowed: false };
+    if (cnt) {
+      cnt.textContent = items.length ? items.length + ' left' : '0 left';
+      cnt.className = 'pill ' + (items.length ? 'warn' : 'ok');
+    }
+    if (tog) {
+      tog.classList.toggle('hidden', !collapsed);
+      tog.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+      tog.textContent = items.length ? ('Required to finish · ' + items.length + ' left') : 'Ready to export';
+    }
+    tray.classList.toggle('hidden', collapsed);
+    if (collapsed) return;
+    if (!items.length) {
+      body.innerHTML = '<div class="tray-ready' + (exp.allowed ? ' ok' : '') + '">' +
+        (exp.allowed ? '<b>Ready to export.</b>' : '<b>No required inputs left.</b> <span class="small muted">See the Review step for any remaining findings.</span>') + '</div>';
+      return;
+    }
+    var byStep = {};
+    items.forEach(function (it) { (byStep[it.step] = byStep[it.step] || []).push(it); });
+    var html = '';
+    [1, 2, 3, 4].forEach(function (st) {
+      var rows = byStep[st];
+      if (!rows || !rows.length) return;
+      html += '<div class="tray-group"><div class="tray-group-head">' + esc(TRAY_STEP_NAME[st]) + '</div>';
+      rows.forEach(function (it) {
+        var enter = it.field
+          ? '<button class="btn btn-sm tray-enter" type="button" data-fixfield="' + esc(it.field) + '">Enter</button>'
+          : '<button class="btn btn-sm tray-enter" type="button" data-step="' + st + '">Enter</button>';
+        html += '<div class="tray-row"><span class="tray-dot" aria-hidden="true">●</span>' +
+          '<span class="tray-row-label">' + esc(it.label.indexOf('§') === 0 ? it.label : ((it.sec ? '§' + it.sec + ' ' : '') + it.label)) + '</span>' + enter + '</div>';
+      });
+      html += '</div>';
+    });
+    html += '<div class="tray-foot small muted">Everything else is filled or derived.</div>';
+    body.innerHTML = html;
+  }
+  function setTrayCollapsed(c) {
+    try { localStorage.setItem('sdsd_tray_collapsed', c ? '1' : '0'); } catch (e) { /* private mode */ }
+    renderTray();
+  }
+
+  function renderMeasure() {
+    var host = $('#measureBody'); if (!host || !M || !M.sections) return;
+    var secs = M.sections;
+    function sec(no) { return secs.filter(function (x) { return x.no === no; })[0]; }
+    function fld(no, id) { var s = sec(no); return s ? s.fields.filter(function (f) { return f.id === id; })[0] : null; }
+    var subC = {};
+    if (typeof D.gateSubstanceConfirms === 'function') D.gateSubstanceConfirms(M).forEach(function (cf) { subC[cf.id] = cf; });
+    var html = '<div class="measure-flash">';
+    if ((M.physical && M.physical.required) || subC.flash) {
+      html += '<label class="gate-input"><span>§9 · Flash point (°C)' +
+        (subC.flash ? ' — published ' + esc(subC.flash.published) + (subC.flash.verify ? ' (public data — check it)' : ' (published / verified)') : '') + '</span>' +
+        (subC.flash ? '<span class="gate-adopt-row"><button class="btn btn-sm" type="button" data-gateadopt="flash">Adopt published value</button></span>' : '') +
+        '<input type="number" step="0.1" data-gatefield="flash" data-sec="9" value="' + esc(S.flash == null ? '' : S.flash) + '" placeholder="Measured flash point"></label>';
+      html += '<label class="gate-input"><span>§9 · Flash-point test method' +
+        (subC.flashMethod ? ' — published ' + esc(subC.flashMethod.published) : '') + '</span>' +
+        (subC.flashMethod ? '<span class="gate-adopt-row"><button class="btn btn-sm" type="button" data-gateadopt="flashMethod">Adopt published method</button></span>' : '') +
+        '<input type="text" data-gatefield="flashMethod" data-sec="9" value="' + esc(S.flashMethod || '') + '" placeholder="e.g. closed cup, ASTM D93 — method and laboratory"></label>';
+    } else {
+      html += '<div class="note-box">Flash point: not applicable — no flammable-liquid classification applies to this product.' +
+        (M.physical && M.physical.staleFlash ? ' The previously entered value belonged to a different composition and was discarded.' : '') + '</div>';
+    }
+    html += '</div>';
+    var s9 = sec(9), s8 = sec(8);
+    ['ph', 'density', 'boilingBehaviour'].forEach(function (id) {
+      var f = fld(9, id);
+      if (f && s9) html += fieldHtml(s9, f, 'msr-');
+    });
+    var g = fld(8, 'gloveBreakthrough');
+    if (g && s8) html += fieldHtml(s8, g, 'msr-');
+    host.innerHTML = html;
+    var pill = $('#measurePill');
+    var c = stepCompletion()[3];
+    if (pill && c) pill.textContent = c.done + ' of ' + c.total + ' required filled';
+  }
+
+  function renderIdentity() {
+    var host = $('#identityBody'); if (!host || !M || !M.sections) return;
+    var secs = M.sections;
+    function sec(no) { return secs.filter(function (x) { return x.no === no; })[0]; }
+    var want = { 1: ['tradeName', 'productCode', 'supplier', 'emergency', 'ufi', 'recommendedUse'], 7: ['specificUses'], 13: ['wasteCode'], 16: ['revisionDate', 'preparer'] };
+    var html = '';
+    Object.keys(want).forEach(function (no) {
+      var s = sec(Number(no)); if (!s) return;
+      want[no].forEach(function (id) {
+        var f = s.fields.filter(function (x) { return x.id === id; })[0];
+        if (f) html += fieldHtml(s, f, 'idt-');
+      });
+    });
+    host.innerHTML = html || '<p class="small muted">No identity fields found.</p>';
+    var pill = $('#identityPill');
+    var c = stepCompletion()[4];
+    if (pill && c) pill.textContent = c.done + ' of ' + c.total + ' required filled';
+  }
+
+  function renderExport() {
+    var host = $('#exportBody'); if (!host || !M) return;
+    var exp = D.validityExportAllowed ? D.validityExportAllowed(M) : { allowed: false, reason: 'Validity gate unavailable.' };
+    var a1 = M.gate || {};
+    var voluntaryOnly = a1.closed === true || a1.status === 'pending';
+    var html = '<div class="export-step-grid">' +
+      '<div class="export-card"><b>Clean SDS (PDF)</b><div class="small muted">The compliant Sections 1–16 record. Requires the validity gate, every DYN rule and an open A1 legal duty.</div>' +
+      '<button class="btn btn-primary btn-sm" type="button" data-export="clean">Download clean SDS</button></div>' +
+      '<div class="export-card"><b>Audit report (PDF)</b><div class="small muted">Keeps the arithmetic, provenance, data tiers and the full validation record.</div>' +
+      '<button class="btn btn-sm" type="button" data-export="audit">Download audit report</button></div>' +
+      '<div class="export-card"><b>Voluntary information sheet</b><div class="small muted">Bypasses DYN and the A1 legal gate but never the validity gate. Not an SDS; it asserts no classification.' +
+      (voluntaryOnly ? ' This is the only sheet available while the legal duty is closed or pending.' : '') + '</div>' +
+      '<button class="btn btn-sm" type="button" data-export="voluntary">Generate voluntary sheet</button></div>' +
+      '</div>' +
+      '<div id="exportBlockers"></div>';
+    host.innerHTML = html;
+    var pill = $('#exportPill');
+    if (pill) { pill.textContent = exp.allowed ? 'Ready to export' : 'Export blocked'; pill.className = 'pill ' + (exp.allowed ? 'ok' : 'bad'); }
+    renderExportBlockers();
+    /* These cards are (re)created here, after renderValidity ran the locks —
+       re-apply so every [data-export] control reflects the gate. */
+    if (typeof applyAuthoringLocks === 'function') applyAuthoringLocks();
+  }
+
+  /* PART 6 STEP 8 — the three export blockers, listed separately. */
+  function renderExportBlockers() {
+    var host = $('#exportBlockers'); if (!host || !M) return;
+    var v = M.validity;
+    var missing = ((v && v.missing) || []).filter(function (m) { return !!m.field; });
+    var valFails = (V && V.rules ? V.rules : []).filter(function (r) { return r.status === 'fail'; });
+    var a1 = M.gate || {};
+    var legalBad = !(a1.status === 'open');
+    var rows = [
+      {
+        key: 'info', title: 'Information missing', count: missing.length,
+        detail: missing.map(function (m) { var l = m.label || m.code; return (String(l).indexOf('§') === 0 ? l : '§' + (m.sec || '?') + ' ' + l); }).join(' · ') || 'clear',
+        fixes: missing.map(function (m) { return '<button class="btn-ghost btn-xs" type="button" data-fixfield="' + esc(m.field) + '">Fix ' + esc(String(m.label || m.field).replace(/^§[\d.]+\s*/, '')) + '</button>'; }).join(' ')
+      },
+      {
+        key: 'val', title: 'Validation', count: valFails.length,
+        detail: valFails.map(function (r) { return r.id + ' — ' + (r.title || ''); }).join(' · ') || 'clear',
+        fixes: valFails.length ? '<button class="btn-ghost btn-xs" type="button" data-goview="validation">Open validation</button>' : ''
+      },
+      {
+        key: 'legal', title: 'Legal SDS duty', count: legalBad ? 1 : 0,
+        detail: legalBad ? ((a1.reason || 'A1 legal gate ' + (a1.status || 'unknown')) + ' — only the voluntary sheet is available.') : 'clear',
+        fixes: legalBad ? '<button class="btn-ghost btn-xs" type="button" data-goview="builder">Open the legal gate detail</button>' : ''
+      }
+    ];
+    var blocked = missing.length || valFails.length || legalBad;
+    host.innerHTML = '<div class="export-blockers"><div class="section-kicker">' + (blocked ? 'Export blocked — ' + (missing.length + valFails.length + (legalBad ? 1 : 0)) + ' reason' + (missing.length + valFails.length + (legalBad ? 1 : 0) === 1 ? '' : 's') : 'Export ready') + '</div>' +
+      rows.map(function (r) {
+        return '<details class="export-blocker' + (r.count ? ' bad' : ' ok') + '"' + (r.count ? ' open' : '') + '><summary>' +
+          '<b>' + esc(r.title) + '</b> (' + r.count + ') <span class="small muted">' + esc(r.count ? r.detail : 'clear') + '</span></summary>' +
+          '<div class="export-blocker-body">' + (r.fixes ? r.fixes : '') + (r.count ? '' : '<span class="small muted">Nothing to fix.</span>') + '</div></details>';
+      }).join('') + '</div>';
+  }
+
   function renderAll() {
     updateChrome();
     renderRail();
@@ -1587,6 +2380,7 @@
     renderClassification();
     renderContext();
     renderGate();
+    renderValidity();
     renderFpBox();
     renderLedger();
     renderSections();
@@ -1594,15 +2388,26 @@
     renderValidation();
     renderLibrary();
     renderMatrix();
+    renderGroupMatrix();
     renderRegions();
+    renderMeasure();
+    renderIdentity();
+    renderExport();
+    renderTray();
+    updateSpine();
   }
 
   /* ---------------- events ---------------- */
   function bindStatic() {
-    [['btnExportClean', 'clean'], ['btnExportClean2', 'clean'], ['btnExportAudit', 'audit'], ['btnExportAudit2', 'audit']].forEach(function (p) {
-      var el = document.getElementById(p[0]);
-      if (el) el.addEventListener('click', function () { doExport(p[1]); });
-    });
+    /* Export buttons are handled by the delegated [data-export] click path so
+       the same validity lock disables and guards every PDF entry point. */
+    var refBtn = $('#btnRefMenu');
+    if (refBtn) refBtn.addEventListener('click', function (e) { e.stopPropagation(); toggleRefMenu(); });
+    document.addEventListener('click', function () { closeRefMenu(); });
+    var trayTog = $('#trayToggle');
+    if (trayTog) trayTog.addEventListener('click', function () { setTrayCollapsed(false); });
+    var trayCol = $('#trayCollapse');
+    if (trayCol) trayCol.addEventListener('click', function () { setTrayCollapsed(true); });
     var reset = $('#btnReset'); if (reset) reset.addEventListener('click', resetState);
     var theme = $('#btnTheme'); if (theme) theme.addEventListener('click', toggleTheme);
     var norm = $('#normaliseBtn'); if (norm) norm.addEventListener('click', normaliseBlend);
@@ -1635,8 +2440,35 @@
     var t = e.target;
     var sug = t.closest ? t.closest('[data-suggest]') : null;
     if (sug) { applyFieldSuggestion(sug.getAttribute('data-suggest')); return; }
+    var adopt = t.closest ? t.closest('[data-adoptpub]') : null;
+    if (adopt) { adoptPublishedField(adopt.getAttribute('data-adoptpub')); return; }
+    var gadopt = t.closest ? t.closest('[data-gateadopt]') : null;
+    if (gadopt) { adoptPublishedField(gadopt.getAttribute('data-gateadopt')); return; }
+    /* PART 6 STEP 2 — Start card: choose the path, then add the composition. */
+    var spath = t.closest ? t.closest('[data-startpath]') : null;
+    if (spath) {
+      S.productType = spath.getAttribute('data-startpath') === 'substance' ? 'substance' : 'mixture';
+      S.components = [];
+      S.started = true;
+      S.stale = false;
+      S.lastChanged = 'start-path';
+      logAudit('start-path', { field: 'productType', after: S.productType, note: 'Start card: path chosen, composition empty' });
+      recompute({});
+      setView('builder');
+      toast(S.productType === 'substance' ? 'Single-chemical path — add your one component.' : 'Mixture path — add your components.', 'ok');
+      return;
+    }
     var view = t.closest ? t.closest('[data-view]') : null;
-    if (view) { setView(view.getAttribute('data-view')); return; }
+    if (view) { closeRefMenu(); setView(view.getAttribute('data-view')); return; }
+    /* PART 6 STEP 3 — the six-step spine. */
+    var stepBtn = t.closest ? t.closest('[data-step]') : null;
+    if (stepBtn) { setStep(stepBtn.getAttribute('data-step')); return; }
+    /* PART 6 STEP 8 — [Fix] jumps to the real field or section. */
+    var fix = t.closest ? t.closest('[data-fixfield]') : null;
+    if (fix) { focusField(fix.getAttribute('data-fixfield')); return; }
+    /* PART 6 STEP 9 — matrix blend-only filter toggle. */
+    var gmBtn = t.closest ? t.closest('[data-gmtogglebtn]') : null;
+    if (gmBtn) { GM_SHOW_ALL = !GM_SHOW_ALL; renderGroupMatrix(); return; }
     var demo = t.closest ? t.closest('[data-demo]') : null;
     if (demo) { loadDemo(demo.getAttribute('data-demo')); return; }
     var go = t.closest ? t.closest('[data-goview]') : null;
@@ -1644,16 +2476,8 @@
     var bg = t.closest ? t.closest('[data-blendgoto]') : null;
     if (bg) {
       setView('builder');
-      var card = document.getElementById('blendCard');
+      var card = document.getElementById('validityCard');
       if (card && card.scrollIntoView) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      return;
-    }
-    var bc = t.closest ? t.closest('[data-blendclear]') : null;
-    if (bc) {
-      S.blendException = { protocol: '', reason: '', controls: '', confirmed: false };
-      logAudit('blend-exception', { field: 'exception', before: 'recorded', after: 'cleared' });
-      recompute({});
-      toast('Exceptional blend protocol cleared');
       return;
     }
     var insp = t.closest ? t.closest('[data-inspect]') : null;
@@ -1670,12 +2494,17 @@
       var row = S.components[ix];
       if (row) {
         var c = D.compById(row.id, S.custom);
+        UNDO_SNAP = snapshotComponents();
         S.components.splice(ix, 1);
         logAudit('component-remove', { field: 'components', before: c ? c.name : row.id, after: 'removed' });
         recompute({ upstream: true, control: 'components', impact: 12, note: 'Component removed' });
+        offerUndo((c ? c.name : row.id) + ' removed');
       }
       return;
     }
+    /* PART 6 STEP 11 — undo button inside the 8-second toast. */
+    var undoBtn = t.closest ? t.closest('[data-undo-comp]') : null;
+    if (undoBtn) { undoComponents(); return; }
     var acc = t.closest ? t.closest('[data-accept]') : null;
     if (acc) { acceptField(acc.getAttribute('data-accept')); return; }
     var ack = t.closest ? t.closest('[data-ack]') : null;
@@ -1758,10 +2587,13 @@
       renderAll();
       return;
     }
+    var gf = e.target.closest ? e.target.closest('[data-gatefield]') : null;
+    if (gf) { gateFieldChanged(gf); return; }
+    /* PART 6 STEP 9 — matrix blend-only checkbox. */
+    var gmt = e.target.closest ? e.target.closest('[data-gmtoggle]') : null;
+    if (gmt) { GM_SHOW_ALL = !gmt.checked; renderGroupMatrix(); return; }
     var ctl = e.target.closest ? e.target.closest('[data-ctrl]') : null;
     if (ctl) { controlChanged(ctl); return; }
-    var blend = e.target.closest ? e.target.closest('[data-blend]') : null;
-    if (blend) { blendExceptionChanged(blend); return; }
     var fld = e.target.closest ? e.target.closest('[data-field]') : null;
     if (fld) { fieldChanged(fld); return; }
     var row = e.target.closest ? e.target.closest('[data-row]') : null;
@@ -1782,7 +2614,7 @@
     document.addEventListener('keydown', onKeydown);
     window.addEventListener('hashchange', function () {
       var h = location.hash.replace('#', '');
-      if (['builder', 'sections', 'explain', 'validation', 'library', 'matrix', 'regions', 'guide'].indexOf(h) >= 0) setView(h, true);
+      if (['builder', 'sections', 'explain', 'validation', 'library', 'matrix', 'groupmatrix', 'regions', 'guide', 'measure', 'identity', 'export'].indexOf(h) >= 0) setView(h, true);
     });
     bindStatic();
   }
@@ -1809,7 +2641,7 @@
     recompute({ noRender: true });
     renderAll();
     var h = location.hash.replace('#', '');
-    setView(['builder', 'sections', 'explain', 'validation', 'library', 'matrix', 'regions', 'guide'].indexOf(h) >= 0 ? h : 'builder', true);
+    setView(['builder', 'sections', 'explain', 'validation', 'library', 'matrix', 'groupmatrix', 'regions', 'guide', 'measure', 'identity', 'export'].indexOf(h) >= 0 ? h : 'builder', true);
     if (!h) { try { history.replaceState(null, '', '#builder'); } catch (e) { /* file mode */ } }
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

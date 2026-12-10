@@ -431,20 +431,15 @@
       'Generated from the selected composition, measured physical data and seeded component records. Draft for competent-person review before issue.',
       'Emergency route: ' + M.regionMeta.emergency
     ]);
-    var b = M.blend || {};
-    if (b.verdict === 'exceptional' || b.verdict === 'conditional' || b.verdict === 'prohibited') {
-      var blendLines = [];
-      if (b.verdict === 'exceptional') {
-        blendLines.push('EXCEPTIONAL BLEND — NOT A STANDARD FORMULATION. A combination that is normally not possible at these percentages is present.');
-        blendLines.push('Protocol: ' + ((b.exception || {}).protocol || '-') + ' · Reason: ' + ((b.exception || {}).reason || '-'));
-        blendLines.push('Engineering controls: ' + ((b.exception || {}).controls || '-'));
-        blendLines.push('The issuer confirms that this protocol authorises the blend. This sheet must not be read as evidence of a standard formulation.');
-      } else if (b.verdict === 'conditional') {
-        blendLines.push('EXPERT PROTOCOL REQUIRED — ' + b.summary);
-      } else {
-        blendLines.push('NOT POSSIBLE — ' + b.summary);
-      }
-      this.noteBox(blendLines, 'warn');
+    var validity = M.validity;
+    if (validity && validity.verdict !== 'viable') {
+      var validityLines = [
+        'VALIDITY GATE: ' + validity.label + ' — ' + validity.summary,
+        'Gates: ' + validity.gateList.map(function (g) { return g.id + ' ' + g.status; }).join(' · ') + '.'
+      ];
+      (validity.conditional || []).slice(0, 4).forEach(function (f) { validityLines.push(f.ruleId + ' ' + f.title + ': ' + f.protocol); });
+      if (validity.confidence) validityLines.push('Confidence: lowest tier ' + validity.confidence.lowestTier + ' · missing data ' + validity.confidence.missingData.length + ' · composition ' + validity.confidence.composition + '.');
+      this.noteBox(validityLines, 'warn');
     }
     this.rule();
 
@@ -655,7 +650,7 @@
     this.noteBox([
       'This report is the audit companion to the clean SDS. It prints the composition, every derived classification with its arithmetic, the state and reason for every field, the full DYN validation record and the edit trail.',
       'Validation: ' + M.validation.passes + ' pass · ' + M.validation.warns + ' warning(s) (' + (M.validation.unacked || 0) + ' unacknowledged) · ' + M.validation.fails + ' DYN failure(s) · ' + (M.validation.missing || 0) + ' missing field(s). Export status: ' + (M.validation.exportable ? 'allowed' : 'blocked') + '.',
-      'Blend feasibility: ' + ((M.blend || {}).verdict || 'not computed') + ' · ' + ((M.blend || {}).summary || 'no result') + '.',
+      'Validity gate: ' + (M.validity ? (M.validity.label + ' · ' + M.validity.summary) : 'not computed') + '.',
       'Tier C components are user-supplied and unverified; their confirmation state is shown in the composition table and section audit.'
     ]);
     this.rule();
@@ -718,26 +713,33 @@
       }, this);
     }
 
-    this.subTitle('C.2 · Blend feasibility');
-    var b = M.blend || { findings: [], prohibited: [], conditional: [], info: [], exception: {}, exceptionComplete: false, verdict: 'not computed', summary: '' };
-    var verdictLabel = b.verdict === 'prohibited' ? 'NOT POSSIBLE' : (b.verdict === 'exceptional' ? 'EXCEPTIONAL BLEND' : (b.verdict === 'conditional' ? 'EXPERT PROTOCOL REQUIRED' : 'STANDARD BLEND'));
+    this.subTitle('C.2 · Validity gate');
+    var b = M.blend || { findings: [], prohibited: [], conditional: [], info: [], verdict: 'not computed', summary: '' };
+    var v = M.validity || null;
+    var conf = v && v.confidence ? v.confidence : { gatesRun: [], dataTiers: {}, missingData: [], source: [] };
     this.kvTable([
-      ['Verdict', (b.summary || verdictLabel)],
-      ['Rule engine', D.BLEND_RULES.length + ' percentage-aware rules BR01-BR' + (D.BLEND_RULES.length < 10 ? '0' : '') + D.BLEND_RULES.length + ' · ' + b.prohibited.length + ' prohibited · ' + b.conditional.length + ' conditional · ' + b.info.length + ' below threshold'],
-      ['Exceptional protocol', b.exceptionComplete ? ('Recorded · ' + b.exception.protocol + ' · reason: ' + b.exception.reason + ' · controls: ' + b.exception.controls + ' · authorised') : (b.prohibited.length ? 'Not recorded or incomplete — export remains blocked' : 'Not required')]
+      ['Verdict', (v ? v.label + ' — ' + v.summary : 'not computed')],
+      ['Mode', (M.mode === 'substance' ? 'Single substance — Gate A runs self-hazard screening (S01-S05); Gate B skipped (nothing to mix).' : 'Mixture — fixed group x group matrix; all pairs screened.') + (M.modeNote ? ' ' + M.modeNote : '')],
+      ['Rule engine', (D.GATE_RULES ? D.GATE_RULES.length : 0) + ' fixed group x group rules R01-R26 · ' + (D.GATE_GROUPS ? D.GATE_GROUPS.length : 0) + ' reactive groups · ' + (D.GATE_SELF_RULES ? D.GATE_SELF_RULES.length : 0) + ' self-hazard rules S01-S05 · no pair enumeration'],
+      ['Gates run', conf.gatesRun.map(function (g) { return g.id + ' ' + g.status + ' (' + g.findings + ' findings, ' + g.missing + ' missing)'; }).join(' · ')],
+      ['Data confidence', 'lowest tier ' + (conf.lowestTier || '—') + ' · tiers A' + ((conf.dataTiers || {}).A || 0) + '/B' + ((conf.dataTiers || {}).B || 0) + '/C' + ((conf.dataTiers || {}).C || 0) + ' · missing data ' + (conf.missingData || []).length],
+      ['Exceptional protocol', 'Not accepted as an override — a protocol cannot convert BLOCKED or UNDETERMINED into authorable.']
     ]);
-    this.table(['Component', 'Reactive groups', 'Concentration'],
-      M.comps.map(function (x) { return [x.c.name, (D.reactiveGroups(x.c).join(', ') || 'none detected'), D.pctLabel(x.row, S.region)]; }),
-      [80, 60, 40]);
+    this.table(['Component', 'Reactive groups', 'Concentration', 'Declaration'],
+      M.comps.map(function (x) { return [x.c.name, (D.gateGroupsFor ? D.gateGroupsFor(x.c).join(', ') : '' ) || (x.c.inert ? 'known inert' : 'none declared'), D.pctLabel(x.row, S.region), (D.gateGroupsKnown ? !D.gateGroupsKnown(x.c) : x.c.groupsKnown === false) ? 'UNDETERMINED' : 'known']; }),
+      [70, 55, 35, 30]);
     if (b.findings && b.findings.length) {
-      this.table(['Combination', 'Entered %', 'Verdict', 'Rule', 'Standard limit and effect', 'Required protocol'],
+      this.table(['Subject', 'Values', 'Verdict', 'Rule', 'Effect', 'Remedy'],
         b.findings.map(function (f) {
-          var v = f.severity === 'prohibited' ? 'NOT POSSIBLE' : (f.severity === 'conditional' ? 'EXPERT PROTOCOL' : 'BELOW THRESHOLD');
-          return [f.a + ' + ' + f.b, D.fmt(f.aPct, 2) + ' % / ' + D.fmt(f.bPct, 2) + ' %', v, f.ruleId, f.standard + ' ' + f.effect, f.protocol];
+          var verdict = f.severity === 'blocked' ? 'BLOCKED' : (f.severity === 'conditional' ? 'CONDITIONAL' : String(f.severity || '').toUpperCase());
+          var values = (f.aPct != null || f.bPct != null)
+            ? D.fmt(f.aPct, 2) + ' % / ' + D.fmt(f.bPct, 2) + ' %'
+            : (f.a && f.b ? f.a + ' / ' + f.b : (f.gate ? 'Gate ' + f.gate : '—'));
+          return [f.a + ' + ' + f.b, values, verdict, f.ruleId, f.effect, f.protocol];
         }),
         [30, 20, 20, 10, 55, 45]);
     } else {
-      this.para('No blend rule fired. Every pair was checked against its reactive groups and the standard percentage thresholds; undetermined pairs are not a compatibility guarantee.', { size: 7.6, color: C.grey });
+      this.para('No fixed-matrix rule fired for the declared groups. This is a matrix result, not a full chemical-safety assessment; an undeclared group is undetermined, never compatible.', { size: 7.6, color: C.grey });
     }
 
     this.subTitle('D · Section-by-section field audit');
@@ -832,6 +834,10 @@
   D.exportPdf = function (kind, S, M) {
     if (!getJ()) return { ok: false, message: 'jsPDF is not loaded. Check the CDN connection and reload.' };
     if (!M || !M.sections) return { ok: false, message: 'No computed record is available to export.' };
+    var vexp = typeof D.validityExportAllowed === 'function' ? D.validityExportAllowed(M) : { allowed: false, reason: 'The validity gate is not loaded.' };
+    if (!vexp.allowed) {
+      return { ok: false, message: 'Export blocked by the validity gate: ' + vexp.reason };
+    }
     var voluntary = kind === 'voluntary';
     if (!voluntary) {
       var val = D.validate(M);

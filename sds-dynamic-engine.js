@@ -42,6 +42,7 @@
   D.defaultState = function () {
     var st = {
       version: 1,
+      started: false,
       region: 'global',
       productType: 'mixture',
       form: 'liquid',
@@ -80,10 +81,19 @@
         supplier: 'Example Formulations Ltd. — replace with your legal entity',
         preparer: 'Competent person (name)',
         revisionDate: D.today(),
-        engineeringControls: 'Local exhaust ventilation at the point of use; eye-wash and emergency shower within 10 seconds.'
+        engineeringControls: 'Local exhaust ventilation at the point of use; eye-wash and emergency shower within 10 seconds.',
+        specificUses: '',
+        wasteCode: '',
+        ph: '',
+        density: '',
+        boilingBehaviour: '',
+        gloveBreakthrough: ''
       },
       confirmed: {},
       acks: {},
+      /* Legacy (PART 6 STEP 11): kept only so saved drafts migrate cleanly.
+         Never surfaced in the UI; exceptionComplete stays false forever and
+         no exceptional protocol can override the validity gate. */
       blendException: { protocol: '', reason: '', controls: '', confirmed: false },
       stale: false,
       cascade: 0,
@@ -137,7 +147,8 @@
   var ID_ABBREV = {
     acetone: 'A', ethanol: 'E', methanol: 'M', ipa: 'IPA', h2o2: 'H2O2',
     naoh: 'NaOH', koh: 'KOH', butyl_acrylate: 'BA', melamine: 'MEL',
-    tio2: 'TiO2', quinoline: 'Q', ammonium_nitrate: 'AN'
+    tio2: 'TiO2', quinoline: 'Q', ammonium_nitrate: 'AN',
+    hcl: 'HCl', acetic_anhydride: 'Ac2O', mdi: 'PMDI'
   };
   var ID_ROLE_NAME = {
     solvent: 'Solvent', oxidiser: 'Oxidiser', corrosive: 'Corrosive',
@@ -634,206 +645,28 @@
     return out;
   }
 
-  /* ---------- blend feasibility ---------- */
-  var SEED_REACT = {
-    acetone: ['organic'],
-    ethanol: ['organic'],
-    methanol: ['organic'],
-    ipa: ['organic'],
-    mek: ['organic'],
-    water: [],
-    h2o2: ['peroxide', 'oxidiser'],
-    naoh: ['base'],
-    koh: ['base'],
-    butyl_acrylate: ['organic'],
-    melamine: ['organic'],
-    tio2: [],
-    quinoline: ['organic', 'base'],
-    ammonium_nitrate: ['oxidiser']
-  };
-
+  /* ---------- reactive groups / validity-gate bridge ---------- */
   D.reactiveGroups = function (c) {
     if (!c) return [];
-    if (c.reactive && c.reactive.length) return c.reactive.slice();
-    if (SEED_REACT[c.id]) return SEED_REACT[c.id].slice();
-    if (D.inferReactive) return D.inferReactive({ name: c.name, formula: c.formula, cas: c.cas, synonyms: c.synonyms });
-    return [];
+    if (D.gateGroupsFor) return D.gateGroupsFor(c);
+    var source = (c.groups && c.groups.length) ? c.groups : (c.reactive || []);
+    return source.slice();
   };
-
-  /* Percentage-aware pair rules. minA/minB are the standard threshold percentages.
-     verdict 'prohibited' means the blend is NOT POSSIBLE as a standard formulation;
-     'conditional' means it needs a documented expert protocol. */
-  var BLEND_RULES = [
-    {
-      id: 'BR01', a: 'peroxide', b: 'acid', minA: 3, minB: 1, verdict: 'prohibited',
-      title: 'Peroxide with acid',
-      effect: 'Acid catalyses peroxide decomposition. With hydrochloric acid this can release chlorine gas; with sulfuric acid it releases oxygen and heat. A closed container can pressurise.',
-      protocol: 'Do not blend. If the process is unavoidable: dedicated acid-resistant closed reactor, gas scrubbing, chlorine detection, written HAZOP and an emergency plan.',
-      standard: 'No acid contact with hydrogen peroxide above 1 % acid or 3 % peroxide.',
-      basis: 'Oxidiser/peroxide incompatibility; HCl + H2O2 can form chlorine.'
-    },
-    {
-      id: 'BR02', a: 'hypochlorite', b: 'acid', minA: 1, minB: 1, verdict: 'prohibited',
-      title: 'Hypochlorite with acid',
-      effect: 'Releases chlorine gas immediately. Even household bleach plus a descaler can be fatal in a confined space.',
-      protocol: 'Never mix. Use a closed dosing system with chlorine detection and forced ventilation if the process demands contact.',
-      standard: 'No acid/hypochlorite contact at any concentration.',
-      basis: 'NaOCl + acid releases Cl2.'
-    },
-    {
-      id: 'BR03', a: 'cyanide', b: 'acid', minA: 0.5, minB: 0.5, verdict: 'prohibited',
-      title: 'Cyanide with acid',
-      effect: 'Releases hydrogen cyanide (HCN), a highly toxic gas. Fatal at low concentrations.',
-      protocol: 'Never acidify cyanide-bearing waste or process streams. Use alkaline handling, closed systems and HCN detection.',
-      standard: 'No acid/cyanide contact. Segregate and label cyanide waste.',
-      basis: 'NaCN + acid releases HCN.'
-    },
-    {
-      id: 'BR04', a: 'sulfide', b: 'acid', minA: 0.5, minB: 0.5, verdict: 'prohibited',
-      title: 'Sulfide with acid',
-      effect: 'Releases hydrogen sulfide (H2S), a toxic and flammable gas that deadens the sense of smell.',
-      protocol: 'Never acidify sulfide-bearing streams. Use closed systems, H2S detection and supplied-air respiratory protection.',
-      standard: 'No acid/sulfide contact.',
-      basis: 'Sulfide + acid releases H2S.'
-    },
-    {
-      id: 'BR05', a: 'peroxide', b: 'organic', minA: 8, minB: 5, verdict: 'prohibited',
-      title: 'Peroxide with organic solvent',
-      effect: 'Hydrogen peroxide can form explosive organic peroxides with acetone, alcohols and other solvents. Acid traces accelerate the reaction.',
-      protocol: 'Do not blend at these concentrations. If the process needs a peroxide/organic mixture, use a dedicated reactor with temperature control, peroxide testing and a written HAZOP.',
-      standard: 'No hydrogen peroxide above 8 % with more than 5 % organic solvent.',
-      basis: 'Organic peroxide formation; H2O2 decomposition.'
-    },
-    {
-      id: 'BR06', a: 'peroxide', b: 'base', minA: 8, minB: 2, verdict: 'conditional',
-      title: 'Peroxide with alkali',
-      effect: 'Exothermic decomposition with oxygen evolution. Heat can accelerate the reaction and pressurise a closed container.',
-      protocol: 'Use a vented, temperature-controlled reactor; add peroxide slowly; monitor temperature and oxygen; keep a written procedure.',
-      standard: 'Standard practice: below 8 % peroxide with dilute alkali, with cooling and venting.',
-      basis: 'H2O2 + alkali causes exothermic decomposition.'
-    },
-    {
-      id: 'BR07', a: 'oxidiser', b: 'organic', minA: 5, minB: 5, verdict: 'prohibited',
-      title: 'Oxidiser with organic fuel',
-      effect: 'Fire or explosion risk. Ammonium nitrate with organic solvents is a classic example.',
-      protocol: 'Do not blend. Keep oxidisers segregated from fuels; if the process requires contact, use a dedicated facility with inerting, grounding and explosion protection.',
-      standard: 'No oxidiser above 5 % with more than 5 % organic fuel.',
-      basis: 'Oxidiser + combustible organic.'
-    },
-    {
-      id: 'BR08', a: 'waterReactive', b: 'water', minA: 1, minB: 1, verdict: 'prohibited',
-      title: 'Water-reactive component with water',
-      effect: 'Violent reaction, flammable gas release or heat. Water must not be present in the blend or used for spill control.',
-      protocol: 'Keep water out of the process and the spill kit. Use dry media and closed handling; record the water-free procedure.',
-      standard: 'No water contact with a water-reactive component.',
-      basis: 'Water-reactive material + water.'
-    },
-    {
-      id: 'BR09', a: 'acid', b: 'base', minA: 5, minB: 5, verdict: 'conditional',
-      title: 'Acid with base',
-      effect: 'Neutralisation releases heat. Concentrated streams can boil, splash or pressurise a closed vessel.',
-      protocol: 'Add slowly with cooling and agitation; use a vented vessel; record the neutralisation procedure and temperature limit.',
-      standard: 'Standard practice: dilute, cooled, slow addition; not a standard blend above 5 % of each.',
-      basis: 'Acid-base neutralisation enthalpy.'
-    }
-  ];
-  D.BLEND_RULES = BLEND_RULES;
-
-  function blendFinding(rule, a, b, aPct, bPct, severity) {
-    return {
-      ruleId: rule.id, severity: severity,
-      title: severity === 'info' ? 'Below the standard threshold — ' + rule.title : rule.title,
-      a: a.c.name, b: b.c.name, aId: a.c.id, bId: b.c.id,
-      aPct: aPct, bPct: bPct,
-      aGroup: rule.a, bGroup: rule.b, minA: rule.minA, minB: rule.minB,
-      threshold: rule.a + ' >= ' + rule.minA + ' % and ' + rule.b + ' >= ' + rule.minB + ' %',
-      effect: severity === 'info'
-        ? 'The entered percentages are below the standard prohibition threshold, but the pair is still chemically incompatible in principle. Review before scaling up.'
-        : rule.effect,
-      protocol: rule.protocol, standard: rule.standard, basis: rule.basis
-    };
-  }
-
-  function blendCheck(S, M) {
-    var out = {
-      findings: [], prohibited: [], conditional: [], info: [],
-      verdict: 'standard', summary: '', exception: S.blendException || {},
-      exceptionComplete: false
-    };
-    var ex = out.exception || {};
-    out.exceptionComplete = !!(String(ex.protocol || '').trim() && String(ex.reason || '').trim() && String(ex.controls || '').trim() && ex.confirmed);
-    var comps = M.comps || [];
-    var seen = {};
-    for (var i = 0; i < comps.length; i++) {
-      for (var j = i + 1; j < comps.length; j++) {
-        var x = comps[i], y = comps[j];
-        var gx = D.reactiveGroups(x.c), gy = D.reactiveGroups(y.c);
-        BLEND_RULES.forEach(function (r) {
-          var variants = [];
-          if (gx.indexOf(r.a) >= 0 && gy.indexOf(r.b) >= 0) variants.push([x, y]);
-          if (gy.indexOf(r.a) >= 0 && gx.indexOf(r.b) >= 0) variants.push([y, x]);
-          variants.forEach(function (v) {
-            var a = v[0], b = v[1];
-            var key = r.id + '|' + [a.c.id, b.c.id].sort().join('|');
-            if (seen[key]) return;
-            var aPct = a.pct || 0, bPct = b.pct || 0;
-            var above = aPct >= r.minA && bPct >= r.minB;
-            if (!above) {
-              if (r.verdict === 'prohibited' && aPct > 0 && bPct > 0) {
-                seen[key] = 1;
-                var info = blendFinding(r, a, b, aPct, bPct, 'info');
-                out.findings.push(info); out.info.push(info);
-              }
-              return;
-            }
-            seen[key] = 1;
-            var f = blendFinding(r, a, b, aPct, bPct, r.verdict);
-            out.findings.push(f);
-            if (r.verdict === 'prohibited') out.prohibited.push(f); else out.conditional.push(f);
-          });
-        });
-      }
-    }
-    var pairText = function (list) {
-      return list.map(function (f) { return f.a + ' ' + fmt(f.aPct, 2) + ' % + ' + f.b + ' ' + fmt(f.bPct, 2) + ' % (' + f.title + ')'; }).join('; ');
-    };
-    if (out.prohibited.length) {
-      var dot = function (x) { return String(x == null ? '' : x).replace(/[\s.]+$/, ''); };
-      out.verdict = out.exceptionComplete ? 'exceptional' : 'prohibited';
-      out.summary = out.exceptionComplete
-        ? 'EXCEPTIONAL BLEND — NOT A STANDARD FORMULATION. Protocol: ' + dot(ex.protocol) + '. Reason: ' + dot(ex.reason) + '. Controls: ' + dot(ex.controls) + '.'
-        : 'NOT POSSIBLE — ' + pairText(out.prohibited) + '. Export is blocked until the composition is changed or an exceptional protocol is recorded.';
-      if (out.conditional.length) out.summary += ' Also requires an expert protocol: ' + pairText(out.conditional) + '.';
-    } else if (out.conditional.length) {
-      out.verdict = 'conditional';
-      out.summary = 'EXPERT PROTOCOL REQUIRED — ' + pairText(out.conditional) + '. This is not a standard blend until the controls are recorded and the warning is acknowledged.';
-    } else {
-      out.verdict = 'standard';
-      out.summary = 'Standard blend: no prohibited combination detected at the stated percentages. Undetermined pairs are not assessed and must not be assumed compatible.';
-    }
-    return out;
-  }
-  D.blendCheck = blendCheck;
 
   /* ---------- incompatibility / packaging ---------- */
-  var PAIR_TEXT = {
-    'h2o2|acetone': ['Explosion risk — organic peroxide formation', 'high', 'H₂O₂ §10.3 lists acetone; acetone §10.3 lists peroxides'],
-    'h2o2|ethanol': ['Explosion risk — organic peroxide formation', 'high', 'H₂O₂ §10.3 lists alcohols'],
-    'h2o2|methanol': ['Explosion risk — organic peroxide formation', 'high', 'H₂O₂ §10.3 lists methanol'],
-    'h2o2|ipa': ['Explosion risk — organic peroxide formation', 'high', 'H₂O₂ §10.3 lists alcohols'],
-    'h2o2|naoh': ['Exothermic reaction — heat and oxygen evolution', 'med', 'H₂O₂ §10.3 lists alkali hydroxides'],
-    'h2o2|koh': ['Exothermic reaction — heat and oxygen evolution', 'med', 'H₂O₂ §10.3 lists alkali hydroxides'],
-    'ammonium_nitrate|acetone': ['Fire / explosion risk — oxidiser with organic fuel', 'high', 'Oxidiser + combustible organic'],
-    'ammonium_nitrate|ethanol': ['Fire / explosion risk — oxidiser with organic fuel', 'high', 'Oxidiser + combustible organic'],
-    'ammonium_nitrate|methanol': ['Fire / explosion risk — oxidiser with organic fuel', 'high', 'Oxidiser + combustible organic'],
-    'ammonium_nitrate|ipa': ['Fire / explosion risk — oxidiser with organic fuel', 'high', 'Oxidiser + combustible organic'],
-    'ammonium_nitrate|butyl_acrylate': ['Fire / explosion risk — oxidiser with organic fuel', 'high', 'Oxidiser + combustible organic']
-  };
+  function groupsKnown(c) {
+    if (D.gateGroupsKnown) return D.gateGroupsKnown(c);
+    if (!c) return false;
+    if (c.groupsKnown === true || c.inert) return true;
+    if (c.groupsKnown === false) return false;
+    return !!((c.groups && c.groups.length) || (c.reactive && c.reactive.length));
+  }
   function incompat(S, M, findings) {
     var out = { pairs: [], matrix: [], text: '', empty: true };
     var rows = M.comps;
+    var chem = (findings || []).filter(function (f) { return f.gate === 'A'; });
     function findingFor(a, b) {
-      return (findings || []).filter(function (f) {
+      return chem.filter(function (f) {
         return (f.aId === a.c.id && f.bId === b.c.id) || (f.aId === b.c.id && f.bId === a.c.id);
       })[0] || null;
     }
@@ -841,11 +674,23 @@
       return rows.map(function (b) {
         if (a.c.id === b.c.id) return { code: '—', risk: 'none', text: 'same component' };
         var f = findingFor(a, b);
-        if (f) return { code: f.severity === 'prohibited' ? 'HIGH' : 'EXO', risk: f.severity === 'prohibited' ? 'high' : 'med', text: f.title + ' — ' + f.effect, source: 'Blend rule ' + f.ruleId + ' at ' + fmt(f.aPct, 2) + ' % / ' + fmt(f.bPct, 2) + ' %' };
-        var k1 = a.c.id + '|' + b.c.id, k2 = b.c.id + '|' + a.c.id;
-        var t = PAIR_TEXT[k1] || PAIR_TEXT[k2];
-        if (!t) return { code: '?', risk: 'none', text: 'no data — do not assume compatible' };
-        return { code: t[1] === 'high' ? 'HIGH' : 'EXO', risk: t[1], text: t[0], source: t[2] };
+        if (f) {
+          return {
+            code: f.verdict === 'blocked' ? 'HIGH' : 'EXO',
+            risk: f.verdict === 'blocked' ? 'high' : 'med',
+            text: f.title + ' — ' + f.effect,
+            source: 'Rule ' + f.ruleId + ' · fixed group matrix · ' + fmt(f.aPct, 2) + ' % / ' + fmt(f.bPct, 2) + ' %'
+          };
+        }
+        var ga = D.reactiveGroups(a.c), gb = D.reactiveGroups(b.c);
+        if (!groupsKnown(a.c) || !groupsKnown(b.c)) {
+          return { code: '?', risk: 'none', text: 'Reactive group not declared — the fixed matrix cannot assess this pair. Do not assume compatible.', source: 'Gate A / VG14' };
+        }
+        return {
+          code: '—', risk: 'none',
+          text: 'No R01–R26 rule for ' + (ga.join(', ') || 'no declared group') + ' with ' + (gb.join(', ') || 'no declared group') + '.',
+          source: 'Fixed group matrix'
+        };
       });
     });
     for (var i = 0; i < rows.length; i++) {
@@ -853,22 +698,39 @@
         var a = rows[i], b = rows[j];
         var f = findingFor(a, b);
         if (f) {
-          out.pairs.push({ a: f.a, b: f.b, hazard: f.title + ' — ' + f.effect, risk: f.severity === 'prohibited' ? 'high' : 'med', source: 'Blend rule ' + f.ruleId + ' at ' + fmt(f.aPct, 2) + ' % / ' + fmt(f.bPct, 2) + ' %' });
-          continue;
+          out.pairs.push({
+            a: f.a, b: f.b, hazard: f.title + ' — ' + f.effect,
+            risk: f.verdict === 'blocked' ? 'high' : 'med',
+            source: 'Rule ' + f.ruleId + ' · fixed group matrix · ' + fmt(f.aPct, 2) + ' % / ' + fmt(f.bPct, 2) + ' %'
+          });
         }
-        var key = a.c.id + '|' + b.c.id, key2 = b.c.id + '|' + a.c.id;
-        var t = PAIR_TEXT[key] || PAIR_TEXT[key2];
-        if (t) out.pairs.push({ a: a.c.name, b: b.c.name, hazard: t[0], risk: t[1], source: t[2] });
       }
+    }
+    /* PART 6 STEP 1 — in substance mode Gate A emits self-hazard findings.
+       They must reach §10.3/§10.5 exactly like pair findings (DYN20). */
+    if (M.mode === 'substance') {
+      chem.forEach(function (f) {
+        if (!f.self) return;
+        out.pairs.push({
+          a: f.a, b: f.b + ' (self-hazard)',
+          hazard: f.title + ' — ' + f.effect,
+          risk: f.verdict === 'blocked' ? 'high' : (f.verdict === 'undetermined' ? 'unknown' : 'med'),
+          source: 'Rule ' + f.ruleId + ' · self-hazard screening · single substance at ' + fmt(f.aPct, 2) + ' %'
+        });
+      });
     }
     if (out.pairs.length) {
       out.empty = false;
-      out.text = 'Documented incompatible pairs: ' + out.pairs.map(function (p) { return p.a + ' + ' + p.b + ' — ' + p.hazard + ' (' + p.source + ').'; }).join(' ');
-      if (M.blend && M.blend.exceptionComplete && M.blend.prohibited.length) {
-        out.text += ' Exceptional blend authorised under protocol ' + M.blend.exception.protocol + '; not a standard formulation.';
-      }
+      var allSelf = out.pairs.every(function (p) { return /\(self-hazard\)$/.test(p.b); });
+      out.text = (allSelf ? 'Gate A self-hazard screening findings: ' : 'Fixed group matrix findings: ') +
+        out.pairs.map(function (p) { return p.a + ' + ' + p.b + ' — ' + p.hazard + ' (' + p.source + ').'; }).join(' ');
     } else {
-      out.text = 'No documented cross-component incompatibility among the selected components. Undetermined pairs are not assessed and must not be assumed compatible.';
+      var unknown = rows.filter(function (x) { return !groupsKnown(x.c); });
+      if (unknown.length) {
+        out.text = 'The reactive-group matrix is incomplete: ' + unknown.map(function (x) { return x.c.name; }).join(', ') + ' has no declared reactive group. That is undetermined, never compatible.';
+      } else {
+        out.text = 'The fixed group matrix R01–R26 reports no cross-group reaction among the declared reactive groups. This is a matrix result, not a full chemical-safety assessment.';
+      }
     }
     M.pairs = out.pairs;
     return out;
@@ -904,6 +766,43 @@
     M.sum = round(M.comps.reduce(function (a, x) { return a + x.pct; }, 0), 2);
     M.balance = round(100 - M.sum, 2);
     M.balanceKnown = S.balance !== 'unknown';
+
+    /* PART 6 STEP 1 — single-substance path. Substance mode requires exactly
+       one component row at 100 % (± 0.5) and an explicit product type that is
+       not 'mixture'. Forcing 'mixture' with one row is respected (the user's
+       explicit override) and surfaced as a note. */
+    var singleRow = M.comps.length === 1 && Math.abs(M.comps[0].pct - 100) <= 0.5;
+    M.mode = (singleRow && S.productType !== 'mixture') ? 'substance' : 'mixture';
+    M.modeForcedMixture = !!(singleRow && S.productType === 'mixture');
+    M.modeNote = M.modeForcedMixture
+      ? 'Single component at 100 % assessed as a mixture because the product type is set to "mixture". Change the product type to use the single-substance path.'
+      : '';
+
+    /* PART 6 STEP 2 — presentation-only "not started" state. Never a verdict:
+       the validity verdict is still computed as usual. false when the state is
+       an untouched default (started === false) or the composition is empty.
+       Legacy saved drafts without the key count as started. */
+    M.started = (S.started !== false) && M.comps.length > 0;
+
+    /* Solution-strength labelling: seeded solutions carry their strength so a
+       100 % dose of a 50 % solution is never mistaken for pure solute. */
+    M.effectiveStrength = M.comps.map(function (x) {
+      var s = D.SOLUTION_STRENGTH ? D.SOLUTION_STRENGTH[x.c.id] : null;
+      var e = {
+        id: x.c.id, name: x.c.name,
+        displayName: D.strengthDisplay ? D.strengthDisplay(x.c) : x.c.name,
+        solutionPct: s ? s.pct : null, note: ''
+      };
+      if (s) {
+        if (x.pct >= 99.5) {
+          e.note = '100 % of a ' + s.pct + ' % solution → final ' + s.solute + ' concentration ≈ ' + s.pct + ' %.';
+        } else if (x.pct > 0) {
+          e.note = D.fmt(x.pct, 2) + ' % of a ' + s.pct + ' % solution contributes ≈ ' + fmt(round(x.pct * s.pct / 100, 2), 2) + ' % ' + s.solute + ' to the blend.';
+        }
+      }
+      return e;
+    });
+
     M.tierCounts = { A: 0, B: 0, C: 0 };
     M.comps.forEach(function (x) { M.tierCounts[x.c.tier] = (M.tierCounts[x.c.tier] || 0) + 1; });
     M.tierC = M.comps.filter(function (x) { return x.c.tier === 'C'; }).map(function (x) { return x.c; });
@@ -921,10 +820,8 @@
       addHaz(M, 'aquaticChronic3', D.HAZ.aquaticChronic3, 'component chronic data confirmed by user', 'Aquatic Chronic 3 retained after review', { feeds: ['2', '12', '16'] });
     }
     label(S, M);
-    M.storage = storage(S, M);
-    M.blend = blendCheck(S, M);
-    M.incompat = incompat(S, M, M.blend.findings);
     M.packaging = packaging(S, M);
+    M.storage = storage(S, M);
 
     M.flags = {
       waterReactive: S.waterReactive === 'yes' || M.comps.some(function (x) { return x.c.flags.waterReactive; }),
@@ -943,6 +840,11 @@
     M.firstAid = D.a1FirstAid ? D.a1FirstAid(M) : null;
     M.gate = D.a1Gate ? D.a1Gate(M) : null;
     M.a1 = M.firstAid && M.firstAid.a1 ? M.firstAid.a1 : null;
+
+    /* Part 5: the validity gate is the single authoring/export precondition. */
+    M.validity = D.validityGate ? D.validityGate(S, M) : null;
+    M.blend = D.blendFromGate ? D.blendFromGate(M) : { findings: [], prohibited: [], conditional: [], info: [], verdict: 'undetermined' };
+    M.incompat = incompat(S, M, M.validity ? M.validity.findings : []);
 
     M.acuteSummary = !M.acute.any
       ? 'Not calculable — no component has an acute toxicity estimate (ATE). Criteria not met; no number is invented.'

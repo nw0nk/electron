@@ -41,24 +41,31 @@
         <span id="factStatus">Draft: —</span>
       </div>
       <div class="hero-actions">
-        <button class="btn btn-primary" id="btnExportClean" type="button">Download clean SDS (PDF)</button>
-        <button class="btn" id="btnExportAudit" type="button">Audit report (PDF)</button>
+        <button class="btn btn-primary" id="btnExportClean" type="button" data-export="clean">Download clean SDS (PDF)</button>
+        <button class="btn" id="btnExportAudit" type="button" data-export="audit">Audit report (PDF)</button>
         <button class="btn btn-ghost" id="btnReset" type="button">Reset demo</button>
       </div>
     </div>
   </div>
 </header>
 
-<nav class="navbar" id="mainNav" aria-label="Application views">
-  <div class="nav-in">
-    <button class="nav-btn active" data-view="builder" type="button">Builder</button>
-    <button class="nav-btn" data-view="sections" type="button">Sections 1-16</button>
-    <button class="nav-btn" data-view="explain" type="button">Compare &amp; Explain</button>
-    <button class="nav-btn" data-view="validation" type="button">Validation</button>
-    <button class="nav-btn" data-view="library" type="button">Library and reactivity</button>
-    <button class="nav-btn" data-view="matrix" type="button">Matrix</button>
-    <button class="nav-btn" data-view="regions" type="button">Regions</button>
-    <button class="nav-btn" data-view="guide" type="button">How to use</button>
+<nav class="navbar" id="mainNav" aria-label="Workflow steps">
+  <div class="nav-in step-spine" id="stepSpine">
+    <button class="nav-btn step-btn active" data-step="1" type="button">1 · Composition <span class="step-count" data-count="1"></span></button>
+    <button class="nav-btn step-btn" data-step="2" type="button">2 · Use &amp; Place <span class="step-count" data-count="2"></span></button>
+    <button class="nav-btn step-btn" data-step="3" type="button">3 · Measurements <span class="step-count" data-count="3"></span></button>
+    <button class="nav-btn step-btn" data-step="4" type="button">4 · Identity <span class="step-count" data-count="4"></span></button>
+    <button class="nav-btn step-btn" data-step="5" type="button">5 · Review <span class="step-count" data-count="5"></span></button>
+    <button class="nav-btn step-btn" data-step="6" type="button">6 · Export <span class="step-count" data-count="6"></span></button>
+    <span class="spacer"></span>
+    <div class="ref-wrap">
+      <button class="nav-btn" id="btnRefMenu" type="button" aria-expanded="false" aria-haspopup="true">Reference ▾</button>
+      <div class="ref-dropdown hidden" id="refDropdown" role="menu">
+        <button class="ref-item" data-view="matrix" type="button" role="menuitem">Matrix</button>
+        <button class="ref-item" data-view="groupmatrix" type="button" role="menuitem">Group × group matrix</button>
+        <button class="ref-item" data-view="guide" type="button" role="menuitem">How to use</button>
+      </div>
+    </div>
   </div>
 </nav>
 
@@ -67,6 +74,7 @@
     <span class="tool-status" id="toolStatus"><span class="dot"></span><span id="toolStatusText">Checking draft</span></span>
     <span class="pill" id="schemaPill">—</span>
     <span class="pill" id="cascadePill">Cascade: 0 updates</span>
+    <span class="pill" id="saveStatus" title="Autosave — stored under sdsd_dynamic_state_v2">Saved</span>
     <span class="spacer"></span>
     <div class="toolbar-actions" style="display:flex;gap:7px;flex-wrap:wrap">
       <button class="btn btn-sm theme-toggle" id="btnTheme" type="button" aria-pressed="false" title="Switch to dark mode">
@@ -74,8 +82,8 @@
         <svg class="icon-sun" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
         <span id="btnThemeLabel">Dark mode</span>
       </button>
-      <button class="btn btn-sm" id="btnExportClean2" type="button">Clean PDF</button>
-      <button class="btn btn-sm" id="btnExportAudit2" type="button">Audit PDF</button>
+      <button class="btn btn-sm" id="btnExportClean2" type="button" data-export="clean">Clean PDF</button>
+      <button class="btn btn-sm" id="btnExportAudit2" type="button" data-export="audit">Audit PDF</button>
     </div>
   </div>
 </div>
@@ -99,12 +107,23 @@
 
       <main>
         <div class="gate-banner" id="gateBanner" role="status" aria-live="polite"></div>
+        <div class="validity-banner" id="validityBanner" role="status" aria-live="polite"></div>
+        <section class="dcard" id="validityCard">
+          <div class="dcard-head">
+            <h3>Validity gate · five gates before authoring</h3>
+            <span class="sub">A reactive chemistry · B physical compatibility · C storage/packaging · D mandatory data · E accounting</span>
+            <span class="spacer"></span>
+            <span class="pill" id="validityPill">—</span>
+          </div>
+          <div class="dcard-body" id="validityPanel"></div>
+        </section>
         <div class="fp-box" id="fpBox"></div>
         <section class="dcard" id="composerCard">
           <div class="dcard-head">
             <h3>1 · Composition</h3>
             <span class="sub" id="composerSub">Pick components, set percentages, close the balance.</span>
             <span class="spacer"></span>
+            <button class="btn-ghost btn-sm" data-view="library" type="button">Component library</button>
             <span class="pill" id="componentCount">0 components</span>
           </div>
           <div class="dcard-body">
@@ -132,6 +151,7 @@
               <button class="btn btn-sm" id="normaliseBtn" type="button">Normalise to 100 %</button>
               <span class="hint" id="balanceHint">If Σ is outside 100 ± 0.5, the gap must be declared.</span>
             </div>
+            <div class="note-box warn hidden" id="flashStaleWarn">Flash point belongs to the previous composition and will be cleared. Re-enter the measured flash point for this composition.</div>
             <div class="demo-row">
               <button class="btn-xs" data-demo="ae" type="button">Acetone 70 / ethanol 30</button>
               <button class="btn-xs" data-demo="aem" type="button">+ Methanol 2 %</button>
@@ -150,8 +170,8 @@
 
         <section class="dcard" id="blendCard">
           <div class="dcard-head">
-            <h3>2 · Blend feasibility</h3>
-            <span class="sub">Percentage-aware compatibility check before the SDS is written</span>
+            <h3>2 · Validity gate</h3>
+            <span class="sub">Five gates must pass before the SDS is written</span>
             <span class="spacer"></span>
             <span class="pill" id="blendPill">—</span>
           </div>
@@ -247,6 +267,11 @@
 
   <!-- ================= VALIDATION ================= -->
   <div class="view hidden" id="view-validation">
+    <div class="review-nav">
+      <button class="btn btn-sm" data-view="explain" type="button">Compare &amp; Explain</button>
+      <button class="btn btn-sm" data-view="sections" type="button">Authored Sections 1–16</button>
+      <span class="hint">Compare &amp; Explain stays available even when blocked — read-only. The authored Sections unlock with export.</span>
+    </div>
     <div class="export-gate" id="exportGate"></div>
     <div class="val-summary" id="valSummary"></div>
     <div class="dcard">
@@ -256,7 +281,7 @@
     <div class="dcard">
       <div class="dcard-head">
         <h3>Acceptance test bench</h3>
-        <span class="sub">The supplied fixtures and the A1 acceptance set are re-run against the live engine.</span>
+        <span class="sub">The supplied fixtures, the A1 acceptance set and the validity-gate acceptance tests (VG-A1 to VG-A19) are re-run against the live engine.</span>
         <span class="spacer"></span>
         <button class="btn btn-sm" id="btnRunTests" type="button">Run tests</button>
       </div>
@@ -281,8 +306,8 @@
   <!-- ================= LIBRARY ================= -->
   <div class="view hidden" id="view-library">
     <div class="note-box">
-      <b>Tier A</b> verified supplier SDS / harmonised entry · <b>Tier B</b> established public data, verify current edition ·
-      <b>Tier C</b> user-supplied and unverified. Tier C results inherit the flag and cannot be exported as authoritative until confirmed.
+      <b>Published / verified (Tier A)</b> supplier SDS / harmonised entry · <b>Public data — check it (Tier B)</b> established public data, verify current edition ·
+      <b>You entered this — unverified (Tier C)</b> user-supplied and unverified. Unverified results inherit the flag and cannot be exported as authoritative until confirmed.
     </div>
     <div class="dcard">
       <div class="dcard-head">
@@ -296,9 +321,9 @@
           <input type="search" id="libSearch" placeholder="Search the seeded library…" aria-label="Search components">
           <select id="libFilter" aria-label="Filter by tier">
             <option value="">All tiers</option>
-            <option value="A">Tier A</option>
-            <option value="B">Tier B</option>
-            <option value="C">Tier C</option>
+            <option value="A">Published / verified (A)</option>
+            <option value="B">Public data — check it (B)</option>
+            <option value="C">You entered this — unverified (C)</option>
           </select>
           <span class="pill" id="libCount">—</span>
         </div>
@@ -314,19 +339,19 @@
   <!-- ================= MATRIX ================= -->
   <div class="view hidden" id="view-matrix">
     <div class="note-box">
-      The matrix is symmetric. <b>HIGH</b> = documented fire/explosion risk; <b>EXO</b> = documented exothermic reaction;
-      <b>?</b> = no data — never read that as compatible.
+      The group × group matrix is fixed and is read in either direction. <b>HIGH</b> = blocked fire/explosion or toxic-gas hazard;
+      <b>EXO</b> = conditional exothermic reaction; <b>?</b> = reactive group not declared — never read that as compatible.
     </div>
     <div class="dcard">
-      <div class="dcard-head"><h3>Blend feasibility check</h3><span class="sub">Standard limits, percentage thresholds and the exceptional protocol</span></div>
+      <div class="dcard-head"><h3>Validity gate summary</h3><span class="sub">Five gates, verdict and confidence record; the validity gate cannot be overridden</span></div>
       <div class="dcard-body" id="blendWrap"></div>
     </div>
     <div class="dcard">
-      <div class="dcard-head"><h3>Selected-component incompatibility matrix</h3><span class="sub">Seeded only from documented pairs</span></div>
+      <div class="dcard-head"><h3>Selected-component group-matrix result</h3><span class="sub">Derived from the fixed group × group rules</span></div>
       <div class="dcard-body" id="matrixWrap"></div>
     </div>
     <div class="dcard">
-      <div class="dcard-head"><h3>Documented pairs written into §10.3 / §10.5</h3><span class="sub">DYN20 checks that every pair survives editing</span></div>
+      <div class="dcard-head"><h3>Gate A findings written into §10.3 / §10.5</h3><span class="sub">DYN20 checks that every finding survives editing</span></div>
       <div class="dcard-body" id="pairsWrap"></div>
     </div>
     <div class="two-col">
@@ -341,6 +366,18 @@
     </div>
   </div>
 
+  <!-- ================= GROUP x GROUP MATRIX ================= -->
+  <div class="view hidden" id="view-groupmatrix">
+    <div class="dcard">
+      <div class="dcard-head"><h3>Fixed reactive-group × group rule matrix</h3><span class="sub">R01–R26 · no component-pair enumeration</span></div>
+      <div class="dcard-body" id="groupMatrixWrap"></div>
+    </div>
+    <div class="dcard">
+      <div class="dcard-head"><h3>Reactive-group inspector</h3><span class="sub">What the selected components declare to Gate A</span></div>
+      <div class="dcard-body" id="groupInspectorWrap"></div>
+    </div>
+  </div>
+
   <!-- ================= REGIONS ================= -->
   <div class="view hidden" id="view-regions">
     <div class="note-box">
@@ -351,6 +388,45 @@
     <div class="dcard" style="margin-top:14px">
       <div class="dcard-head"><h3>Region overlay comparison</h3><span class="sub">Computed leaf-field counts</span></div>
       <div class="dcard-body tbl-wrap"><table class="dtbl" id="regionTable"></table></div>
+    </div>
+  </div>
+
+  <!-- ================= STEP 3 · MEASUREMENTS ================= -->
+  <div class="view hidden" id="view-measure">
+    <div class="dcard">
+      <div class="dcard-head">
+        <h3>3 · Measurements</h3>
+        <span class="sub">Flash point, pH, density, boiling behaviour and glove breakthrough — the values only you or the laboratory can supply.</span>
+        <span class="spacer"></span>
+        <span class="pill" id="measurePill">—</span>
+      </div>
+      <div class="dcard-body" id="measureBody"></div>
+    </div>
+  </div>
+
+  <!-- ================= STEP 4 · IDENTITY ================= -->
+  <div class="view hidden" id="view-identity">
+    <div class="dcard">
+      <div class="dcard-head">
+        <h3>4 · Identity</h3>
+        <span class="sub">Trade name, product code, supplier, emergency number, uses, waste code and preparer — who this SDS belongs to.</span>
+        <span class="spacer"></span>
+        <span class="pill" id="identityPill">—</span>
+      </div>
+      <div class="dcard-body" id="identityBody"></div>
+    </div>
+  </div>
+
+  <!-- ================= STEP 6 · EXPORT ================= -->
+  <div class="view hidden" id="view-export">
+    <div class="dcard">
+      <div class="dcard-head">
+        <h3>6 · Export</h3>
+        <span class="sub">Clean SDS, audit report and the voluntary information sheet. Every path runs the same validity gate first.</span>
+        <span class="spacer"></span>
+        <span class="pill" id="exportPill">—</span>
+      </div>
+      <div class="dcard-body" id="exportBody"></div>
     </div>
   </div>
 
@@ -440,6 +516,18 @@
         <div><label for="cfStoreMax">Store max (°C)</label><input id="cfStoreMax" name="storeMax" type="number" step="0.1"></div>
         <div><label for="cfFreeze">Freeze point (°C)</label><input id="cfFreeze" name="freeze" type="number" step="0.1"></div>
         <div><label for="cfDecomp">Decomposition (°C)</label><input id="cfDecomp" name="decomp" type="number" step="0.1"></div>
+        <div><label for="cfDensity">Density (g/cm³)</label><input id="cfDensity" name="density" type="number" step="0.001" placeholder="e.g. 0.95"></div>
+        <div><label for="cfVp">Vapour pressure (kPa at 20 °C)</label><input id="cfVp" name="vp" type="number" step="0.001"></div>
+        <div><label for="cfMiscibility">Miscibility with the liquid phase</label><select id="cfMiscibility" name="miscibility"><option value="unknown">Unknown — blocks Gate B</option><option value="miscible">Miscible</option><option value="partial">Partly miscible</option><option value="immiscible">Immiscible / two phases</option><option value="soluble">Soluble</option><option value="insoluble">Insoluble</option></select></div>
+        <div><label for="cfWaterMisc">Miscibility with water</label><select id="cfWaterMisc" name="waterMiscibility"><option value="unknown">Unknown — blocks Gate B</option><option value="miscible">Miscible</option><option value="partial">Partly miscible</option><option value="immiscible">Immiscible / two phases</option><option value="soluble">Soluble</option><option value="insoluble">Insoluble</option></select></div>
+        <div><label for="cfSolubility">Solubility (solid/dispersion)</label><select id="cfSolubility" name="solubility"><option value="unknown">Unknown</option><option value="soluble">Soluble</option><option value="slightly soluble">Slightly soluble / partly soluble</option><option value="insoluble">Insoluble</option><option value="dispersion">Dispersion</option><option value="reacts with water">Reacts with water</option></select></div>
+        <div><label for="cfAtmosphere">Required storage atmosphere</label><select id="cfAtmosphere" name="atmosphere"><option value="air">Air</option><option value="inert">Inert gas</option><option value="unknown">Unknown</option></select></div>
+        <div><label for="cfVenting">Venting requirement</label><select id="cfVenting" name="venting"><option value="closed">Closed</option><option value="vented">Vented closure</option></select></div>
+        <div><label for="cfStabiliserName">Stabiliser / inhibitor name</label><input id="cfStabiliserName" name="stabiliserName" placeholder="e.g. MEHQ"></div>
+        <div><label for="cfStabiliserCas">Stabiliser CAS</label><input id="cfStabiliserCas" name="stabiliserCas" placeholder="e.g. 150-76-5"></div>
+        <div><label for="cfStabiliserPct">Stabiliser concentration (%)</label><input id="cfStabiliserPct" name="stabiliserPct" type="number" step="0.0001"></div>
+        <div><label for="cfStabiliserRole">Stabiliser role</label><select id="cfStabiliserRole" name="stabiliserRole"><option value="stabiliser">Stabiliser</option><option value="inhibitor">Polymerisation inhibitor</option><option value="other">Other</option></select></div>
+        <div class="full"><label class="inline-check"><input type="checkbox" id="cfMoisture" name="moistureSensitive" value="1"> Moisture-sensitive — keep dry and exclude water</label></div>
         <div class="full">
           <label>GHS classes (select all that apply)</label>
           <div class="checks" id="cfClasses">
@@ -496,19 +584,36 @@
         </div>
         <div class="full"><label for="cfSourceNote">Data source / confidence note</label><input id="cfSourceNote" name="sourceNote" placeholder="e.g. supplier technical data sheet, 2026"></div>
         <div class="full">
-          <label>Reactive groups (auto-detected; tick to override)</label>
-          <div class="checks" id="cfGroups">
-            <label><input type="checkbox" name="groups" value="acid"> Acid</label>
-            <label><input type="checkbox" name="groups" value="base"> Base / alkali</label>
-            <label><input type="checkbox" name="groups" value="oxidiser"> Oxidiser</label>
-            <label><input type="checkbox" name="groups" value="peroxide"> Peroxide</label>
-            <label><input type="checkbox" name="groups" value="hypochlorite"> Hypochlorite / bleach</label>
-            <label><input type="checkbox" name="groups" value="cyanide"> Cyanide</label>
-            <label><input type="checkbox" name="groups" value="sulfide"> Sulfide</label>
-            <label><input type="checkbox" name="groups" value="organic"> Organic fuel / solvent</label>
-            <label><input type="checkbox" name="groups" value="waterReactive"> Water-reactive</label>
+          <label>Reactive groups in the fixed matrix (auto-detected; tick to override)</label>
+          <div class="checks group-checks" id="cfGroups">
+            <label><input type="checkbox" name="groups" value="G-ACID-STRONG"> Strong acid</label>
+            <label><input type="checkbox" name="groups" value="G-ACID-WEAK"> Weak acid</label>
+            <label><input type="checkbox" name="groups" value="G-BASE-STRONG"> Strong base / alkali</label>
+            <label><input type="checkbox" name="groups" value="G-AMINE"> Amine</label>
+            <label><input type="checkbox" name="groups" value="G-OX-STRONG"> Strong oxidiser</label>
+            <label><input type="checkbox" name="groups" value="G-OX-MOD"> Moderate oxidiser</label>
+            <label><input type="checkbox" name="groups" value="G-PEROXIDE"> Organic peroxide / former</label>
+            <label><input type="checkbox" name="groups" value="G-HYPOCHLORITE"> Hypochlorite / bleach</label>
+            <label><input type="checkbox" name="groups" value="G-CYANIDE"> Cyanide</label>
+            <label><input type="checkbox" name="groups" value="G-SULFIDE"> Sulfide</label>
+            <label><input type="checkbox" name="groups" value="G-WATER-REACTIVE"> Water-reactive</label>
+            <label><input type="checkbox" name="groups" value="G-KETONE"> Ketone</label>
+            <label><input type="checkbox" name="groups" value="G-ALDEHYDE"> Aldehyde</label>
+            <label><input type="checkbox" name="groups" value="G-ALCOHOL"> Alcohol</label>
+            <label><input type="checkbox" name="groups" value="G-MONOMER"> Polymerisable monomer</label>
+            <label><input type="checkbox" name="groups" value="G-ORGANIC-FUEL"> Organic fuel / solvent</label>
+            <label><input type="checkbox" name="groups" value="G-REDUCING"> Reducing agent</label>
+            <label><input type="checkbox" name="groups" value="G-ISOCYANATE"> Isocyanate</label>
+            <label><input type="checkbox" name="groups" value="G-ANHYDRIDE"> Acid anhydride / chloride</label>
+            <label><input type="checkbox" name="groups" value="G-METAL-POWDER"> Metal powder</label>
+            <label><input type="checkbox" name="groups" value="G-PHENOL"> Phenol</label>
+            <label><input type="checkbox" name="groups" value="G-ETHER"> Ether</label>
+            <label><input type="checkbox" name="groups" value="G-WATER"> Water carrier</label>
           </div>
-          <div class="sub" id="cfGroupHint">Detected groups will appear here as you type the name or formula.</div>
+          <div class="checks" style="margin-top:6px">
+            <label><input type="checkbox" id="cfInert" name="inert" value="1"> Known inert — no reactive group (do not use if unsure)</label>
+          </div>
+          <div class="sub" id="cfGroupHint">Detected groups will appear here as you type the name or formula. If no group is declared, the verdict stays UNDETERMINED.</div>
         </div>
         <div class="full"><label class="inline-check"><input type="checkbox" id="cfConfirm" name="confirmData" checked> I have verified this component record and take responsibility for it (confirms Tier C now)</label></div>
         <div class="full"><label class="inline-check"><input type="checkbox" id="cfAddToBlend" name="addToBlend" checked> Add this component to the current blend after saving</label></div>
@@ -523,15 +628,27 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+<!-- PART 6 STEP 4 — persistent required-input tray -->
+<button class="tray-toggle hidden" id="trayToggle" type="button" aria-controls="requiredTray" aria-expanded="true">Required to finish</button>
+<aside class="req-tray hidden" id="requiredTray" aria-label="Required inputs">
+  <div class="req-tray-head">
+    <b>Required to finish</b>
+    <span class="pill" id="trayCount">—</span>
+    <button class="btn-ghost btn-xs" id="trayCollapse" type="button" aria-label="Collapse tray">▸</button>
+  </div>
+  <div class="req-tray-body" id="trayBody"></div>
+</aside>
+
 <script src="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/js/tom-select.complete.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
-<script src="sds-dynamic-data.js?v=2026x"></script>
-<script src="sds-dynamic-components.js?v=2026x"></script>
-<script src="sds-dynamic-engine.js?v=2026x"></script>
-<script src="sds-dynamic-a1.js?v=2026x"></script>
-<script src="sds-dynamic-sections1.js?v=2026x"></script>
-<script src="sds-dynamic-sections2.js?v=2026x"></script>
-<script src="sds-dynamic-ui.js?v=2026x"></script>
+<script src="sds-dynamic-data.js?v=2026ab"></script>
+<script src="sds-dynamic-components.js?v=2026ab"></script>
+<script src="sds-dynamic-engine.js?v=2026ab"></script>
+<script src="sds-dynamic-a1.js?v=2026ab"></script>
+<script src="sds-dynamic-gate.js?v=2026ab"></script>
+<script src="sds-dynamic-sections1.js?v=2026ab"></script>
+<script src="sds-dynamic-sections2.js?v=2026ab"></script>
+<script src="sds-dynamic-ui.js?v=2026ab"></script>
 <script src="sds-dynamic-logo.js?v=2026x"></script>
 <script src="sds-dynamic-pdf.js?v=2026y"></script>
 </body>

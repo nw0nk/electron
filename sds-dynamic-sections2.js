@@ -100,16 +100,35 @@
   D.part2 = function (M) {
     var S = M.S, R = M.region, RM = M.regionMeta, T = M.transport;
     var secs = [], eu = R === 'fr' || R === 'de' || R === 'es';
+    var aqueous = (M.comps || []).some(function (x) { return x.c.id === 'water' || x.c.id === 'h2o2' || x.c.id === 'naoh' || x.c.id === 'koh'; }) || S.balance === 'water';
+    var liquidForm = ['liquid', 'paste', 'aerosol'].indexOf(String(S.form || 'liquid')) >= 0;
+
+    /* PART 6 STEP 1 — in substance mode the published-value fields are
+       CONFIRM (pre-filled proposal + provenance), never silently satisfied:
+       Gate D still blocks on D-CONFIRM until the user adopts or enters. */
+    var subConfirm = {};
+    if (typeof D.gateSubstanceConfirms === 'function') {
+      D.gateSubstanceConfirms(M).forEach(function (cf) { subConfirm[cf.id] = cf; });
+    }
+    function confirmState(id, fallback) { return subConfirm[id] ? 'CONFIRM' : fallback; }
+    function confirmReason(id, base) {
+      var cf = subConfirm[id];
+      return cf
+        ? 'Single substance — supplier-published value: ' + cf.published + ' (' + (cf.tier === 'A' ? 'Published / verified' : 'Public data — check it') + '). Adopt it with one click or enter your own; nothing exports until you confirm. ' + base
+        : base;
+    }
 
     /* ---------------- 9 ---------------- */
     var s9 = [];
     s9.push(field({
-      id: 'flashPoint', label: 'Measured mixture flash point and method', state: 'REQUIRED', active: M.physical.required, type: 'auto',
-      value: M.physical.flash == null ? '' : D.fmt(M.physical.flash, 1) + ' °C — ' + (S.flashMethod || 'method not stated'),
-      reason: M.physical.required
-        ? (M.physical.staleFlash ? 'The measured value belonged to a different composition and was discarded. Enter a measured flash point for the current blend.' : 'Required: a flammable-liquid mixture must be classified from a measured flash point, not from an average of component values. Enter it in the control rail (§9 physical data).')
-        : 'Inactive: no flammable-liquid classification applies. Water is not combustible; this is Not applicable, not "No data available".',
-      source: 'Measured product data', requiredIf: 'any flammable component in a mixture', feeds: ['2', '7', '14'], bind: 'flash',
+      id: 'flashPoint', label: 'Measured mixture flash point', state: confirmState('flash', 'REQUIRED'), active: M.physical.required || !!subConfirm.flash, type: 'auto',
+      value: M.physical.flash == null ? '' : D.fmt(M.physical.flash, 1) + ' °C',
+      suggest: subConfirm.flash ? { label: 'Adopt published value', value: subConfirm.flash.published, num: subConfirm.flash.num, tier: subConfirm.flash.tier, source: subConfirm.flash.source } : null,
+      reason: subConfirm.flash ? confirmReason('flash', '')
+        : M.physical.required
+          ? (M.physical.staleFlash ? 'The measured value belonged to a different composition and was discarded. Enter a measured flash point for the current blend.' : 'Required: a flammable-liquid mixture must be classified from a measured flash point, not from an average of component values. Enter it in the control rail (§9 physical data).')
+          : 'Inactive: no flammable-liquid classification applies. Water is not combustible; this is Not applicable, not "No data available".',
+      source: M.physical.flash != null ? 'Measured product data' : 'Supplier SDS §9 (published)', requiredIf: 'any flammable component in a mixture', feeds: ['2', '7', '14'], bind: 'flash',
       prov: M.physical.flash != null ? [{
         source: M.physical.pureValue ? 'Substance flash point for the pure component' : 'Measured mixture flash point',
         locator: M.physical.pureValue ? 'component record / supplier SDS §9' : 'measured value for composition ' + (S.flashFor || M.compSignature),
@@ -117,6 +136,14 @@
         rule: M.physical.pureValue ? 'A 100 % single component uses its own substance flash point.' : 'A measured value is tied to one composition; it is invalidated when the composition signature changes.',
         formula: 'signature = sorted(component id:concentration); measured FP valid only while signature matches'
       }] : null
+    }));
+    s9.push(field({
+      id: 'flashMethod', label: 'Flash-point test method', state: confirmState('flashMethod', 'REQUIRED'), active: M.physical.required || !!subConfirm.flashMethod, type: 'text',
+      value: S.flashMethod || '',
+      placeholder: 'e.g. closed cup, ASTM D93 / ISO 3679 — method and laboratory',
+      suggest: subConfirm.flashMethod ? { label: 'Adopt published method', value: subConfirm.flashMethod.published, tier: subConfirm.flashMethod.tier, source: subConfirm.flashMethod.source } : null,
+      reason: confirmReason('flashMethod', 'A measured flash point without its method is not a compliant §9 value. Gate D requires both the number and the method for a flammable mixture.'),
+      source: 'Test laboratory report', requiredIf: 'flammable-liquid mixture', feeds: ['2', '9', '14']
     }));
     s9.push(field({
       id: 'formFields', label: 'Physical and chemical properties for this form', state: 'AUTO', type: 'auto',
@@ -138,15 +165,31 @@
       reason: 'Required for a powder/solid: particle size distribution and the method used. Nanoform also needs characterisation in §3.',
       source: 'Product data', requiredIf: 'form is solid/powder', feeds: ['9', '3', '15']
     }));
+    /* PART 6 STEP 10 — field labels adapt to the physical form. */
+    var densityLabel = S.form === 'powder' ? 'Bulk density (kg/m³)'
+      : (S.form === 'solid' ? 'Density (g/cm³)' : 'Relative density (water = 1)');
+    var phLabel = (S.form === 'solid' && aqueous) ? 'pH (aqueous solution)' : 'pH';
     s9.push(field({
-      id: 'ph', label: 'pH (optional)', state: 'OPTIONAL', type: 'text', value: val(S, 'ph', ''),
-      reason: 'Only where the product is an aqueous solution or dispersion. Not applicable to a non-aqueous solvent blend.',
-      source: 'Product data', feeds: ['9']
+      id: 'ph', label: phLabel, state: confirmState('ph', 'REQUIRED'), active: aqueous, type: 'text', value: val(S, 'ph', ''),
+      placeholder: 'Measured pH of the mixture (or state the method)',
+      suggest: subConfirm.ph ? { label: 'Adopt published value', value: subConfirm.ph.published, tier: subConfirm.ph.tier, source: subConfirm.ph.source } : null,
+      reason: subConfirm.ph ? confirmReason('ph', '')
+        : aqueous ? 'Required for an aqueous mixture by Gate D. Enter the measured pH; the engine does not estimate pH from component values.' : 'Inactive: pH is only required for an aqueous solution or dispersion. State "not applicable" in the property table for a non-aqueous blend.',
+      source: 'Product data', requiredIf: 'aqueous mixture', feeds: ['9']
     }));
     s9.push(field({
-      id: 'density', label: 'Relative density (optional)', state: 'OPTIONAL', type: 'text', value: val(S, 'density', ''),
-      reason: 'A measured value helps transport and spill calculations. The engine does not average component densities.',
-      source: 'Product data', feeds: ['9']
+      id: 'density', label: densityLabel, state: confirmState('density', 'REQUIRED'), type: 'text', value: val(S, 'density', ''),
+      placeholder: 'e.g. 0.95 g/cm³ at 20 °C (measured)',
+      suggest: subConfirm.density ? { label: 'Adopt published value', value: subConfirm.density.published, tier: subConfirm.density.tier, source: subConfirm.density.source } : null,
+      reason: confirmReason('density', 'Mandatory for §9 and for spill/transport calculations. The engine does not average component densities. Gate D blocks authoring until supplied.'),
+      source: 'Product data', requiredIf: 'always (Gate D)', feeds: ['9', '14']
+    }));
+    s9.push(field({
+      id: 'boilingBehaviour', label: 'Boiling behaviour / initial boiling point', state: confirmState('boilingBehaviour', 'REQUIRED'), active: liquidForm, type: 'textarea', value: val(S, 'boilingBehaviour', ''),
+      placeholder: 'e.g. initial BP 78 °C; no decomposition on boiling; method',
+      suggest: subConfirm.boilingBehaviour ? { label: 'Adopt published value', value: subConfirm.boilingBehaviour.published, tier: subConfirm.boilingBehaviour.tier, source: subConfirm.boilingBehaviour.source } : null,
+      reason: confirmReason('boilingBehaviour', liquidForm ? 'Required for a liquid or paste by Gate D. Record the initial boiling point and whether the mixture decomposes or changes composition on boiling.' : 'Inactive: boiling behaviour is not required for a solid at normal conditions.'),
+      source: 'Product data / test report', requiredIf: 'liquid, paste or aerosol', feeds: ['9']
     }));
     s9.push(field({
       id: 'naProperties', label: 'Not-applicable properties', state: 'AUTO', type: 'auto',
@@ -162,15 +205,15 @@
     var s10 = [];
     s10.push(field({
       id: 'reactivity', label: 'Reactivity', state: 'AUTO', type: 'auto',
-      value: (M.incompat.pairs.length ? 'Documented incompatible pairs are present. ' + M.incompat.text : 'No dangerous reactivity expected under normal handling and storage conditions. ' + M.incompat.text) +
+      value: (M.incompat.pairs.length ? 'Gate A matrix findings are present. ' + M.incompat.text : 'No dangerous reactivity expected under normal handling and storage conditions. ' + M.incompat.text) +
         (M.flags.waterReactive ? ' Water-reactive: contact with water can generate heat, gas or an explosive atmosphere.' : ''),
-      reason: 'Derived from the symmetric incompatibility matrix and component flags. Undetermined cells stay "no data".',
-      source: 'Reactivity matrix', derives: ['§3', '§7'], feeds: ['10', '7', '14']
+      reason: 'Derived from Gate A of the validity gate: the fixed reactive-group × group matrix R01–R26. Undetermined groups stay "no data", never compatible.',
+      source: 'Gate A / fixed group matrix', derives: ['§3', '§7'], feeds: ['10', '7', '14']
     }));
     s10.push(field({
       id: 'incompatText', label: '§10.3 Incompatible materials', state: 'CONFIRM', type: 'textarea',
       value: v(S, 'incompatText', M.incompat.text),
-      reason: 'Must contain every documented pair. A pair missing from this text raises DYN20.',
+      reason: 'Must contain every Gate A finding. A finding missing from this text raises DYN20.',
       source: 'Matrix + user review', derives: ['§3'], feeds: ['10', '7'], stale: S.stale
     }));
     s10.push(field({
@@ -198,7 +241,7 @@
       reason: 'Required for an inhibited or polymerisable component.',
       source: 'Component flags', requiredIf: 'inhibitor present', feeds: ['10', '7']
     }));
-    secs.push({ no: 10, title: D.sectionTitle(R, 10), fields: s10, autoNote: 'Reactivity and the incompatibility mirror are auto-seeded. §10.3 must contain every documented pair; §10.5 must mirror it.' });
+    secs.push({ no: 10, title: D.sectionTitle(R, 10), fields: s10, autoNote: 'Reactivity and the incompatibility mirror are derived from Gate A. §10.3 must contain every Gate A finding; §10.5 must mirror it.' });
 
     /* ---------------- 11 ---------------- */
     var s11 = [];
@@ -313,8 +356,9 @@
     }));
     s13.push(field({
       id: 'wasteCode', label: 'Waste code / category', state: 'REQUIRED', type: 'text',
-      value: val(S, 'wasteCode', suggestWaste(M)),
-      reason: 'The engine can suggest a code, but the waste generator must determine and confirm the actual code. Clearing this blocks export.',
+      value: val(S, 'wasteCode', ''),
+      placeholder: 'Suggested: ' + suggestWaste(M) + ' — confirm the generator determination',
+      reason: 'The engine can suggest a code but must not prefill it. The waste generator must determine and confirm the actual code for the region; Gate D blocks authoring until this field is completed.',
       source: 'Generator determination', requiredIf: 'always', feeds: ['13', '15']
     }));
     s13.push(field({
@@ -647,42 +691,33 @@
       pairBad = !incompat || !mirror || M.pairs.some(function (p) { return incompat.indexOf(p.a) < 0 || incompat.indexOf(p.b) < 0; });
     }
     rules.push(R2('DYN20', pairBad ? 'fail' : 'pass',
-      M.pairs.length ? (pairBad ? 'A documented pair is missing from the §10 text.' : 'Every documented pair is written into §10.3 and §10.5.') : 'No documented cross-component pair selected.',
-      pairBad ? 'Restore the missing pair(s) to §10.3 and §10.5.' : 'No action.', 10));
+      M.pairs.length ? (pairBad ? 'A Gate A finding is missing from the §10 text.' : 'Every Gate A finding is written into §10.3 and §10.5.') : 'No Gate A fixed-matrix finding for the selected components.',
+      pairBad ? 'Restore the missing Gate A finding(s) to §10.3 and §10.5.' : 'No action.', 10));
 
-    /* percentage-aware blend feasibility */
-    var blend = M.blend || { prohibited: [], conditional: [], info: [], exception: {}, exceptionComplete: false, verdict: 'standard' };
-    var bex = blend.exception || {};
-    var blendPairText = function (list) {
-      return list.map(function (f) { return f.a + ' ' + D.fmt(f.aPct, 2) + ' % + ' + f.b + ' ' + D.fmt(f.bPct, 2) + ' % (' + f.title + ')'; }).join('; ');
-    };
-    var blendAck = (S.acks || {})['DYN21'];
-    var blendFail = blend.prohibited.length > 0 && !blend.exceptionComplete;
-    var blendWarn = blend.conditional.length > 0;
-    rules.push(R2('DYN21', blendFail ? 'fail' : ((blendWarn && !blendAck) ? 'warn' : 'pass'),
-      blend.prohibited.length
-        ? (blend.exceptionComplete
-          ? 'Exceptional blend authorised under protocol ' + bex.protocol + ': ' + blendPairText(blend.prohibited) + '. This is not a standard formulation.'
-          : 'NOT POSSIBLE: ' + blendPairText(blend.prohibited) + '. Export is blocked until the composition is changed or an exceptional protocol is recorded.' + (blend.conditional.length ? ' Also requires an expert protocol: ' + blendPairText(blend.conditional) + '.' : ''))
-        : (blend.conditional.length
-          ? 'EXPERT PROTOCOL REQUIRED: ' + blendPairText(blend.conditional) + '. ' + (blendAck ? 'Warning acknowledged.' : 'Acknowledge the warning or change the composition.')
-          : (blend.info.length ? 'No pair is above its standard threshold. ' + blend.info.length + ' pair(s) are below threshold and still need review.' : 'No prohibited or conditional combination above its standard threshold.')),
-      blendFail ? 'Remove one component, dilute below the stated threshold, or record the exceptional blend protocol in the blend-feasibility panel.' : ((blendWarn && !blendAck) ? 'Acknowledge the expert-protocol warning, or change the composition.' : 'Follow the controls named in the protocol.'), 10));
+    /* Part 5 validity gate: single authoring/export precondition */
+    var validity = M.validity || null;
+    var vExp = D.validityExportAllowed ? D.validityExportAllowed(M) : { allowed: false, reason: 'Validity gate not available.' };
+    var vMissing = validity ? (validity.missing || []).map(function (m) { return (m.label || m.code || 'missing data'); }) : ['validity gate'];
+    var vBlocked = validity ? (validity.blocking || []).slice(0, 3).map(function (f) { return f.ruleId + ' ' + f.title; }).join('; ') : '';
+    rules.push(R2('DYN21', vExp.allowed ? 'pass' : 'fail',
+      validity
+        ? 'Validity gate ' + validity.label + '. ' + validity.summary + (vExp.allowed ? ' Authoring/export allowed.' : ' ' + vExp.reason) +
+          (vBlocked ? ' Blocking findings: ' + vBlocked + '.' : '') + (vMissing.length ? ' Missing inputs: ' + vMissing.slice(0, 5).join('; ') + '.' : '')
+        : 'No validity record was computed; authoring and export are blocked.',
+      vExp.allowed ? 'Follow the controls and measurements recorded in the five-gate panel.' : 'Resolve the blocking finding or complete the named mandatory inputs; the gate cannot be bypassed.', 10));
 
+    var bex = (M.blend && M.blend.exception) || S.blendException || {};
     var exAny = !!(String(bex.protocol || '').trim() || String(bex.reason || '').trim() || String(bex.controls || '').trim() || bex.confirmed);
-    var exMissing = [];
-    if (exAny) {
-      if (!String(bex.protocol || '').trim()) exMissing.push('protocol reference');
-      if (!String(bex.reason || '').trim()) exMissing.push('reason');
-      if (!String(bex.controls || '').trim()) exMissing.push('engineering controls');
-      if (!bex.confirmed) exMissing.push('authorisation tick');
+    rules.push(R2('DYN22', (exAny && !vExp.allowed) ? 'fail' : (exAny ? 'warn' : 'pass'),
+      exAny
+        ? 'An exceptional blend protocol is recorded (' + (bex.protocol || 'no reference') + '), but it cannot override the validity gate. Current verdict: ' + (validity ? validity.label : 'none') + '; export allowed: ' + vExp.allowed + '.'
+        : 'No exceptional protocol is claimed. The validity gate is the only route to authoring.',
+      (exAny && !vExp.allowed) ? 'Remove the override claim and resolve the validity findings; a protocol cannot convert BLOCKED or UNDETERMINED into authorable.' : ((exAny) ? 'Confirm that the protocol is part of the controls, not a substitute for a valid gate verdict.' : 'No action.'), 10));
+
+    /* Part 5 validation of the gate itself (VG1-VG15). */
+    if (typeof D.gateValidate === 'function') {
+      D.gateValidate(M).forEach(function (r) { rules.push(r); });
     }
-    var exBad = blend.prohibited.length > 0 && exAny && !blend.exceptionComplete;
-    rules.push(R2('DYN22', exBad ? 'fail' : 'pass',
-      blend.prohibited.length
-        ? (blend.exceptionComplete ? 'Exceptional protocol complete: ' + bex.protocol + '.' : (exAny ? 'Exceptional protocol incomplete: missing ' + exMissing.join(', ') + '.' : 'No exceptional protocol claimed; DYN21 blocks the prohibited combination.'))
-        : 'No exceptional blend protocol is claimed.',
-      exBad ? 'Complete every protocol field and tick the authorisation before export.' : 'No action.', 10));
 
     var fails = rules.filter(function (r) { return r.status === 'fail'; });
     var warns = rules.filter(function (r) { return r.status === 'warn'; });
@@ -706,6 +741,7 @@
   /* ---------------- acceptance fixtures ---------------- */
   function testState(comps, opts) {
     var st = D.defaultState();
+    st.started = true;
     st.components = comps;
     st.region = (opts && opts.region) || 'global';
     st.productType = 'mixture';
@@ -791,32 +827,32 @@
       '3 %: ' + m3.hCodes.join(', ') + '\n10 %: ' + m10.hCodes.join(', ') + '\n16 %: ' + m16.hCodes.join(', ') + '\n34 %: ' + m34.hCodes.join(', '));
 
     var bpa = D.compute(D.fixtures.blendPeroxideAcid());
-    var bpaRule = bpa.blend.prohibited.filter(function (f) { return f.ruleId === 'BR01'; })[0];
-    var bpaOk = bpa.blend.verdict === 'prohibited' && !!bpaRule && bpaRule.aPct === 30 && bpaRule.bPct === 10;
-    push('blend-hcl', 'H₂O₂ 30 % + HCl 10 % is NOT POSSIBLE', bpaOk,
-      'Verdict ' + bpa.blend.verdict + ' · ' + bpa.blend.prohibited.map(function (f) { return f.ruleId + ' ' + f.a + ' ' + D.fmt(f.aPct, 2) + ' % / ' + f.b + ' ' + D.fmt(f.bPct, 2) + ' %'; }).join('; '));
+    var bpaRule = bpa.blend.prohibited.filter(function (f) { return f.ruleId === 'R26'; })[0];
+    var bpaOk = bpa.validity.verdict === 'blocked' && !!bpaRule && bpaRule.aPct === 30 && bpaRule.bPct === 10 && !D.validityExportAllowed(bpa).allowed;
+    push('blend-hcl', 'H₂O₂ 30 % + HCl 10 % is BLOCKED by R26', bpaOk,
+      'Verdict ' + bpa.validity.label + ' · ' + bpa.blend.prohibited.map(function (f) { return f.ruleId + ' ' + f.a + ' ' + D.fmt(f.aPct, 2) + ' % / ' + f.b + ' ' + D.fmt(f.bPct, 2) + ' %'; }).join('; '));
 
     var bpb = D.compute(D.fixtures.blendPeroxideAcidBelow());
-    var bpbOk = bpb.blend.verdict === 'standard' && bpb.blend.prohibited.length === 0 && bpb.blend.info.length > 0;
-    push('blend-hcl-below', 'H₂O₂ 2 % + HCl 0.5 % below the prohibition threshold', bpbOk,
-      'Verdict ' + bpb.blend.verdict + ' · ' + bpb.blend.info.length + ' below-threshold finding(s) · prohibited ' + bpb.blend.prohibited.length);
+    var bpbOk = bpb.validity.verdict === 'blocked' && bpb.blend.prohibited.some(function (f) { return f.ruleId === 'R26'; });
+    push('blend-hcl-below', 'H₂O₂ 2 % + HCl 0.5 % is still BLOCKED (no concentration threshold)', bpbOk,
+      'Verdict ' + bpb.validity.label + ' · prohibited ' + bpb.blend.prohibited.length + ' · rule ' + (bpb.blend.prohibited[0] ? bpb.blend.prohibited[0].ruleId : 'none'));
 
     var bacet = D.compute(D.fixtures.blendPeroxideAcetone());
-    var bacetOk = bacet.blend.verdict === 'prohibited' && bacet.blend.prohibited.some(function (f) { return f.ruleId === 'BR05'; });
-    push('blend-acetone', 'H₂O₂ 30 % + acetone 20 % is NOT POSSIBLE', bacetOk,
-      'Verdict ' + bacet.blend.verdict + ' · ' + bacet.blend.prohibited.map(function (f) { return f.ruleId + ' ' + f.title; }).join('; '));
+    var bacetOk = bacet.validity.verdict === 'blocked' && bacet.blend.prohibited.some(function (f) { return f.ruleId === 'R15'; });
+    push('blend-acetone', 'H₂O₂ 30 % + acetone 20 % is BLOCKED by R15', bacetOk,
+      'Verdict ' + bacet.validity.label + ' · ' + bacet.blend.prohibited.map(function (f) { return f.ruleId + ' ' + f.title; }).join('; '));
 
     var bex = D.compute(D.fixtures.blendException());
-    var bexOk = bex.blend.verdict === 'exceptional' && bex.blend.exceptionComplete && bex.blend.prohibited.length > 0;
-    push('blend-exception', 'Exceptional protocol converts NOT POSSIBLE to EXCEPTIONAL', bexOk,
-      'Verdict ' + bex.blend.verdict + ' · protocol ' + (bex.blend.exception.protocol || '-') + ' · complete ' + bex.blend.exceptionComplete);
+    var bexOk = bex.validity.verdict === 'blocked' && !D.validityExportAllowed(bex).allowed && bex.blend.exceptionComplete === false;
+    push('blend-exception', 'Exceptional protocol cannot override a BLOCKED verdict', bexOk,
+      'Verdict ' + bex.validity.label + ' · export ' + D.validityExportAllowed(bex).allowed + ' · protocol ' + (bex.blend.exception.protocol || '-'));
 
     var un = D.compute(D.fixtures.unlisted());
     var unV = D.validate(un);
     var un16 = unV.rules.filter(function (r) { return r.id === 'DYN16'; })[0];
-    var unOk = unV.rules.length === 23 && un16 && un16.status === 'pass' && un.blend.verdict === 'standard' && un.sections.length === 16;
-    push('unlisted', 'Any unlisted component can be confirmed without blocking export', unOk,
-      'Tier C confirmed · DYN16 ' + (un16 ? un16.status : 'missing') + ' · blend ' + un.blend.verdict + ' · sections ' + un.sections.length);
+    var unOk = unV.rules.length === 38 && un16 && un16.status === 'pass' && un.validity.verdict === 'undetermined' && !D.validityExportAllowed(un).allowed && un.sections.length === 16;
+    push('unlisted', 'An unlisted component without a reactive group stays UNDETERMINED (Tier C)', unOk,
+      'Tier C ' + (un.comps[1] ? un.comps[1].c.tier : '?') + ' · DYN16 ' + (un16 ? un16.status : 'missing') + ' · verdict ' + un.validity.label + ' · rules ' + unV.rules.length + ' · sections ' + un.sections.length);
 
     var idAe = D.fixtures.ae();
     var idAeSug = D.applyIdentity(idAe, D.compute(idAe));
@@ -863,6 +899,11 @@
     /* ACCURACY PATCH A1 acceptance bench (A1 x 8 regions + A2-A5). */
     if (typeof D.a1Acceptance === 'function') {
       D.a1Acceptance().forEach(function (t) { push(t.id, t.label, t.pass, t.detail); });
+    }
+
+    /* PART 5 acceptance tests 1-12 (VG-A1 ... VG-A12). */
+    if (typeof D.gateAcceptance === 'function') {
+      D.gateAcceptance().forEach(function (t) { push(t.id, t.title || t.label, t.pass, t.detail); });
     }
 
     return out;

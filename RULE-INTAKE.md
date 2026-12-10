@@ -66,6 +66,29 @@ Name the toxicologist and the regulatory reviewer who will approve new rules
 and rule-set changes. First aid, legal classifications and exposure limits
 must be signed off; the engine must never select them at random.
 
+## 6. Reactive groups and the validity gate
+
+Reactivity enters through a declared group, not through a component-pair lookup. For every new
+component or group rule, supply:
+
+- the primary reactive group from the 23-group taxonomy (`G-ACID-STRONG`, `G-OX-STRONG`,
+  `G-WATER-REACTIVE`, etc.), or a written statement that the material is inert;
+- the basis for that declaration (authority, supplier SDS, test result) and its source tier;
+- for a new group × group rule: a stable R-ID, the two groups, the verdict (`blocked` or
+  `conditional`), title, effect, remedy, standard position, basis and at least one golden
+  composition that exercises it;
+- confirmation that the rule is not a component-pair exception: it must apply to every composition
+  that declares the same group pair.
+
+An undeclared reactive group is never defaulted to inert. It makes the component Tier C and forces
+the verdict to `UNDETERMINED`; authoring and every export stay locked until the group is declared and
+the component is confirmed. An exceptional protocol cannot override a BLOCKED or UNDETERMINED result.
+
+Every validity verdict must carry the confidence record (gates run, data tiers A/B/C, missing data,
+sources, composition signature), and every new gate rule must include a VG validation check or an
+acceptance test. The fixed count is 26 rules R01-R26 across 23 groups; a new rule must be reviewed as a
+rule-set version change, not appended silently.
+
 ## Suggested folder format
 
 ```
@@ -108,7 +131,14 @@ name,cas,ec,index,pct_min,pct_max,pct_basis,flash_c,flash_method,bp_c,ph,ph_temp
 ## Current baseline
 
 - First-aid rule set `A1-FA-2026.1`, effective 2026-12-09.
-- 26 engine tests passing; A1 acceptance 12/12; FIX 15 PASS / 1 BLOCKED / 0 FAIL.
+- 45 dynamic test-bench checks passing (14 engine fixtures, 12 A1 acceptance checks and 19
+  VG-A1 to VG-A19 acceptance checks); the validation record has 38 rules (REQ, DYN1-DYN22 and
+  VG1-VG15); A1 acceptance 12/12; FIX 15 PASS / 1 BLOCKED / 0 FAIL.
+- Single-substance path (Part 6): `M.mode`, self-hazard rules S01-S05 in `D.GATE_SELF_RULES`
+  (never in `D.GATE_RULES`, which stays 26), `D.PUBLISHED` Tier A/B values, and §3.1/§3.2 switching.
+- 23 reactive groups, 26 fixed group × group rules R01-R26, and a four-state verdict
+  (BLOCKED / UNDETERMINED / CONDITIONAL / VIABLE) with BLOCKED > UNDETERMINED >
+  CONDITIONAL > VIABLE precedence.
 - CAS numbers are normalised and check-digit validated before a custom record
   is accepted.
 - The audit PDF prints section D.1 with the per-route winner, rule ID,

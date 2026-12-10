@@ -56,7 +56,10 @@
       un: { no: '1090', name: 'Acetone', cls: '3', pg: 'II' },
       storageClass: 'TRGS 510 class 3 (flammable liquid)',
       ppe: 'Butyl-rubber gloves; safety goggles; organic-vapour respirator if ventilation is poor.',
-      flags: { flam: true }, incompat: [], waste: 'spent solvent', role: 'solvent'
+      flags: { flam: true }, incompat: [], waste: 'spent solvent', role: 'solvent',
+      groups: ['G-KETONE'], groupsKnown: true, densityNum: 0.79, vp: 24,
+      miscibility: 'miscible', waterMiscibility: 'miscible', solubility: 'miscible',
+      atmosphere: 'air', venting: 'closed', stabilisers: [], restrictions: [], moistureSensitive: false
     },
     {
       id: 'ethanol', name: 'Ethanol', cas: '64-17-5', ec: '200-578-6', index: '603-002-00-5',
@@ -73,7 +76,10 @@
       un: { no: '1170', name: 'Ethanol (ethyl alcohol)', cls: '3', pg: 'II' },
       storageClass: 'TRGS 510 class 3 (flammable liquid)',
       ppe: 'Nitrile or butyl-rubber gloves; safety glasses; avoid inhalation in confined spaces.',
-      flags: { flam: true }, incompat: [], waste: 'spent solvent', role: 'solvent'
+      flags: { flam: true }, incompat: [], waste: 'spent solvent', role: 'solvent',
+      groups: ['G-ALCOHOL'], groupsKnown: true, densityNum: 0.789, vp: 5.8,
+      miscibility: 'miscible', waterMiscibility: 'miscible', solubility: 'miscible',
+      atmosphere: 'air', venting: 'closed', stabilisers: [], restrictions: [], moistureSensitive: false
     },
     {
       id: 'methanol', name: 'Methanol', cas: '67-56-1', ec: '200-659-6', index: '603-001-00-X',
@@ -93,7 +99,10 @@
       un: { no: '1230', name: 'Methanol', cls: '3', pg: 'II' },
       storageClass: 'TRGS 510 class 3 (flammable liquid)',
       ppe: 'Butyl-rubber gloves; chemical splash goggles; supplied-air or full-face organic-vapour respirator.',
-      flags: { flam: true, toxic: true }, incompat: [], waste: 'spent solvent / toxic', role: 'solvent'
+      flags: { flam: true, toxic: true }, incompat: [], waste: 'spent solvent / toxic', role: 'solvent',
+      groups: ['G-ALCOHOL'], groupsKnown: true, densityNum: 0.792, vp: 12.8,
+      miscibility: 'miscible', waterMiscibility: 'miscible', solubility: 'miscible',
+      atmosphere: 'air', venting: 'closed', stabilisers: [], restrictions: [], moistureSensitive: false
     },
     {
       id: 'ipa', name: 'Isopropyl alcohol', cas: '67-63-0', ec: '200-661-7', index: '603-117-00-0',
@@ -109,7 +118,10 @@
       un: { no: '1219', name: 'Isopropanol (isopropyl alcohol)', cls: '3', pg: 'II' },
       storageClass: 'TRGS 510 class 3 (flammable liquid)',
       ppe: 'Butyl-rubber gloves; safety goggles; organic-vapour respirator if ventilation is poor.',
-      flags: { flam: true, peroxideFormer: true }, incompat: [], waste: 'spent solvent', role: 'solvent'
+      flags: { flam: true, peroxideFormer: true }, incompat: [], waste: 'spent solvent', role: 'solvent',
+      groups: ['G-ALCOHOL'], groupsKnown: true, densityNum: 0.786, vp: 4.4,
+      miscibility: 'miscible', waterMiscibility: 'miscible', solubility: 'miscible',
+      atmosphere: 'air', venting: 'closed', stabilisers: [], restrictions: [], moistureSensitive: false
     },
     {
       id: 'h2o2', name: 'Hydrogen peroxide', cas: '7722-84-1', ec: '231-765-0', index: '008-003-00-9',
@@ -128,7 +140,12 @@
       ppe: 'Butyl-rubber or neoprene gloves; chemical splash goggles; face shield for >10 %.',
       flags: { oxidiser: true, noMetal: true, vented: true, lightSensitive: true },
       incompat: ['acetone', 'ethanol', 'methanol', 'ipa', 'naoh', 'koh'],
-      waste: 'oxidiser / peroxide', role: 'oxidiser'
+      waste: 'oxidiser / peroxide', role: 'oxidiser',
+      groups: ['G-OX-STRONG'], groupsKnown: true, densityNum: 1.11, vp: 0.2,
+      miscibility: 'miscible', waterMiscibility: 'miscible', solubility: 'miscible',
+      atmosphere: 'air', venting: 'vented',
+      stabilisers: [{ name: 'Ammonium nitrate', cas: '6484-52-2', pct: 0.006, role: 'stabiliser' }],
+      restrictions: [], moistureSensitive: false
     },
     {
       id: 'naoh', name: 'Sodium hydroxide 50 %', cas: '1310-73-2', ec: '215-185-5', index: '011-002-00-6',
@@ -151,7 +168,10 @@
       ppe: 'Butyl-rubber or nitrile gloves; chemical splash goggles and face shield; acid-resistant apron.',
       flags: { caustic: true, noAluminium: true }, incompat: ['h2o2'],
       specialStore: 'Freezes in the 10–15 °C range; do not store below 12 °C. Corrosive to aluminium and light metals.',
-      waste: 'corrosive alkaline', role: 'corrosive'
+      waste: 'corrosive alkaline', role: 'corrosive',
+      groups: ['G-BASE-STRONG'], groupsKnown: true, densityNum: 1.52, vp: 0.1,
+      miscibility: 'miscible', waterMiscibility: 'miscible', solubility: 'miscible',
+      atmosphere: 'air', venting: 'closed', stabilisers: [], restrictions: [], moistureSensitive: false
     },
     {
       id: 'koh', name: 'Potassium hydroxide 45 %', cas: '1310-58-3', ec: '215-181-3', index: '019-002-00-8',
@@ -173,7 +193,10 @@
       ppe: 'Butyl-rubber gloves; chemical splash goggles and face shield; acid-resistant apron.',
       flags: { caustic: true, noAluminium: true }, incompat: ['h2o2'],
       specialStore: 'Protect from freezing; corrosive to aluminium and light metals.',
-      waste: 'corrosive alkaline', role: 'corrosive'
+      waste: 'corrosive alkaline', role: 'corrosive',
+      groups: ['G-BASE-STRONG'], groupsKnown: true, densityNum: 1.45, vp: 0.1,
+      miscibility: 'miscible', waterMiscibility: 'miscible', solubility: 'miscible',
+      atmosphere: 'air', venting: 'closed', stabilisers: [], restrictions: [], moistureSensitive: false
     },
     {
       id: 'butyl_acrylate', name: 'Butyl acrylate', cas: '141-32-2', ec: '205-480-7', index: '607-062-00-3',
@@ -192,7 +215,12 @@
       ppe: 'Butyl-rubber gloves; goggles; impervious clothing; avoid skin contact (sensitiser).',
       flags: { flam: true, inhibitor: 'MEHQ', polymerisable: true }, incompat: [],
       specialStore: 'Keep inhibited and within 15–25 °C. Monitor temperature; do not blanket with inert gas. Shelf life is limited.',
-      waste: 'reactive monomer / flammable', role: 'monomer'
+      waste: 'reactive monomer / flammable', role: 'monomer',
+      groups: ['G-MONOMER'], groupsKnown: true, densityNum: 0.90, vp: 0.5,
+      miscibility: 'immiscible', waterMiscibility: 'immiscible', solubility: 'slightly soluble',
+      atmosphere: 'air', venting: 'vented',
+      stabilisers: [{ name: 'MEHQ (4-methoxyphenol)', cas: '150-76-5', pct: 0.01, role: 'inhibitor' }],
+      restrictions: [], moistureSensitive: false
     },
     {
       id: 'melamine', name: 'Melamine', cas: '108-78-1', ec: '203-615-4', index: '612-101-00-9',
@@ -209,7 +237,10 @@
       storageClass: 'Dry, ambient, away from acids and oxidisers',
       ppe: 'Dust mask (P2/P3), safety glasses, gloves; local exhaust ventilation.',
       flags: { dust: true, combustibleDust: true }, incompat: [],
-      waste: 'melamine resin / dust', role: 'powder'
+      waste: 'melamine resin / dust', role: 'powder',
+      groups: ['G-AMINE'], groupsKnown: true, densityNum: 1.57, vp: 0,
+      miscibility: 'insoluble', waterMiscibility: 'insoluble', solubility: 'insoluble',
+      atmosphere: 'air', venting: 'closed', stabilisers: [], restrictions: [], moistureSensitive: false
     },
     {
       id: 'tio2', name: 'Titanium dioxide', cas: '13463-67-7', ec: '236-675-5', index: '022-001-00-2',
@@ -227,7 +258,10 @@
       storageClass: 'Dry, ambient; avoid dust generation',
       ppe: 'P2/P3 dust mask, safety glasses, gloves; local exhaust ventilation.',
       flags: { dust: true, nanoRelevant: true }, incompat: [],
-      waste: 'mineral powder', role: 'pigment / filler'
+      waste: 'mineral powder', role: 'pigment / filler',
+      groups: [], groupsKnown: true, inert: true, densityNum: 4.23, vp: 0,
+      miscibility: 'insoluble', waterMiscibility: 'insoluble', solubility: 'insoluble',
+      atmosphere: 'air', venting: 'closed', stabilisers: [], restrictions: [], moistureSensitive: false
     },
     {
       id: 'quinoline', name: 'Quinoline', cas: '91-22-5', ec: '202-051-6', index: '613-033-00-6',
@@ -245,7 +279,10 @@
       un: { no: '2656', name: 'Quinoline', cls: '6.1', pg: 'III' },
       storageClass: 'TRGS 510 class 10 (combustible liquid); away from oxidisers',
       ppe: 'Nitrile gloves; goggles; impervious clothing; local exhaust ventilation.',
-      flags: { combustible: true }, incompat: [], waste: 'toxic organic residue', role: 'carcinogen'
+      flags: { combustible: true }, incompat: [], waste: 'toxic organic residue', role: 'carcinogen',
+      groups: ['G-AMINE'], groupsKnown: true, densityNum: 1.09, vp: 0.03,
+      miscibility: 'partial', waterMiscibility: 'partial', solubility: 'slightly soluble',
+      atmosphere: 'air', venting: 'closed', stabilisers: [], restrictions: [], moistureSensitive: false
     },
     {
       id: 'ammonium_nitrate', name: 'Ammonium nitrate', cas: '6484-52-2', ec: '229-347-8', index: '—',
@@ -262,7 +299,10 @@
       storageClass: 'TRGS 510 class 5.1 (oxidising solid); segregated from fuels and acids',
       ppe: 'Dust mask, safety glasses, gloves; avoid contamination and confinement.',
       flags: { oxidiser: true, explosivePrecursor: true }, incompat: [],
-      waste: 'oxidiser / fertiliser', role: 'oxidiser'
+      waste: 'oxidiser / fertiliser', role: 'oxidiser',
+      groups: ['G-OX-MOD'], groupsKnown: true, densityNum: 1.72, vp: 0,
+      miscibility: 'soluble', waterMiscibility: 'soluble', solubility: 'soluble',
+      atmosphere: 'air', venting: 'closed', stabilisers: [], restrictions: [], moistureSensitive: false
     },
     {
       /* ACCURACY PATCH A1 - water reference substance.
@@ -283,7 +323,10 @@
       ppe: 'No special PPE beyond good industrial practice; safety glasses for splash.',
       flags: {}, incompat: [],
       waste: 'Aqueous effluent / water', role: 'carrier / diluent',
-      a1: 'water', oelTier: 'none', sdsRequired: false
+      a1: 'water', oelTier: 'none', sdsRequired: false,
+      groups: ['G-WATER'], groupsKnown: true, densityNum: 1.00, vp: 2.3,
+      miscibility: 'miscible', waterMiscibility: 'miscible', solubility: 'miscible',
+      atmosphere: 'air', venting: 'closed', stabilisers: [], restrictions: [], moistureSensitive: false
     },
     {
       /* ACCURACY PATCH A1 - butanone (MEK) reference substance.
@@ -310,14 +353,82 @@
       ppe: 'Butyl-rubber or PVA gloves; chemical splash goggles; organic-vapour respirator if ventilation is inadequate.',
       flags: { flam: true }, incompat: [],
       waste: 'Spent ketone solvent / flammable liquid', role: 'solvent',
-      a1: 'mek', oelTier: 'C', sdsRequired: true
+      a1: 'mek', oelTier: 'C', sdsRequired: true,
+      groups: ['G-KETONE'], groupsKnown: true, densityNum: 0.805, vp: 10.5,
+      miscibility: 'miscible', waterMiscibility: 'miscible', solubility: 'miscible',
+      atmosphere: 'air', venting: 'closed', stabilisers: [], restrictions: [], moistureSensitive: false
+    },
+    {
+      id: 'hcl', name: 'Hydrochloric acid 32 %', cas: '7647-01-0', ec: '231-595-7', index: '017-002-01-X',
+      synonyms: ['hydrochloric acid', 'muriatic acid', 'HCl', 'hydrogen chloride solution'],
+      formula: 'HCl', mw: '36.46', form: 'liquid', flash: null, bp: 53, density: '1.16 g/cm³ (32 %)',
+      storeMin: 5, storeMax: 30, freeze: -30, decomp: null,
+      classes: ['skinCorr1'],
+      scl: { skinCorr1B: { min: 1, h: 'H314', label: 'Skin Corr. 1B' } },
+      ate: null, ateRef: 'Corrosive — acute toxicity study waived under CLP',
+      euH: [], aquatic: null, iarc: null, prop65: false, sara: false, reach: [], seveso: null,
+      tier: 'A', source: 'Supplier SDS / ECHA harmonised entry',
+      oel: oel('5 ppm ceiling (OSHA PEL)', '5 ppm / 8 mg/m³ (IOELV)', '5 ppm / 8 mg/m³ (EH40)', '2 ppm / 3 mg/m³ (TRGS 900)', '5 ppm ceiling (provincial)', '5 ppm (ACGIH guidance)'),
+      un: { no: '1789', name: 'Hydrochloric acid', cls: '8', pg: 'II' },
+      storageClass: 'TRGS 510 class 8 (corrosive); vented, acid-resistant containment',
+      ppe: 'Butyl-rubber or neoprene gloves; chemical splash goggles and face shield; acid-resistant apron; acid-vapour respirator if ventilation is poor.',
+      flags: { caustic: true, noMetal: true, fume: true }, incompat: [],
+      waste: 'corrosive acidic', role: 'corrosive',
+      groups: ['G-ACID-STRONG'], groupsKnown: true, densityNum: 1.16, vp: 1.0,
+      miscibility: 'miscible', waterMiscibility: 'miscible', solubility: 'miscible',
+      atmosphere: 'air', venting: 'vented', stabilisers: [], restrictions: [], moistureSensitive: false
+    },
+    {
+      id: 'acetic_anhydride', name: 'Acetic anhydride', cas: '108-24-7', ec: '203-291-4', index: '607-008-00-9',
+      synonyms: ['acetic anhydride', 'ethanoic anhydride', 'acetyl oxide'],
+      formula: 'C4H6O3', mw: '102.09', form: 'liquid', flash: 49, bp: 140, density: '1.08 g/cm³',
+      storeMin: 5, storeMax: 25, freeze: -73, decomp: null,
+      classes: ['skinCorr1'],
+      scl: { skinCorr1B: { min: 1, h: 'H314', label: 'Skin Corr. 1B' } },
+      ate: null, ateRef: 'Corrosive — acute toxicity study waived under CLP',
+      euH: [], aquatic: null, iarc: null, prop65: false, sara: false, reach: [], seveso: null,
+      tier: 'A', source: 'Supplier SDS / ECHA harmonised entry',
+      oel: oel('5 ppm ceiling (OSHA PEL, acetic anhydride)', '5 ppm / 20 mg/m³ (IOELV)', '5 ppm / 20 mg/m³ (EH40)', '5 ppm / 20 mg/m³ (TRGS 900)', '5 ppm ceiling (provincial)', '5 ppm (ACGIH guidance)'),
+      un: { no: '1710', name: 'Acetic anhydride', cls: '8', pg: 'II' },
+      storageClass: 'TRGS 510 class 8 (corrosive); dry, vented, acid-resistant containment',
+      ppe: 'Butyl-rubber gloves; chemical splash goggles and face shield; acid-resistant apron; organic-vapour/acid-gas respirator.',
+      flags: { flam: true, caustic: true, moistureSensitive: true }, incompat: [],
+      waste: 'corrosive acidic / anhydride', role: 'corrosive',
+      groups: ['G-ANHYDRIDE'], groupsKnown: true, densityNum: 1.08, vp: 0.5,
+      miscibility: 'partial', waterMiscibility: 'partial', solubility: 'reacts with water',
+      atmosphere: 'air', venting: 'vented', stabilisers: [], restrictions: [], moistureSensitive: true
+    },
+    {
+      id: 'mdi', name: 'Polymeric MDI (PMDI)', cas: '9016-87-9', ec: '618-498-9', index: '—',
+      synonyms: ['polymeric diphenylmethane diisocyanate', 'PMDI', 'MDI', 'polymethylene polyphenyl isocyanate'],
+      formula: 'variable', mw: 'variable', form: 'liquid', flash: 200, bp: null, density: '1.24 g/cm³',
+      storeMin: 15, storeMax: 25, freeze: 15, decomp: null,
+      classes: ['skinIrrit2', 'eyeIrrit2', 'skinSens1', 'stotSe3resp'],
+      scl: { skinSens1: { min: 0.1, h: 'H317', label: 'Skin Sens. 1' } },
+      ate: null, ateRef: 'No acute ATE supplied in the verified set — not used',
+      euH: [], aquatic: null, iarc: null, prop65: false, sara: false, reach: [], seveso: null,
+      tier: 'B', source: 'Established public data / supplier technical data — verify current entry',
+      oel: oel('No OSHA PEL — ACGIH 0.005 ppm TLV (guidance)', '0.005 ppm / 0.05 mg/m³ (IOELV)', '0.005 ppm / 0.05 mg/m³ (EH40)', '0.005 ppm / 0.05 mg/m³ (TRGS 900)', '0.005 ppm (provincial)', '0.005 ppm (ACGIH guidance)'),
+      un: { no: '2206', name: 'Isocyanates, toxic, n.o.s. (polymeric MDI)', cls: '6.1', pg: 'III' },
+      storageClass: 'Dry, inert, 15–25 °C; protect from moisture and crystallisation',
+      ppe: 'Nitrile or butyl-rubber gloves; chemical splash goggles; impervious clothing; supplied-air or A-type respirator for isocyanate vapour.',
+      flags: { moistureSensitive: true, isocyanate: true }, incompat: [],
+      waste: 'reactive isocyanate residue', role: 'component',
+      groups: ['G-ISOCYANATE'], groupsKnown: true, densityNum: 1.24, vp: 0.0001,
+      miscibility: 'immiscible', waterMiscibility: 'immiscible', solubility: 'insoluble',
+      atmosphere: 'inert', venting: 'vented', stabilisers: [], restrictions: [], moistureSensitive: true
     }
   ];
 
   D.COMPONENTS = C;
+  /* Legacy entity keys kept for saved drafts and deep links. The records themselves
+     keep their canonical ids; the alias only resolves them. */
+  var COMPONENT_ALIASES = { mel: 'melamine', ba: 'butyl_acrylate' };
+  D.COMPONENT_ALIASES = COMPONENT_ALIASES;
   D.compById = function (id, custom) {
+    var key = COMPONENT_ALIASES[id] || id;
     var list = C.concat(custom || []);
-    for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
+    for (var i = 0; i < list.length; i++) if (list[i].id === key) return list[i];
     return null;
   };
   D.searchComp = function (q, custom) {
@@ -330,24 +441,235 @@
     });
   };
 
-  /* reactive-group inference for user-supplied components */
+  /* ------------------------------------------------------------------
+     PART 6 STEP 1 — published physical data for single-substance products.
+     Seeded from the supplier SDS records already in D.COMPONENTS (each
+     record cites its own source). Provenance rule: a value carried by a
+     Tier A component record keeps Tier A and cites that record; anything
+     the records do not carry (pH strings, bulk density, test-method
+     labels, published glove breakthrough) is Tier B with verify:true.
+     Nothing here is silently Tier A. Values follow the component record
+     where one exists; the record wins over any secondary table.
+     ------------------------------------------------------------------ */
+  function pubCell(c, value, opts) {
+    opts = opts || {};
+    if (value == null || value === '') return null;
+    var tierA = !!(c && c.tier === 'A' && opts.inRecord !== false);
+    return {
+      value: value,
+      num: opts.num != null ? opts.num : null,
+      method: opts.method || '',
+      tier: tierA ? 'A' : 'B',
+      verify: !tierA,
+      source: tierA
+        ? ((c.source || 'Supplier SDS') + ' §9')
+        : (opts.source || 'Public reference data — check it before use')
+    };
+  }
+  var PUBLISHED = {};
+  (function buildPublished() {
+    function cell(id, value, opts) { return pubCell(D.compById(id), value, opts); }
+    /* acetone — record flash -17, bp 56, density 0.79; UN 1090 II */
+    PUBLISHED.acetone = {
+      flash: cell('acetone', '−17 °C', { num: -17, method: 'closed cup' }),
+      bp: cell('acetone', '56.0 °C', { num: 56 }),
+      density: cell('acetone', '0.79 g/cm³', { num: 0.79 }),
+      ph: cell('acetone', '5–6 @ 395 g/l', { inRecord: false, source: 'Supplier SDS §9 (aqueous preparation) — check it' }),
+      un: cell('acetone', 'UN 1090', {}), pg: 'II',
+      glove: cell('acetone', 'Butyl rubber, 480 min / 0.7 mm', { inRecord: false, source: 'Published glove data (supplier SDS §8.2) — confirm against your glove and use conditions' })
+    };
+    /* ethanol — flash 13, bp 78, density 0.789; UN 1170 II */
+    PUBLISHED.ethanol = {
+      flash: cell('ethanol', '13 °C', { num: 13, method: 'closed cup' }),
+      bp: cell('ethanol', '78 °C', { num: 78 }),
+      density: cell('ethanol', '0.789 g/cm³', { num: 0.789 }),
+      un: cell('ethanol', 'UN 1170', {}), pg: 'II'
+    };
+    /* methanol — flash 10–11, bp 64.7, density 0.792; UN 1230 II */
+    PUBLISHED.methanol = {
+      flash: cell('methanol', '10–11 °C', { num: 10.5, method: 'closed cup' }),
+      bp: cell('methanol', '64.7 °C', { num: 64.7 }),
+      density: cell('methanol', '0.792 g/cm³', { num: 0.792 }),
+      un: cell('methanol', 'UN 1230', {}), pg: 'II'
+    };
+    /* isopropyl alcohol — flash 12, bp 82–83, density 0.786 (record); UN 1219 II */
+    PUBLISHED.ipa = {
+      flash: cell('ipa', '12 °C', { num: 12, method: 'closed cup' }),
+      bp: cell('ipa', '82–83 °C', { num: 82.5 }),
+      density: cell('ipa', '0.786 g/cm³', { num: 0.786 }),
+      un: cell('ipa', 'UN 1219', {}), pg: 'II'
+    };
+    /* MEK — flash -9, bp 79.6, density 0.805; UN 1193 II */
+    PUBLISHED.mek = {
+      flash: cell('mek', '−9 °C', { num: -9, method: 'closed cup' }),
+      bp: cell('mek', '79.6 °C', { num: 79.6 }),
+      density: cell('mek', '0.805 g/cm³', { num: 0.805 }),
+      un: cell('mek', 'UN 1193', {}), pg: 'II'
+    };
+    /* hydrogen peroxide 30 % — not combustible; bp 107; density 1.11; pH 2–4; UN 2014 */
+    PUBLISHED.h2o2 = {
+      flash: cell('h2o2', 'not combustible', {}),
+      bp: cell('h2o2', '107 °C', { num: 107 }),
+      density: cell('h2o2', '1.11 g/cm³', { num: 1.11 }),
+      ph: cell('h2o2', '2–4', { inRecord: false, source: 'Supplier SDS §9 — check it' }),
+      un: cell('h2o2', 'UN 2014 (5.1 + 8)', {}), pg: 'II'
+    };
+    /* sodium hydroxide 50 % — non-combustible; bp 142; density 1.52 (record); pH 14; UN 1824 II */
+    PUBLISHED.naoh = {
+      flash: cell('naoh', 'non-combustible', {}),
+      bp: cell('naoh', '142 °C', { num: 142 }),
+      density: cell('naoh', '1.52 g/cm³ (50 %)', { num: 1.52 }),
+      ph: cell('naoh', '14', { inRecord: false, source: 'Supplier SDS §9 — check it' }),
+      un: cell('naoh', 'UN 1824', {}), pg: 'II'
+    };
+    /* potassium hydroxide 45 % — non-combustible; density 1.45; pH 14; UN 1814 II */
+    PUBLISHED.koh = {
+      flash: cell('koh', 'non-combustible', {}),
+      bp: null,
+      density: cell('koh', '1.45 g/cm³', { num: 1.45 }),
+      ph: cell('koh', '14', { inRecord: false, source: 'Supplier SDS §9 — check it' }),
+      un: cell('koh', 'UN 1814', {}), pg: 'II'
+    };
+    /* hydrochloric acid 32 % — non-combustible; density 1.16; pH <1; UN 1789 II */
+    PUBLISHED.hcl = {
+      flash: cell('hcl', 'non-combustible', {}),
+      bp: null,
+      density: cell('hcl', '1.16 g/cm³ (32 %)', { num: 1.16 }),
+      ph: cell('hcl', '< 1', { inRecord: false, source: 'Supplier SDS §9 — check it' }),
+      un: cell('hcl', 'UN 1789', {}), pg: 'II'
+    };
+    /* titanium dioxide — not applicable flash; fusion range; density 4.23 (record); bulk 850; pH 6 */
+    PUBLISHED.tio2 = {
+      flash: cell('tio2', 'not applicable', {}),
+      bp: cell('tio2', '2500–3000 °C (fusion range; no true boiling point)', { inRecord: false, source: 'Public reference data — check it' }),
+      density: cell('tio2', '4.23 g/cm³', { num: 4.23 }),
+      bulk: cell('tio2', '850 kg/m³', { inRecord: false, source: 'Supplier SDS §9 (bulk density) — check it' }),
+      ph: cell('tio2', '6 (slurry, 10 % in water)', { inRecord: false, source: 'Public reference data — check it' }),
+      un: cell('tio2', 'not regulated for transport', {}), pg: '—',
+      glove: cell('tio2', 'Nitrile, 480 min / 0.11 mm', { inRecord: false, source: 'Published glove data (supplier SDS §8.2) — confirm against your glove and use conditions' })
+    };
+    /* melamine — not applicable; decomposes > 345 °C; density 1.57 */
+    PUBLISHED.melamine = {
+      flash: cell('melamine', 'not applicable', {}),
+      bp: cell('melamine', 'decomposes above 345 °C', { num: null }),
+      density: cell('melamine', '1.57 g/cm³', { num: 1.57 }),
+      un: cell('melamine', 'not regulated for transport', {}), pg: '—'
+    };
+    /* butyl acrylate — flash 36–37 closed cup; bp 145; density 0.90 (record); UN 2348 III */
+    PUBLISHED.butyl_acrylate = {
+      flash: cell('butyl_acrylate', '36–37 °C', { num: 37, method: 'closed cup' }),
+      bp: cell('butyl_acrylate', '145 °C', { num: 145 }),
+      density: cell('butyl_acrylate', '0.90 g/cm³', { num: 0.9 }),
+      un: cell('butyl_acrylate', 'UN 2348', {}), pg: 'III'
+    };
+    /* acetic anhydride — flash 49 (record); bp 140 (record); density 1.08; UN 1710 record entry */
+    PUBLISHED.acetic_anhydride = {
+      flash: cell('acetic_anhydride', '49 °C', { num: 49, method: 'closed cup' }),
+      bp: cell('acetic_anhydride', '140 °C', { num: 140 }),
+      density: cell('acetic_anhydride', '1.08 g/cm³', { num: 1.08 }),
+      un: cell('acetic_anhydride', 'UN 1710', {}), pg: 'II'
+    };
+    /* polymeric MDI — flash >200; density 1.24 (record); Tier B record → every cell Tier B */
+    PUBLISHED.mdi = {
+      flash: cell('mdi', '> 200 °C', { num: 200 }),
+      bp: null,
+      density: cell('mdi', '1.24 g/cm³', { num: 1.24 }),
+      un: cell('mdi', 'UN 2206', {}), pg: 'III'
+    };
+    /* quinoline — flash 101; bp 237; density 1.09; UN 2656 III; Tier B record */
+    PUBLISHED.quinoline = {
+      flash: cell('quinoline', '101 °C', { num: 101 }),
+      bp: cell('quinoline', '237 °C', { num: 237 }),
+      density: cell('quinoline', '1.09 g/cm³', { num: 1.09 }),
+      un: cell('quinoline', 'UN 2656', {}), pg: 'III'
+    };
+    /* ammonium nitrate — non-combustible; decomposes; density 1.72; UN 1942 III */
+    PUBLISHED.ammonium_nitrate = {
+      flash: cell('ammonium_nitrate', 'non-combustible', {}),
+      bp: cell('ammonium_nitrate', 'decomposes before boiling', { num: null }),
+      density: cell('ammonium_nitrate', '1.72 g/cm³', { num: 1.72 }),
+      un: cell('ammonium_nitrate', 'UN 1942', {}), pg: 'III'
+    };
+    /* water — not applicable; bp 100; density 1.00; pH 7 */
+    PUBLISHED.water = {
+      flash: cell('water', 'not applicable', {}),
+      bp: cell('water', '100 °C', { num: 100 }),
+      density: cell('water', '1.00 g/cm³', { num: 1 }),
+      ph: cell('water', '7', { inRecord: false, source: 'Established public data' }),
+      un: cell('water', 'not regulated for transport', {}), pg: '—'
+    };
+  })();
+  D.PUBLISHED = PUBLISHED;
+  D.publishedRow = function (id) { return PUBLISHED[id] || null; };
+  /* Flat text of a published cell, e.g. "−17 °C · closed cup". */
+  D.publishedText = function (cell) {
+    if (!cell) return '';
+    return cell.value + (cell.method ? ' · ' + cell.method : '');
+  };
+
+  /* Solution-strength labelling: seeded solutions must display their
+     strength everywhere the component is named. */
+  var SOLUTION_STRENGTH = {
+    naoh: { pct: 50, solute: 'NaOH', stabilised: false },
+    koh: { pct: 45, solute: 'KOH', stabilised: false },
+    hcl: { pct: 32, solute: 'HCl', stabilised: false },
+    h2o2: { pct: 30, solute: 'H₂O₂', stabilised: true }
+  };
+  D.SOLUTION_STRENGTH = SOLUTION_STRENGTH;
+  D.strengthDisplay = function (c) {
+    if (!c) return '';
+    var s = SOLUTION_STRENGTH[c.id];
+    if (!s) return c.name;
+    var base = String(c.name).replace(/\s*\d+(?:[.,]\d+)?\s*%.*$/, '');
+    return base + ' ' + s.pct + ' % (' + (s.stabilised ? 'stabilised' : 'aqueous') + ')';
+  };
+
+  /* Reactive-group inference for user-supplied components. The result is
+     expressed in the stable G-* taxonomy used by the fixed rule matrix.
+     Inference is a convenience only: an empty result is not "inert" and
+     forces the validity gate to UNDETERMINED. */
   D.inferReactive = function (f) {
     f = f || {};
     var hay = [f.name, f.formula, f.cas, (f.synonyms || []).join(' ')].join(' ').toLowerCase();
     var g = [];
     function add(x) { if (g.indexOf(x) < 0) g.push(x); }
-    if (/(hydrochloric|muriatic|\bhcl\b|sulfuric|sulphuric|h2so4|nitric|hno3|phosphoric|h3po4|acetic acid|formic acid|\bacid\b)/.test(hay)) add('acid');
-    if (/(hydroxide|\bnaoh\b|\bkoh\b|caustic|\blye\b|\bammonia\b|\bamine\b)/.test(hay)) add('base');
-    if (/(hypochlorite|bleach|\bnaocl\b)/.test(hay)) add('hypochlorite');
-    if (/(cyanide|\bhcn\b|\bnacn\b|\bkcn\b)/.test(hay)) add('cyanide');
-    if (/(sulfide|sulphide|\bh2s\b|\bna2s\b)/.test(hay)) add('sulfide');
-    if (/(peroxide|\bh2o2\b)/.test(hay)) add('peroxide');
-    if (/(nitrate|permanganate|dichromate|chlorate|perchlorate|hypochlorite|peroxide|ozone|oxidiser|oxidizer)/.test(hay)) add('oxidiser');
-    if (/(acetone|ethanol|methanol|propanol|isopropanol|\bipa\b|solvent|toluene|xylene|hexane|heptane|benzene|ether|ester|ketone|aldehyde|acrylate|alcohol|organic)/.test(hay)) add('organic');
-    if (/(^|\b)water(\b|$)|\bh2o\b/.test(hay)) add('water');
-    if (/(sodium metal|potassium metal|lithium metal|calcium carbide|metal hydride|sodium hydride|acid chloride|thionyl chloride|phosphorus pentachloride)/.test(hay)) add('waterReactive');
+    if (/(hydrochloric|muriatic|\bhcl\b|sulfuric|sulphuric|h2so4|nitric|\bhno3\b|phosphoric|\bh3po4\b|perchloric|trifluoroacetic)/.test(hay)) add('G-ACID-STRONG');
+    else if (/(acetic acid|formic acid|citric acid|oxalic acid|weak acid|\bacid\b)/.test(hay)) add('G-ACID-WEAK');
+    if (/(hydroxide|\bnaoh\b|\bkoh\b|\blioh\b|caustic|\blye\b|alkali)/.test(hay)) add('G-BASE-STRONG');
+    if (/(amine|ammonia|\bnh3\b|melamine|ethanolamine|diethylamine|triethylamine)/.test(hay)) add('G-AMINE');
+    if (/(hypochlorite|bleach|\bnaocl\b|\bclo-\b)/.test(hay)) add('G-HYPOCHLORITE');
+    if (/(cyanide|\bhcn\b|\bnacn\b|\bkcn\b)/.test(hay)) add('G-CYANIDE');
+    if (/(sulfide|sulphide|\bh2s\b|\bna2s\b)/.test(hay)) add('G-SULFIDE');
+    if (/(sodium metal|potassium metal|lithium metal|calcium carbide|metal hydride|sodium hydride|acid chloride|thionyl chloride|phosphorus pentachloride)/.test(hay)) add('G-WATER-REACTIVE');
+    if (/(acetone|butanone|methyl ethyl ketone|\bmek\b|ketone|cyclohexanone|mibk)/.test(hay)) add('G-KETONE');
+    else if (/(formaldehyde|acetaldehyde|aldehyde|glutaraldehyde)/.test(hay)) add('G-ALDEHYDE');
+    else if (/(methanol|ethanol|propanol|isopropanol|\bipa\b|butanol|glycol|alcohol)/.test(hay)) add('G-ALCOHOL');
+    else if (/(acrylate|methacrylate|styrene|vinyl acetate|monomer)/.test(hay)) add('G-MONOMER');
+    else if (/(isocyanate|\bmdi\b|\btdi\b|\bhdi\b)/.test(hay)) add('G-ISOCYANATE');
+    else if (/(anhydride|acid chloride|acetyl chloride)/.test(hay)) add('G-ANHYDRIDE');
+    else if (/(ether|thf|dioxane|diethyl ether|mtbe)/.test(hay)) add('G-ETHER');
+    else if (/(phenol|cresol|resorcinol)/.test(hay)) add('G-PHENOL');
+    else if (/(metal powder|aluminium powder|aluminum powder|zinc dust|magnesium powder|iron powder)/.test(hay)) add('G-METAL-POWDER');
+    else if (/(toluene|xylene|hexane|heptane|benzene|solvent|ester|organic|petroleum|naphtha)/.test(hay)) add('G-ORGANIC-FUEL');
+    if (!g.length && /(permanganate|dichromate|chlorate|perchlorate|ozone|hydrogen peroxide|peroxide|oxidiser|oxidizer|persulfate|perborate)/.test(hay)) add('G-OX-STRONG');
+    else if (!g.length && /(nitrate|nitrite|oxidiser|oxidizer)/.test(hay)) add('G-OX-MOD');
+    if (/(^|\b)water(\b|$)|\bh2o\b|aqueous/.test(hay) && !/peroxide/.test(hay)) add('G-WATER');
     return g;
   };
+
+  function customNumber(v) {
+    if (v === '' || v == null) return null;
+    var n = Number(v);
+    return isFinite(n) ? n : null;
+  }
+  function customDensity(v) {
+    if (v == null) return null;
+    if (typeof v === 'number') return isFinite(v) && v > 0 ? v : null;
+    var m = /([0-9]+(?:[.,][0-9]+)?)/.exec(String(v));
+    if (!m) return null;
+    var n = Number(String(m[1]).replace(',', '.'));
+    return isFinite(n) && n > 0 ? n : null;
+  }
 
   /* custom component factory - every custom row starts Tier C */
   D.makeCustom = function (f) {
@@ -364,6 +686,21 @@
     });
     var name = String(f.name || 'Unlisted component').trim();
     var casInfo = D.casStatus(f.cas);
+    var explicitGroups = [];
+    (f.groups || []).forEach(function (raw) {
+      var code = D.gateNormalizeGroup ? D.gateNormalizeGroup(raw) : String(raw || '').trim();
+      if (code && explicitGroups.indexOf(code) < 0) explicitGroups.push(code);
+    });
+    var inert = !!(f.inert || f.inertGroup);
+    var inferred = (explicitGroups.length || inert) ? [] : D.inferReactive(f);
+    var groups = inert ? [] : (explicitGroups.length ? explicitGroups : inferred);
+    var groupsKnown = inert || groups.length > 0;
+    var misc = String(f.miscibility || 'unknown').toLowerCase();
+    var waterMisc = String(f.waterMiscibility || (misc !== 'unknown' ? misc : 'unknown')).toLowerCase();
+    var stabilisers = Array.isArray(f.stabilisers) ? f.stabilisers.slice() : [];
+    if (!stabilisers.length && String(f.stabiliserName || '').trim() && isFinite(Number(f.stabiliserPct))) {
+      stabilisers.push({ name: String(f.stabiliserName).trim(), cas: String(f.stabiliserCas || '').trim(), pct: Number(f.stabiliserPct), role: f.stabiliserRole || 'stabiliser' });
+    }
     return {
       id: 'custom_' + name.toLowerCase().replace(/[^a-z0-9]+/g, '_') + '_' + Math.random().toString(36).slice(2, 6),
       name: name,
@@ -377,10 +714,12 @@
       flash: (f.flash === '' || f.flash == null || !isFinite(Number(f.flash))) ? null : Number(f.flash),
       bp: (f.bp === '' || f.bp == null || !isFinite(Number(f.bp))) ? null : Number(f.bp),
       density: f.density || '',
-      storeMin: f.storeMin === '' ? null : Number(f.storeMin),
-      storeMax: f.storeMax === '' ? null : Number(f.storeMax),
-      freeze: f.freeze === '' ? null : Number(f.freeze),
-      decomp: f.decomp === '' ? null : Number(f.decomp),
+      densityNum: f.densityNum != null && isFinite(Number(f.densityNum)) ? Number(f.densityNum) : customDensity(f.density),
+      vp: customNumber(f.vp),
+      storeMin: customNumber(f.storeMin),
+      storeMax: customNumber(f.storeMax),
+      freeze: customNumber(f.freeze),
+      decomp: customNumber(f.decomp),
       classes: classes, scl: scl, special: f.special || null,
       ate: Object.keys(ate).length ? ate : null,
       ateRef: f.ateRef || (Object.keys(ate).length ? 'User-supplied ATE' : 'No ATE supplied'),
@@ -399,7 +738,12 @@
         inhibitor: f.inhibitor || null, noAluminium: !!f.noAluminium, noMetal: !!f.noMetal
       },
       incompat: [], waste: f.waste || 'User to determine', role: f.role || 'component',
-      reactive: (f.groups && f.groups.length) ? f.groups.slice() : D.inferReactive(f),
+      groups: groups.slice(), groupsKnown: groupsKnown, inert: inert,
+      miscibility: misc, waterMiscibility: waterMisc, solubility: String(f.solubility || 'unknown').toLowerCase(),
+      atmosphere: String(f.atmosphere || 'air').toLowerCase(), venting: String(f.venting || 'closed').toLowerCase(),
+      stabilisers: stabilisers, restrictions: Array.isArray(f.restrictions) ? f.restrictions.slice() : [],
+      moistureSensitive: !!(f.moistureSensitive || f.waterReactive),
+      reactive: groups.slice(),
       custom: true, confirmed: false
     };
   };

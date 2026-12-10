@@ -11,7 +11,7 @@ Single-file, browser-based tools for authoring **region-aware 16-section GHS Saf
 | Tool | Link | What it does |
 |---|---|---|
 | **Sections 1-16 · Chemicals & Mixtures** | **[Open SDS_Sections1-16_ChemicalsAndMixtures.html](SDS_Sections1-16_ChemicalsAndMixtures.html)** | 11 records (3 substances, 3 mixtures, 5 products) with per-region subsection schemas, source cards, comparison matrix, 2026 regulatory clock + export gate, H₂O₂ SCL ladder, incompatibility matrix and S26 validation rules. |
-| **Sections 1-16 · Dynamic Mixture Engine** | **[Open SDS_Sections1-16_Dynamic.html](SDS_Sections1-16_Dynamic.html?v=2026x)** | Compose arbitrary blends from 14 seeded components including Water and MEK (or add custom Tier C). Exact, range, or US HCS 2024 trade-secret bands. Live GHS cascades through all 16 sections: SCL overrides, ATE additivity, H₂O₂ ladder, incompatibility matrix, packaging gate. 5 field states (AUTO/CONFIRM/REQUIRED/CONDITIONAL/OPTIONAL) with plain-language reasons. Section 1 trade name, product code and identified use follow the blend automatically, with manual overrides and Auto from blend. DYN1-22 + REQ validation gate, percentage-aware blend feasibility (NOT POSSIBLE labels, exceptional-protocol path), plus the A1 accuracy layer: legal SDS-required gate, substance-specific first aid, measured-flash-point block, Tier C quarantine, per-field provenance and the Compare & Explain delta view. Light and dark interface themes. Clean SDS PDF, voluntary information sheet + audit report export, each carrying the Electron mark. |
+| **Sections 1-16 · Dynamic Mixture Engine** | **[Open SDS_Sections1-16_Dynamic.html](SDS_Sections1-16_Dynamic.html?v=2026x)** | Compose arbitrary blends from 17 seeded components including Water, MEK, HCl and MDI (or add custom Tier C). Exact, range, or US HCS 2024 trade-secret bands. Live GHS cascades through all 16 sections: SCL overrides, ATE additivity, H₂O₂ ladder, packaging gate. 5 field states (AUTO/CONFIRM/REQUIRED/CONDITIONAL/OPTIONAL) with plain-language reasons. Section 1 trade name, product code and identified use follow the blend automatically, with manual overrides and Auto from blend. **Part 5 validity gate**: five gates A–E, 23 reactive groups and a fixed 26-rule group × group matrix (R01–R26) produce only BLOCKED / UNDETERMINED / CONDITIONAL / VIABLE; BLOCKED or UNDETERMINED makes authoring, Sections 1–16, Compare & Explain and every PDF unreachable. Every verdict carries a confidence record. DYN1–22 + REQ + VG1–15 validation, plus the A1 accuracy layer: legal SDS-required gate, substance-specific first aid, measured-flash-point block, Tier C quarantine, per-field provenance and the Compare & Explain delta view. Light and dark interface themes. Clean SDS PDF, voluntary information sheet + audit report export, each carrying the Electron mark. |
 | **Design system** | [sds-theme.css](sds-theme.css) | Carbon / PatternFly / USWDS-inspired, light-first, responsive. |
 
 ### Reference documents
@@ -87,3 +87,80 @@ the engine. It adds:
 
 `README` note: the static and dynamic A1 implementations share the same clinical records and acceptance
 criteria; the dynamic one keeps its own `D.a1Gate`, `D.a1Delta` and export enforcement.
+
+---
+
+## Part 5 - The Validity Gate
+
+A selected composition must pass five gates before any SDS text is authored:
+
+| Gate | Question | Typical data |
+|---|---|---|
+| **A** | Is the reactive chemistry safe as a group combination? | 23 reactive-group declarations and the fixed R01-R26 group × group matrix |
+| **B** | Is the physical mixture one product? | miscibility, two-phase/dispersion, density, vapour pressure, stabilisers |
+| **C** | Can it be stored and packaged? | temperature band, ambient range, packaging material, atmosphere, venting |
+| **D** | Is the mandatory data present and lawful? | §1 identity/UFI/emergency, §7.3 uses, §8.2 glove breakthrough, §9 pH/density/boiling, §13.1 waste code, §16 revision/preparer, measured flash point + method, Tier C confirmation, legal restrictions |
+| **E** | Does the composition account? | Σ percentages, range bounds, declared balance, US HCS 2024 trade-secret bands |
+
+The verdict vocabulary is fixed to four states, with precedence
+**BLOCKED > UNDETERMINED > CONDITIONAL > VIABLE**. `UNDETERMINED` is never treated as viable.
+While the verdict is BLOCKED or UNDETERMINED, the authored Sections , every PDF export and the clean/audit
+paths are locked; the builder and the inline gate inputs stay available, and Compare & Explain stays
+reachable read-only (diff and change reasons only — no authorable SDS text, no export control).
+CONDITIONAL may proceed only with the controls and measurements named in the findings, and any remaining
+mandatory measurement still blocks export. Every verdict carries `D.validity.confidence`: the five gates
+run, data tiers A/B/C, missing data, sources and the composition signature. An exceptional-protocol
+override is rejected and cannot convert a blocked or undetermined result into an authorable blend.
+
+The engine uses reactive groups rather than a component-pair lookup. A custom component with no
+declared group is Tier C and forces `UNDETERMINED`; it is never defaulted to inert. Glove breakthrough
+for the mixture is a manual field and is never auto-filled. Gate D re-runs when the region or use changes
+but cannot alter the toxicology fingerprint.
+
+Validation is visible in the **Review** step as VG1-VG15, with 19 acceptance tests (VG-A1 to
+VG-A19); the same checks are exposed as `D.gateValidate(M)`, `D.gateAcceptance()` and `D.gateMatrix()`.
+VG-A13 to VG-A18 cover the single-substance path: substance-mode detection, self-hazard screening
+(S01-S05), published-value CONFIRM fields, seeded-stabiliser acceptance and the water legal-duty case.
+VG-A19 proves Compare & Explain stays reachable while the authored Sections are locked.
+`D.runTests()` runs 45 checks (14 engine fixtures, 12 A1 acceptance checks, VG-A1 to VG-A19) and
+`D.validate(compute(viableAe())).passes` stays 38. The **Group × group matrix** view defaults to the
+groups in the current product (full 23 × 23 behind a toggle), and the builder carries the live
+five-check panel, banner, useful blocked screen, reactive-group inspector and collapsible sources.
+
+---
+
+## Part 6 - Single substance, guided workflow, plain language
+
+- **Single-substance path (`M.mode`).** Exactly one row at 100 % (±0.5) with `productType !== 'mixture'`
+  is a substance: Gate A screens the component itself (S01 peroxide-former, S02/S03 monomer with/without
+  inhibitor, S04 low decomposition/H₂O₂, S05 moisture-reactive), Gate B is skipped ("nothing to mix"),
+  and §9/§8.2 physical data become CONFIRM from `D.PUBLISHED` (Tier A from the component record, Tier B
+  with `verify` otherwise). Nothing publishes silently: a CONFIRM stays blocking (`D-CONFIRM`) until the
+  user adopts the value or enters their own. Mixture mode is unchanged — measurements stay manual.
+  Seeded solutions show their strength (`Sodium hydroxide 50 % (aqueous)`), with `M.effectiveStrength`
+  per component and §3.1/§3.2 switching by mode. Self rules live in `D.GATE_SELF_RULES` /
+  `gateMatrix().selfRules`; `D.GATE_RULES.length` stays 26.
+- **First run.** An untouched default shows a neutral **NOT STARTED** banner and a Start card
+  (Single chemical / Mixture of chemicals). `M.validity.started` is presentation-only; the verdict
+  stays `UNDETERMINED` and export stays blocked.
+- **Six-step spine.** Composition → Use & Place → Measurements → Identity → Review → Export, with live
+  completion counts and free navigation. Matrix, group matrix and Guide live under **Reference**.
+  Existing view ids (`builder`, `sections`, `explain`, …) keep working as deep links.
+- **Required-input tray.** A fixed, collapsible tray (state remembered) lists only active missing
+  items, grouped by step, with plain labels and [Enter] jumps to the real field. In substance mode it
+  shrinks because published data is CONFIRM.
+- **Plain language.** Cannot proceed / Information missing / Allowed with controls / Ready, with the
+  internal codes kept in tooltips, the audit PDF and the confidence record. Findings read
+  title → what happens → what to do, with `ruleId · standard · basis` behind a Source disclosure.
+- **Blocked screen.** One sentence naming the main blocker, **Fix these first** (max 3, inline inputs),
+  **Then these** (collapsed), **What changed**, then full check detail behind a disclosure.
+- **Export blockers.** The three reasons are listed separately (information missing, validation,
+  legal SDS duty), each expandable with [Fix] jumps.
+- **Matrix honesty.** Blend-only by default, per-rule `≥ 0.1 %` thresholds shown, and the standing note
+  that no rule does not mean safe. Known-group pairs with no rule set `screeningOnly`/`noRulePairs`
+  in the confidence record.
+- **Form-adapted labels.** Density is Bulk density (kg/m³) for powder, Density (g/cm³) for solid and
+  Relative density (water = 1) otherwise; pH gains "(aqueous solution)" for a solid aqueous product.
+- **Editing safety.** Undo (8-second toast) for component removal/clearing, a header autosave indicator
+  (`Saved · HH:MM` / `Saving…`), and a confirmation before a percentage edit invalidates an entered
+  measured flash point. `S.blendException` is legacy state only and is no longer surfaced in the UI.

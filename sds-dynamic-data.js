@@ -416,9 +416,24 @@
     { id: 'DYN17', title: 'EUH210 on a substance', short: 'Mixture-only statement detected on a substance' },
     { id: 'DYN18', title: 'More than six label P-statements', short: 'No recorded label-selection rationale' },
     { id: 'DYN19', title: '"No data" for a non-applicable property', short: 'Use "not applicable" for physically impossible properties' },
-    { id: 'DYN20', title: 'Documented incompatibility not written into §10', short: 'A seeded pair is missing from the reactivity text' },
-    { id: 'DYN21', title: 'Blend feasibility at the stated percentages', short: 'A prohibited combination above its standard threshold' },
-    { id: 'DYN22', title: 'Exceptional blend protocol completeness', short: 'Protocol, reason, controls or authorisation missing' }
+    { id: 'DYN20', title: 'Gate A finding not written into §10', short: 'A fixed-matrix finding is missing from the reactivity text' },
+    { id: 'DYN21', title: 'Validity gate precondition', short: 'The five-gate verdict must allow authoring and export' },
+    { id: 'DYN22', title: 'Validity-gate override rejected', short: 'An exceptional protocol cannot override BLOCKED or UNDETERMINED' },
+    { id: 'VG1', title: 'Four-state verdict only', short: 'BLOCKED / CONDITIONAL / VIABLE / UNDETERMINED with five gate records' },
+    { id: 'VG2', title: 'Verdict precedence', short: 'BLOCKED > UNDETERMINED > CONDITIONAL > VIABLE' },
+    { id: 'VG3', title: 'UNDETERMINED never collapses into VIABLE', short: 'Missing gate data must block authoring' },
+    { id: 'VG4', title: 'Fixed group x group matrix only', short: 'No pair-enumeration lookup' },
+    { id: 'VG5', title: 'Documented rule basis for every finding', short: 'Each chemical finding names R01-R26 and its basis' },
+    { id: 'VG6', title: 'Confidence record on every verdict', short: 'Gates run, data tiers and missing data are recorded' },
+    { id: 'VG7', title: 'Gate A depends on reactive groups, not toxicology', short: 'Health classes never change the chemistry findings' },
+    { id: 'VG8', title: 'Unknown miscibility stays UNDETERMINED', short: 'Gate B cannot assume compatibility' },
+    { id: 'VG9', title: 'Stabiliser trace reporting', short: 'H2O2 ammonium nitrate at 0.006 % is reported below 0.1 %' },
+    { id: 'VG10', title: 'Gate D reruns on region/use without altering toxicology', short: 'Region and use changes never change H codes' },
+    { id: 'VG11', title: 'US HCS 2024 trade-secret bands', short: 'Gate E checks the prescribed band ladder' },
+    { id: 'VG12', title: 'Glove breakthrough is manual and mandatory', short: 'The mixture breakthrough time is never auto-filled' },
+    { id: 'VG13', title: 'Hard authoring/export precondition', short: 'BLOCKED and UNDETERMINED block every PDF path' },
+    { id: 'VG14', title: 'Unlisted component without a group is Tier C', short: 'An undeclared group forces UNDETERMINED' },
+    { id: 'VG15', title: 'A1 behaviours preserved', short: 'Legal gate, first aid, measured FP, Tier C and compare view' }
   ];
 
   /* ---------- acceptance fixtures ---------- */
