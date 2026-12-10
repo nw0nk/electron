@@ -509,6 +509,24 @@
     /* PART 6 STEP 11 — inline stale-flash warning next to the composition. */
     var fw = $('#flashStaleWarn');
     if (fw) fw.classList.toggle('hidden', !(M.physical && M.physical.staleFlash));
+    /* Flow fix — Step 1 asks the product name first: paint the (possibly
+       auto-suggested) trade name and the Single/Mixture selector state. */
+    var tn = $('#step1TradeName');
+    if (tn && document.activeElement !== tn) tn.value = (S.fields && S.fields.tradeName) || '';
+    $$('.type-seg [data-producttype]').forEach(function (b) {
+      var on = b.getAttribute('data-producttype') === S.productType;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-checked', on ? 'true' : 'false');
+    });
+  }
+  function focusComposerPicker() {
+    setTimeout(function () {
+      var sc = document.getElementById('composerCard');
+      if (sc && sc.scrollIntoView) sc.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      var el = $('#addComp');
+      if (el && el.tomselect && el.tomselect.focus) { try { el.tomselect.focus(); } catch (e) { el.focus(); } }
+      else if (el) el.focus();
+    }, 60);
   }
   function initPicker() {
     var el = $('#addComp'); if (!el) return;
@@ -1710,7 +1728,7 @@
        reachable read-only so the diff is visible exactly when it is needed. */
     if (name === 'sections' && M && M.validity && D.validityExportAllowed && !D.validityExportAllowed(M).allowed) {
       toast('Locked by the validity gate: ' + D.validityExportAllowed(M).reason + ' Compare & Explain stays available.', 'bad');
-      name = 'builder';
+      name = 'validation';
       var card = document.getElementById('validityCard');
       if (card && card.scrollIntoView) setTimeout(function () { card.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 30);
     }
@@ -1739,6 +1757,7 @@
     if (name === 'identity') renderIdentity();
     if (name === 'export') renderExport();
     updateSpine();
+    renderStepBar();
   }
   function jumpToSection(no) {
     setView('sections', true);
@@ -1936,7 +1955,7 @@
     if (!V) recompute({});
     var vexp = D.validityExportAllowed ? D.validityExportAllowed(M) : { allowed: false, reason: 'The validity gate is not available.' };
     if (!vexp.allowed) {
-      setView('builder');
+      setView('validation');
       var vcard = document.getElementById('validityCard');
       if (vcard && vcard.scrollIntoView) vcard.scrollIntoView({ behavior: 'smooth', block: 'start' });
       toast('Export blocked by the validity gate: ' + vexp.reason, 'bad');
@@ -2117,7 +2136,8 @@
     if (!M || !M.validity) return out;
     var v = M.validity;
     var sumClosed = Math.abs(M.sum - 100) <= 0.5 || M.balanceKnown;
-    out[1] = { done: (M.comps.length ? 1 : 0) + (sumClosed ? 1 : 0), total: 2 };
+    var tradeOK = filledVal(S.fields.tradeName) && !/^untitled mixture$/i.test(String(S.fields.tradeName || '').trim());
+    out[1] = { done: (M.comps.length ? 1 : 0) + (sumClosed ? 1 : 0) + (tradeOK ? 1 : 0), total: 3 };
     var bandOK = (M.storage && M.storage.ambientOK) || filledVal((S.fields || {}).controlledArrangement);
     out[2] = { done: (S.region ? 1 : 0) + (S.user ? 1 : 0) + (S.packaging ? 1 : 0) + (bandOK ? 1 : 0), total: 4 };
     var subC = {};
@@ -2160,6 +2180,39 @@
       var cc = comp[n];
       if (cnt && cc) cnt.textContent = cc.done + '/' + cc.total;
     });
+  }
+
+  /* Flow fix — sticky bottom bar: Back · position · Continue / Generate report.
+     Continue never traps (steps stay freely navigable); at Step 6, once the
+     gate allows export, the primary action becomes the report itself. */
+  function renderStepBar() {
+    var bar = $('#stepBar'), txt = $('#stepBarText'), back = $('#stepBarBack'), next = $('#stepBarNext');
+    if (!bar || !txt || !back || !next) return;
+    var n = VIEW_STEP[CUR_VIEW] || 1;
+    var comp = stepCompletion();
+    var left = 0;
+    STEPS.forEach(function (s) { var c = comp[s.n]; if (c) left += Math.max(0, c.total - c.done); });
+    var exp = (M && D.validityExportAllowed) ? D.validityExportAllowed(M) : { allowed: false };
+    var notStarted = !M || M.started === false;
+    if (notStarted) txt.textContent = 'Not started — name your product, then add your first chemical';
+    else if (n >= 6) txt.textContent = exp.allowed ? 'Ready — choose a format above to generate the report' : ('Export · ' + left + ' required item' + (left === 1 ? '' : 's') + ' left — see the blockers above');
+    else if (exp.allowed && n === 5) txt.textContent = 'All checks pass — continue to generate the report';
+    else txt.textContent = 'Step ' + n + ' of 6 · ' + left + ' required item' + (left === 1 ? '' : 's') + ' left';
+    back.disabled = n <= 1;
+    back.title = n <= 1 ? 'First step' : 'Back to ' + STEPS[n - 2].label;
+    if (n >= 6) next.textContent = exp.allowed ? 'Generate report ↑' : 'See what blocks export';
+    else next.textContent = 'Continue: ' + STEPS[n].label + ' →';
+    next.title = n >= 6 ? 'Report formats are at the top of this step' : 'Next step (you can jump around freely)';
+  }
+  function stepBarNext() {
+    var n = VIEW_STEP[CUR_VIEW] || 1;
+    if (!M || M.started === false) { setStep(1); focusComposerPicker(); return; }
+    if (n >= 6) {
+      var host = document.getElementById('exportBody');
+      if (host && host.scrollIntoView) host.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+    setStep(n + 1);
   }
 
   /* Jump to the real input for a field: the Measurements or Identity panel
@@ -2395,6 +2448,7 @@
     renderExport();
     renderTray();
     updateSpine();
+    renderStepBar();
   }
 
   /* ---------------- events ---------------- */
@@ -2408,6 +2462,10 @@
     if (trayTog) trayTog.addEventListener('click', function () { setTrayCollapsed(false); });
     var trayCol = $('#trayCollapse');
     if (trayCol) trayCol.addEventListener('click', function () { setTrayCollapsed(true); });
+    var sbBack = $('#stepBarBack');
+    if (sbBack) sbBack.addEventListener('click', function () { var n = VIEW_STEP[CUR_VIEW] || 1; if (n > 1) setStep(n - 1); });
+    var sbNext = $('#stepBarNext');
+    if (sbNext) sbNext.addEventListener('click', stepBarNext);
     var reset = $('#btnReset'); if (reset) reset.addEventListener('click', resetState);
     var theme = $('#btnTheme'); if (theme) theme.addEventListener('click', toggleTheme);
     var norm = $('#normaliseBtn'); if (norm) norm.addEventListener('click', normaliseBlend);
@@ -2455,7 +2513,20 @@
       logAudit('start-path', { field: 'productType', after: S.productType, note: 'Start card: path chosen, composition empty' });
       recompute({});
       setView('builder');
+      focusComposerPicker();
       toast(S.productType === 'substance' ? 'Single-chemical path — add your one component.' : 'Mixture path — add your components.', 'ok');
+      return;
+    }
+    /* Flow fix — Step 1 type selector (Single chemical / Mixture). */
+    var ptype = t.closest ? t.closest('[data-producttype]') : null;
+    if (ptype) {
+      var pv = ptype.getAttribute('data-producttype');
+      if (pv !== S.productType) {
+        S.productType = pv;
+        S.lastChanged = 'productType';
+        logAudit('control', { field: 'productType', after: pv });
+        recompute({ upstream: true, control: 'productType', impact: D.IMPACT.productType || 8, note: 'Product type: ' + pv });
+      }
       return;
     }
     var view = t.closest ? t.closest('[data-view]') : null;
@@ -2475,7 +2546,7 @@
     if (go) { setView(go.getAttribute('data-goview')); return; }
     var bg = t.closest ? t.closest('[data-blendgoto]') : null;
     if (bg) {
-      setView('builder');
+      setView('validation');
       var card = document.getElementById('validityCard');
       if (card && card.scrollIntoView) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
       return;

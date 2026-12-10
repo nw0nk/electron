@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/css/tom-select.min.css">
 <link rel="stylesheet" href="sds-theme.css?v=2026c">
-<link rel="stylesheet" href="sds-dynamic.css?v=2026r">
+<link rel="stylesheet" href="sds-dynamic.css?v=2026s">
 <script>
 /* Apply the saved or system theme before first paint to avoid a flash. */
 (function () {
@@ -41,8 +41,6 @@
         <span id="factStatus">Draft: —</span>
       </div>
       <div class="hero-actions">
-        <button class="btn btn-primary" id="btnExportClean" type="button" data-export="clean">Download clean SDS (PDF)</button>
-        <button class="btn" id="btnExportAudit" type="button" data-export="audit">Audit report (PDF)</button>
         <button class="btn btn-ghost" id="btnReset" type="button">Reset demo</button>
       </div>
     </div>
@@ -106,18 +104,9 @@
       </aside>
 
       <main>
-        <div class="gate-banner" id="gateBanner" role="status" aria-live="polite"></div>
         <div class="validity-banner" id="validityBanner" role="status" aria-live="polite"></div>
-        <section class="dcard" id="validityCard">
-          <div class="dcard-head">
-            <h3>Validity gate · five gates before authoring</h3>
-            <span class="sub">A reactive chemistry · B physical compatibility · C storage/packaging · D mandatory data · E accounting</span>
-            <span class="spacer"></span>
-            <span class="pill" id="validityPill">—</span>
-          </div>
-          <div class="dcard-body" id="validityPanel"></div>
-        </section>
-        <div class="fp-box" id="fpBox"></div>
+        <div class="gate-banner" id="gateBanner" role="status" aria-live="polite"></div>
+
         <section class="dcard" id="composerCard">
           <div class="dcard-head">
             <h3>1 · Composition</h3>
@@ -127,6 +116,18 @@
             <span class="pill" id="componentCount">0 components</span>
           </div>
           <div class="dcard-body">
+            <div class="step1-identity">
+              <div class="step1-name">
+                <label for="step1TradeName">Product / trade name</label>
+                <input id="step1TradeName" data-field="tradeName" data-sec="1" type="text" placeholder="e.g. Solvent blend AE-70/30 — auto-suggested from your chemicals">
+                <span class="sub">Suggested from your chemicals below; edit it any time. This name heads the report.</span>
+              </div>
+              <div class="type-seg" role="radiogroup" aria-label="Product type">
+                <span class="type-seg-label" id="typeSegLabel">I am making</span>
+                <button type="button" data-producttype="substance" aria-labelledby="typeSegLabel">Single chemical</button>
+                <button type="button" data-producttype="mixture" aria-labelledby="typeSegLabel">Mixture of chemicals</button>
+              </div>
+            </div>
             <div class="add-wrap">
               <select id="addComp" aria-label="Add a component"></select>
               <button class="btn" id="btnAddCustom" type="button">Add unlisted component</button>
@@ -152,6 +153,7 @@
               <span class="hint" id="balanceHint">If Σ is outside 100 ± 0.5, the gap must be declared.</span>
             </div>
             <div class="note-box warn hidden" id="flashStaleWarn">Flash point belongs to the previous composition and will be cleared. Re-enter the measured flash point for this composition.</div>
+            <details class="demo-details"><summary>Load an example blend</summary>
             <div class="demo-row">
               <button class="btn-xs" data-demo="ae" type="button">Acetone 70 / ethanol 30</button>
               <button class="btn-xs" data-demo="aem" type="button">+ Methanol 2 %</button>
@@ -164,52 +166,18 @@
               <button class="btn-xs" data-demo="water" type="button">Water 100 %</button>
               <button class="btn-xs" data-demo="mek" type="button">MEK 100 %</button>
               <button class="btn-xs" data-demo="mek-water" type="button">MEK 70 / water 30</button>
-            </div>
+            </div></details>
           </div>
         </section>
 
-        <section class="dcard" id="blendCard">
-          <div class="dcard-head">
-            <h3>2 · Validity gate</h3>
-            <span class="sub">Five gates must pass before the SDS is written</span>
-            <span class="spacer"></span>
-            <span class="pill" id="blendPill">—</span>
-          </div>
-          <div class="dcard-body" id="blendPanel"></div>
-        </section>
 
-        <section class="dcard" id="labelCard">
-          <div class="dcard-head">
-            <h3>3 · Classification and label</h3>
-            <span class="sub">Derived from composition, SCL bands, ATE and measured physical data</span>
-            <span class="spacer"></span>
-            <span class="state-legend">
-              <span class="chip-state auto" title="Locked. Derived by the engine.">AUTO · locked</span>
-              <span class="chip-state confirm" title="Editable suggestion. Requires review.">SUGGESTED · confirm</span>
-            </span>
-          </div>
-          <div class="dcard-body" id="classificationPanel"></div>
-        </section>
 
-        <section class="dcard" id="contextCard">
-          <div class="dcard-head">
-            <h3>4 · Storage, reactivity and export gate</h3>
-            <span class="sub">The same composition, read through §7, §10 and the validation rules</span>
-            <span class="spacer"></span>
-            <button class="btn-ghost btn-sm" id="btnOpenVal" type="button">Open validation</button>
-          </div>
-          <div class="dcard-body" id="contextPanel"></div>
-        </section>
 
-        <section class="dcard" id="ledgerCard">
-          <div class="dcard-head">
-            <h3>5 · Section automation ledger</h3>
-            <span class="sub">What is locked, what needs a person, and where it goes next</span>
-            <span class="spacer"></span>
-            <span class="hint">Click a row to open the section.</span>
-          </div>
-          <div class="dcard-body" id="ledgerPanel"></div>
-        </section>
+
+
+
+
+        <div class="fp-box" id="fpBox"></div>
       </main>
     </div>
   </div>
@@ -273,6 +241,45 @@
       <span class="hint">Compare &amp; Explain stays available even when blocked — read-only. The authored Sections unlock with export.</span>
     </div>
     <div class="export-gate" id="exportGate"></div>
+<section class="dcard" id="validityCard">
+          <div class="dcard-head">
+            <h3>Validity gate · five gates before authoring</h3>
+            <span class="sub">Reactive chemistry (A) · Will it mix? (B) · Storage &amp; container (C) · Required information (D) · Percentages add up (E)</span>
+            <span class="spacer"></span>
+            <span class="pill" id="validityPill">—</span>
+          </div>
+          <div class="dcard-body" id="validityPanel"></div>
+        </section>
+    <section class="dcard" id="labelCard">
+          <div class="dcard-head">
+            <h3>Classification and label</h3>
+            <span class="sub">Derived from composition, SCL bands, ATE and measured physical data</span>
+            <span class="spacer"></span>
+            <span class="state-legend">
+              <span class="chip-state auto" title="Locked. Derived by the engine.">AUTO · locked</span>
+              <span class="chip-state confirm" title="Editable suggestion. Requires review.">SUGGESTED · confirm</span>
+            </span>
+          </div>
+          <div class="dcard-body" id="classificationPanel"></div>
+        </section>
+    <section class="dcard" id="contextCard">
+          <div class="dcard-head">
+            <h3>Storage, reactivity and export gate</h3>
+            <span class="sub">The same composition, read through §7, §10 and the validation rules</span>
+            <span class="spacer"></span>
+            <button class="btn-ghost btn-sm" id="btnOpenVal" type="button">Open validation</button>
+          </div>
+          <div class="dcard-body" id="contextPanel"></div>
+        </section>
+    <section class="dcard" id="ledgerCard">
+          <div class="dcard-head">
+            <h3>Section automation ledger</h3>
+            <span class="sub">What is locked, what needs a person, and where it goes next</span>
+            <span class="spacer"></span>
+            <span class="hint">Click a row to open the section.</span>
+          </div>
+          <div class="dcard-body" id="ledgerPanel"></div>
+        </section>
     <div class="val-summary" id="valSummary"></div>
     <div class="dcard">
       <div class="dcard-head"><h3>DYN rule set</h3><span class="sub">Every failure blocks export; warnings require a recorded decision.</span></div>
@@ -626,6 +633,12 @@
   </form>
 </dialog>
 
+<div class="step-bar" id="stepBar" aria-label="Step navigation">
+  <button class="btn btn-sm" id="stepBarBack" type="button">← Back</button>
+  <span class="step-bar-text" id="stepBarText">Step 1 of 6</span>
+  <button class="btn btn-primary btn-sm" id="stepBarNext" type="button">Continue</button>
+</div>
+
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <!-- PART 6 STEP 4 — persistent required-input tray -->
@@ -641,14 +654,14 @@
 
 <script src="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/js/tom-select.complete.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
-<script src="sds-dynamic-data.js?v=2026ab"></script>
-<script src="sds-dynamic-components.js?v=2026ab"></script>
-<script src="sds-dynamic-engine.js?v=2026ab"></script>
-<script src="sds-dynamic-a1.js?v=2026ab"></script>
-<script src="sds-dynamic-gate.js?v=2026ab"></script>
-<script src="sds-dynamic-sections1.js?v=2026ab"></script>
-<script src="sds-dynamic-sections2.js?v=2026ab"></script>
-<script src="sds-dynamic-ui.js?v=2026ab"></script>
+<script src="sds-dynamic-data.js?v=2026ac"></script>
+<script src="sds-dynamic-components.js?v=2026ac"></script>
+<script src="sds-dynamic-engine.js?v=2026ac"></script>
+<script src="sds-dynamic-a1.js?v=2026ac"></script>
+<script src="sds-dynamic-gate.js?v=2026ac"></script>
+<script src="sds-dynamic-sections1.js?v=2026ac"></script>
+<script src="sds-dynamic-sections2.js?v=2026ac"></script>
+<script src="sds-dynamic-ui.js?v=2026ac"></script>
 <script src="sds-dynamic-logo.js?v=2026x"></script>
 <script src="sds-dynamic-pdf.js?v=2026y"></script>
 </body>

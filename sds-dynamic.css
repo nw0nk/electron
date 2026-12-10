@@ -731,3 +731,39 @@ html[data-theme="dark"] .theme-toggle .icon-moon{display:none}
 .nav-btn.locked-view{opacity:.5;text-decoration:line-through}
 @media (max-width:1100px){.gate-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:680px){.gate-grid{grid-template-columns:1fr}.validity-banner{flex-direction:column;align-items:flex-start}}
+
+/* ==========================================================================
+   Part 6 flow fix — chemical first, report last (interface only).
+   Compact hero, sticky spine, Step 1 identity row, sticky step bar,
+   rail below the composition on narrow screens, tray as bottom sheet.
+   ========================================================================== */
+.hero{padding:14px 20px 12px}
+.hero h1{font-size:24px;line-height:1.25;margin:6px 0 4px}
+.hero h1 span{font-size:13px}
+.hero .facts{margin:6px 0 0}
+.hero-actions{margin-top:8px}
+.navbar{position:sticky;top:0;z-index:35;background:var(--surface);border-bottom:1px solid var(--border-subtle)}
+.dyn-wrap{padding-bottom:104px}
+.step1-identity{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-end;margin-bottom:12px;border:1px solid var(--border-subtle);border-radius:6px;padding:10px 12px;background:var(--surface-sunken)}
+.step1-name{display:flex;flex-direction:column;gap:3px;flex:1 1 320px;min-width:240px}
+.step1-name label{font-weight:600;font-size:12px}
+.step1-name input{border:1px solid var(--border-subtle);border-radius:4px;padding:7px 9px;background:var(--surface);color:inherit;font:inherit;font-size:13px}
+.step1-name .sub{font-size:10.5px;color:var(--text-secondary)}
+.type-seg{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.type-seg-label{font-size:11px;color:var(--text-secondary);font-weight:600}
+.type-seg button{border:1px solid var(--border-subtle);background:var(--surface);color:inherit;border-radius:5px;padding:7px 11px;font-size:12px;cursor:pointer}
+.type-seg button.active{background:var(--accent,#175CD3);border-color:var(--accent,#175CD3);color:#fff;font-weight:600}
+.demo-details{margin-top:10px}
+.demo-details summary{cursor:pointer;font-size:11.5px;color:var(--text-secondary)}
+.step-bar{position:fixed;left:50%;transform:translateX(-50%);bottom:14px;z-index:55;display:flex;align-items:center;gap:12px;background:var(--surface);border:1px solid var(--border-subtle);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.18);padding:8px 12px;max-width:calc(100vw - 24px)}
+.step-bar-text{font-size:12px;color:var(--text-secondary);white-space:nowrap}
+.step-bar .btn-primary{white-space:nowrap}
+@media (max-width:980px){
+  #view-builder .dyn-grid{grid-template-columns:1fr}
+  #view-builder main{order:-1}
+  #view-builder .rail{order:2}
+}
+@media (max-width:1100px){
+  .req-tray{top:auto;bottom:82px;max-height:44vh;width:min(340px,calc(100vw - 24px))}
+  .tray-toggle{top:auto;bottom:82px}
+}

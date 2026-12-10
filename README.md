@@ -145,7 +145,11 @@ five-check panel, banner, useful blocked screen, reactive-group inspector and co
   stays `UNDETERMINED` and export stays blocked.
 - **Six-step spine.** Composition → Use & Place → Measurements → Identity → Review → Export, with live
   completion counts and free navigation. Matrix, group matrix and Guide live under **Reference**.
-  Existing view ids (`builder`, `sections`, `explain`, …) keep working as deep links.
+  Existing view ids (`builder`, `sections`, `explain`, …) keep working as deep links. Step 1 opens by
+  asking the product/trade name (auto-suggested from the blend, editable) and Single/Mixture, with the
+  chemical picker autofocused at the top of the step; the settings rail sits below the composition on
+  narrow screens, and a sticky bottom bar (Back · Step n of 6 · Continue, becoming **Generate report**
+  at Export) carries the user to the report. Full gate detail lives in Review (Step 5), not above the picker.
 - **Required-input tray.** A fixed, collapsible tray (state remembered) lists only active missing
   items, grouped by step, with plain labels and [Enter] jumps to the real field. In substance mode it
   shrinks because published data is CONFIRM.
