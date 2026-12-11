@@ -588,6 +588,9 @@
     if (S.components.some(function (r) { return r.id === id; })) { toast('That component is already in the blend', 'bad'); return; }
     var remaining = Math.max(0, 100 - M.sum);
     var pct = remaining > 0 ? Math.min(10, Math.round(remaining * 100) / 100) : 10;
+    /* Single-chemical path: the first (only) chemical enters at 100%, so the
+       product is a substance from the start — no editable percentage meter. */
+    if (S.productType === 'substance' && S.components.length === 0) pct = 100;
     S.components.push({ id: id, pct: pct, lo: '', hi: '', mode: 'exact' });
     var c = D.compById(id, S.custom);
     logAudit('component-add', { field: 'components', after: (c ? c.name : id) + ' at ' + pct + ' %' });
@@ -1918,6 +1921,7 @@
     if (fd.get('addToBlend')) {
       var remaining = Math.max(0, 100 - M.sum);
       var pct = remaining > 0 ? Math.min(10, Math.round(remaining * 100) / 100) : 10;
+      if (S.productType === 'substance' && S.components.length === 0) pct = 100;
       S.components.push({ id: comp.id, pct: pct, lo: '', hi: '', mode: 'exact' });
     }
     form.reset();
@@ -2747,6 +2751,11 @@
       var pv = ptype.getAttribute('data-producttype');
       if (pv !== S.productType) {
         S.productType = pv;
+        /* Switching to Single chemical with exactly one row snaps it to an
+           exact 100% (substance mode); switching back leaves percentages. */
+        if (pv === 'substance' && S.components.length === 1) {
+          S.components[0].pct = 100; S.components[0].mode = 'exact';
+        }
         S.lastChanged = 'productType';
         logAudit('control', { field: 'productType', after: pv });
         recompute({ upstream: true, control: 'productType', impact: D.IMPACT.productType || 8, note: 'Product type: ' + pv });
@@ -2791,6 +2800,11 @@
         var c = D.compById(row.id, S.custom);
         UNDO_SNAP = snapshotComponents();
         S.components.splice(ix, 1);
+        /* Removing down to one row on the Single-chemical path snaps the
+           survivor to an exact 100% (undo restores the prior rows). */
+        if (S.productType === 'substance' && S.components.length === 1) {
+          S.components[0].pct = 100; S.components[0].mode = 'exact';
+        }
         logAudit('component-remove', { field: 'components', before: c ? c.name : row.id, after: 'removed' });
         recompute({ upstream: true, control: 'components', impact: 12, note: 'Component removed' });
         offerUndo((c ? c.name : row.id) + ' removed');
