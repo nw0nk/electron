@@ -131,8 +131,8 @@ name,cas,ec,index,pct_min,pct_max,pct_basis,flash_c,flash_method,bp_c,ph,ph_temp
 ## Current baseline
 
 - First-aid rule set `A1-FA-2026.1`, effective 2026-12-09.
-- 45 dynamic test-bench checks passing (14 engine fixtures, 12 A1 acceptance checks and 19
-  VG-A1 to VG-A19 acceptance checks); the validation record has 38 rules (REQ, DYN1-DYN22 and
+- 49 dynamic test-bench checks passing (14 engine fixtures, 12 A1 acceptance checks and 23
+  VG-A1 to VG-A23 acceptance checks); headless runner `node scripts/verify.js`; the validation record has 38 rules (REQ, DYN1-DYN22 and
   VG1-VG15); A1 acceptance 12/12; FIX 15 PASS / 1 BLOCKED / 0 FAIL.
 - Single-substance path (Part 6): `M.mode`, self-hazard rules S01-S05 in `D.GATE_SELF_RULES`
   (never in `D.GATE_RULES`, which stays 26), `D.PUBLISHED` Tier A/B values, and §3.1/§3.2 switching.

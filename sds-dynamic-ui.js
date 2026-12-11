@@ -224,6 +224,33 @@
       '<input id="ctrl-' + key + '" data-ctrl="' + key + '" type="number" min="' + min + '" max="' + max + '" step="' + step + '" value="' + esc(S[key] == null ? '' : S[key]) + '">' +
       (sub ? '<span class="sub">' + esc(sub) + '</span>' : '') + '</div>';
   }
+  /* Audit P1 — Step 2 (Use & Place) controls, formerly rail groups on the
+     builder view. Same data-ctrl delegation; single instance, no dup ids. */
+  function step2ControlsHtml() {
+    var html = '';
+    html += '<div class="rail-group"><h4>Use and packaging</h4>';
+    html += ctrlSelect('user', 'Intended user', [['industrial', 'Industrial'], ['professional', 'Professional'], ['consumer', 'Consumer']], 'Consumer use adds EUH210 and P102 where applicable.');
+    html += '<div class="ctrl"><label for="ctrl-packSize">Pack size ' + impactBadge('packSize') + '</label><div class="ctrl-row">' +
+      '<input id="ctrl-packSize" data-ctrl="packSize" type="number" min="0" step="0.01" value="' + esc(S.packSize) + '">' +
+      '<select data-ctrl="packUnit" aria-label="Pack unit">' + opts([['L', 'L'], ['kg', 'kg']], S.packUnit) + '</select></div>' +
+      '<span class="sub">≤ 125 mL triggers the reduced-labelling path in FR/DE/ES.</span></div>';
+    html += ctrlSelect('packaging', 'Packaging material', Object.keys(D.PACKAGING).map(function (k) { return [k, D.PACKAGING[k].label]; }), 'Checked against no-metal, no-aluminium and oxidiser constraints.');
+    html += '</div>';
+    html += '<div class="rail-group"><h4>Storage and environment</h4>';
+    html += ctrlSelect('storageRegime', 'Storage regime', [['ambient', 'Ambient warehouse'], ['controlled', 'Controlled 15–25 °C'], ['cold', 'Cold room 2–8 °C'], ['warehouse', 'Unheated warehouse 5–30 °C']], 'Sets the site ambient range; the derived band is the component intersection.');
+    html += '<div class="ctrl"><label>Site ambient range ' + impactBadge('ambient') + '</label><div class="two">' +
+      '<input data-ctrl="ambientMin" type="number" step="0.1" aria-label="Ambient minimum °C" value="' + esc(S.ambientMin) + '">' +
+      '<input data-ctrl="ambientMax" type="number" step="0.1" aria-label="Ambient maximum °C" value="' + esc(S.ambientMax) + '"></div>' +
+      '<span class="sub">Minimum and maximum °C. An excursion becomes a required arrangement.</span></div>';
+    /* Audit P1 — venting had no UI control at all (Gate C checks it). */
+    html += ctrlSelect('venting', 'Container closure', [['vented', 'Vented closure'], ['sealed', 'Sealed container']], 'Components that can generate pressure need a vented closure; sealed conflicts block (Gate C).');
+    html += '</div>';
+    return html;
+  }
+  function renderStep2Controls() {
+    var host = $('#step2ControlsBody'); if (!host) return;
+    host.innerHTML = step2ControlsHtml();
+  }
   function renderRail() {
     var wrap = $('#railGroups'); if (!wrap) return;
     var regionList = D.REGION_ORDER.map(function (k) { return [k, D.REGIONS[k].label + ' — ' + D.REGIONS[k].lang]; });
@@ -240,22 +267,7 @@
     html += ctrlSelect('balance', 'Nature of the balance', [['unknown', 'Unknown — blocks export'], ['water', 'Water'], ['inert', 'Inert carrier'], ['organic', 'Non-hazardous organic']], 'A gap in the percentage total must be declared.');
     html += '</div>';
 
-    html += '<div class="rail-group"><h4>Use and packaging</h4>';
-    html += ctrlSelect('user', 'Intended user', [['industrial', 'Industrial'], ['professional', 'Professional'], ['consumer', 'Consumer']], 'Consumer use adds EUH210 and P102 where applicable.');
-    html += '<div class="ctrl"><label for="ctrl-packSize">Pack size ' + impactBadge('packSize') + '</label><div class="ctrl-row">' +
-      '<input id="ctrl-packSize" data-ctrl="packSize" type="number" min="0" step="0.01" value="' + esc(S.packSize) + '">' +
-      '<select data-ctrl="packUnit" aria-label="Pack unit">' + opts([['L', 'L'], ['kg', 'kg']], S.packUnit) + '</select></div>' +
-      '<span class="sub">≤ 125 mL triggers the reduced-labelling path in FR/DE/ES.</span></div>';
-    html += ctrlSelect('packaging', 'Packaging material', Object.keys(D.PACKAGING).map(function (k) { return [k, D.PACKAGING[k].label]; }), 'Checked against no-metal, no-aluminium and oxidiser constraints.');
-    html += '</div>';
-
-    html += '<div class="rail-group"><h4>Storage and environment</h4>';
-    html += ctrlSelect('storageRegime', 'Storage regime', [['ambient', 'Ambient warehouse'], ['controlled', 'Controlled 15–25 °C'], ['cold', 'Cold room 2–8 °C'], ['warehouse', 'Unheated warehouse 5–30 °C']], 'Sets the site ambient range; the derived band is the component intersection.');
-    html += '<div class="ctrl"><label>Site ambient range ' + impactBadge('ambient') + '</label><div class="two">' +
-      '<input data-ctrl="ambientMin" type="number" step="0.1" aria-label="Ambient minimum °C" value="' + esc(S.ambientMin) + '">' +
-      '<input data-ctrl="ambientMax" type="number" step="0.1" aria-label="Ambient maximum °C" value="' + esc(S.ambientMax) + '"></div>' +
-      '<span class="sub">Minimum and maximum °C. An excursion becomes a required arrangement.</span></div>';
-    html += '</div>';
+    /* Audit P1 — Use & Place groups moved to Step 2 (step2ControlsHtml below). */
 
     html += '<div class="rail-group"><h4>REACH descriptors</h4>';
     html += '<div class="ctrl"><label>Use / process / article / release ' + impactBadge('descriptors') + '</label><div class="two">' +
@@ -396,7 +408,9 @@
     var cls = sev === 'blocked' ? 'bad' : 'warn';
     var plain = verdictPlain(sev);
     var pair = '';
-    if (f.a || f.b) {
+    if (f.self && f.a) {
+      pair = '<span class="small muted">' + esc(f.a) + (f.aPct != null ? ' ' + fmt(f.aPct, 2) + ' %' : '') + ' (itself — single substance)</span>';
+    } else if (f.a || f.b) {
       pair = '<span class="small muted">' + esc(f.a || '—') +
         (f.aPct != null ? ' ' + fmt(f.aPct, 2) + ' %' : '') + ' + ' +
         esc(f.b || '—') + (f.bPct != null ? ' ' + fmt(f.bPct, 2) + ' %' : '') + '</span>';
@@ -2428,6 +2442,7 @@
   function renderAll() {
     updateChrome();
     renderRail();
+    renderStep2Controls();
     renderComposer();
     renderBlend();
     renderClassification();

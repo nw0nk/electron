@@ -832,7 +832,7 @@
 
   /* ---------------- export entry point ---------------- */
   D.exportPdf = function (kind, S, M) {
-    if (!getJ()) return { ok: false, message: 'jsPDF is not loaded. Check the CDN connection and reload.' };
+    if (!getJ()) return { ok: false, message: 'jsPDF library is not loaded (vendor/jspdf.umd.min.js). Reload the page; if the problem persists, check that the vendor file is present next to the HTML.' };
     if (!M || !M.sections) return { ok: false, message: 'No computed record is available to export.' };
     var vexp = typeof D.validityExportAllowed === 'function' ? D.validityExportAllowed(M) : { allowed: false, reason: 'The validity gate is not loaded.' };
     if (!vexp.allowed) {

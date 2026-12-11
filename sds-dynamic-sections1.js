@@ -272,6 +272,12 @@
             if (subPub.un) rows.push('Transport: ' + subPub.un.value + (subPub.pg && subPub.pg !== '—' ? ' · PG ' + subPub.pg : '') + '.');
           }
           if (st && st.note) rows.push(st.note);
+          /* Audit P0 — a seeded solution's stabiliser is part of its §3.1
+             identity (e.g. ammonium nitrate 0.006 % in hydrogen peroxide);
+             it must not live only in the audit trace. */
+          (c.stabilisers || []).forEach(function (sz) {
+            rows.push('Stabiliser in the supplied solution: ' + sz.name + (sz.cas ? ' (CAS ' + sz.cas + ')' : '') + ' at ' + sz.pct + ' %' + (sz.role ? ' (' + sz.role + ')' : '') + '.');
+          });
           return rows.join('\n');
         })(),
       reason: 'The substance identity block for a single-chemical product. Populated from the component record; a mixture renders this section as not applicable.',
@@ -505,13 +511,18 @@
     if (M.mode === 'substance' && typeof D.gateSubstanceConfirms === 'function') {
       subGlove = D.gateSubstanceConfirms(M).filter(function (cf) { return cf.id === 'gloveBreakthrough'; })[0] || null;
     }
+    var allWaterGlove = (M.comps || []).length && (M.comps || []).every(function (x) { return x.c.id === 'water'; });
     s8.push(field({
       id: 'gloveBreakthrough', label: subGlove ? '§8.2 Glove breakthrough time' : '§8.2 Glove breakthrough time for this mixture',
+      /* Audit P1 — water itself needs no glove breakthrough datum. */
+      active: !allWaterGlove,
       state: subGlove ? 'CONFIRM' : 'REQUIRED', type: 'textarea',
       value: val(S, 'gloveBreakthrough', ''),
       placeholder: subGlove ? 'Adopt the published glove data or enter your own measured/verified record.' : 'Glove material, measured breakthrough time (min) and test standard — for this mixture, not a candidate list.',
       suggest: subGlove ? { label: 'Adopt published glove data', value: subGlove.published, tier: subGlove.tier, source: subGlove.source } : null,
-      reason: subGlove
+      reason: allWaterGlove
+        ? 'Not applicable — water itself requires no glove breakthrough datum. This is "not applicable", not missing data.'
+        : subGlove
         ? 'Single substance — supplier-published glove data applies (' + subGlove.published + '; ' + (subGlove.tier === 'A' ? 'Published / verified' : 'Public data — check it') + '). Confirm it matches your glove and use conditions. Nothing exports until you confirm.'
         : 'The component PPE table only lists candidate glove materials. A breakthrough time for the actual mixture must be measured or obtained from the glove supplier; the engine must not auto-fill it. Gate D blocks authoring until this is recorded.',
       source: subGlove ? 'Supplier SDS §8.2 (published glove record)' : 'Measured permeation data / glove supplier',

@@ -117,13 +117,15 @@ declared group is Tier C and forces `UNDETERMINED`; it is never defaulted to ine
 for the mixture is a manual field and is never auto-filled. Gate D re-runs when the region or use changes
 but cannot alter the toxicology fingerprint.
 
-Validation is visible in the **Review** step as VG1-VG15, with 19 acceptance tests (VG-A1 to
-VG-A19); the same checks are exposed as `D.gateValidate(M)`, `D.gateAcceptance()` and `D.gateMatrix()`.
+Validation is visible in the **Review** step as VG1-VG15, with 23 acceptance tests (VG-A1 to
+VG-A23); the same checks are exposed as `D.gateValidate(M)`, `D.gateAcceptance()` and `D.gateMatrix()`.
 VG-A13 to VG-A18 cover the single-substance path: substance-mode detection, self-hazard screening
 (S01-S05), published-value CONFIRM fields, seeded-stabiliser acceptance and the water legal-duty case.
-VG-A19 proves Compare & Explain stays reachable while the authored Sections are locked.
-`D.runTests()` runs 45 checks (14 engine fixtures, 12 A1 acceptance checks, VG-A1 to VG-A19) and
-`D.validate(compute(viableAe())).passes` stays 38. The **Group × group matrix** view defaults to the
+VG-A19 proves Compare & Explain stays reachable while the authored Sections are locked; VG-A20–VG-A23
+cover the audit fixes (custom-substance flash required, exact-row-only substance mode, water glove N/A,
+§3.1 stabiliser naming).
+`D.runTests()` runs 49 checks (14 engine fixtures, 12 A1 acceptance checks, VG-A1 to VG-A23) and
+`D.validate(compute(viableAe())).passes` stays 38. Headless check: `node scripts/verify.js`. The **Group × group matrix** view defaults to the
 groups in the current product (full 23 × 23 behind a toggle), and the builder carries the live
 five-check panel, banner, useful blocked screen, reactive-group inspector and collapsible sources.
 

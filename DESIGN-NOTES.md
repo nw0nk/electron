@@ -350,7 +350,7 @@ read nor accepted as an override.
 ### 12.4 Mandatory manual fields
 
 The gate requires §1 trade identity, supplier and 24-hour emergency contact; §7.3 specific uses; §8.2
-glove breakthrough measured for the mixture (never auto-filled); §9 pH where aqueous, density and boiling
+glove breakthrough measured for the mixture (never auto-filled in mixture mode; in substance mode a published glove record is CONFIRM and still needs adoption, and a water-only product needs none); §9 pH where aqueous, density and boiling
 behaviour; §13.1 waste code (blank by default with a suggested placeholder that is not accepted as a
 value); §16 revision date and preparer; measured mixture flash point and method; and the EU UFI for an EU
 mixture. Empty or placeholder values are missing; they can never satisfy Gate D.
@@ -370,6 +370,6 @@ the active missing items, and an untouched draft presents as NOT STARTED (neutra
 VG1-VG15 validate the gate itself: four-state vocabulary, precedence, no pair table, rule traceability,
 confidence record, group-only Gate A, unknown miscibility, stabiliser trace, region/use re-run without
 toxicology change, HCS bands, manual glove field, hard export precondition, custom Tier C/UNDETERMINED and
-A1 preservation. VG-A1 to VG-A19 are the acceptance tests (VG-A13-A18 single-substance path, VG-A19
-read-only Compare & Explain while locked). `D.runTests()` includes both sets (45 checks); the Review step
-renders VG1-VG15, VG-A1 to VG-A19 and the A1 acceptance set alongside DYN1-DYN22 and REQ.
+A1 preservation. VG-A1 to VG-A23 are the acceptance tests (VG-A13-A18 single-substance path, VG-A19
+read-only Compare & Explain while locked, VG-A20-A23 audit fixes). `D.runTests()` includes both sets (49 checks); the Review step
+renders VG1-VG15, VG-A1 to VG-A23 and the A1 acceptance set alongside DYN1-DYN22 and REQ.

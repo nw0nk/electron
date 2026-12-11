@@ -370,12 +370,25 @@
       p.basis = 'Mixture data: measured flash point and initial boiling point; component values are indicative only.';
     }
     p.flash = flash; p.bp = bp;
-    p.required = M.comps.some(function (x) { return x.c.flags.flam || (x.c.flash != null && x.c.flash < 61); }) && S.productType === 'mixture';
+    var flamAny = M.comps.some(function (x) { return x.c.flags.flam || (x.c.flash != null && x.c.flash < 61); });
+    p.required = flamAny && S.productType === 'mixture';
+    /* Audit P0 — a single flammable substance with no flash value and no
+       published flash cell must still provide one manually (Gate D treats
+       it as REQUIRED, never CONFIRM, because there is nothing to adopt). */
+    if (!p.required && M.mode === 'substance' && rows.length === 1 && flash == null) {
+      var only = rows[0].c;
+      var pubF = D.PUBLISHED ? D.PUBLISHED[only.id] : null;
+      var pubFlam = !!(pubF && pubF.flash && pubF.flash.num != null && pubF.flash.num < 61);
+      if (!pubFlam && (only.flags.flam || (only.flash != null && only.flash < 61))) p.required = true;
+      if (!pubFlam && only.flags.flam) p.note = 'PENDING — this single flammable substance has no recorded flash point. Enter the measured flash point and method (Step 3); there is no published value to adopt.';
+    }
     if (flash == null) {
       p.pending = p.required;
       p.note = measuredForOther ? p.note
         : p.required
-          ? 'PENDING — a measured mixture flash point and test method are required. Component flash points are not additive and are not used to classify the mixture.'
+          ? (M.mode === 'substance'
+            ? 'PENDING — this single flammable substance has no recorded flash point. Enter the measured flash point and method (Step 3); there is no published value to adopt.'
+            : 'PENDING — a measured mixture flash point and test method are required. Component flash points are not additive and are not used to classify the mixture.')
           : 'Flash point: not applicable — no flammable component is present and the product is not combustible.';
       return p;
     }
@@ -712,7 +725,7 @@
       chem.forEach(function (f) {
         if (!f.self) return;
         out.pairs.push({
-          a: f.a, b: f.b + ' (self-hazard)',
+          a: f.a, b: f.a, self: true,
           hazard: f.title + ' — ' + f.effect,
           risk: f.verdict === 'blocked' ? 'high' : (f.verdict === 'undetermined' ? 'unknown' : 'med'),
           source: 'Rule ' + f.ruleId + ' · self-hazard screening · single substance at ' + fmt(f.aPct, 2) + ' %'
@@ -721,9 +734,11 @@
     }
     if (out.pairs.length) {
       out.empty = false;
-      var allSelf = out.pairs.every(function (p) { return /\(self-hazard\)$/.test(p.b); });
+      var allSelf = out.pairs.every(function (p) { return !!p.self; });
       out.text = (allSelf ? 'Gate A self-hazard screening findings: ' : 'Fixed group matrix findings: ') +
-        out.pairs.map(function (p) { return p.a + ' + ' + p.b + ' — ' + p.hazard + ' (' + p.source + ').'; }).join(' ');
+        out.pairs.map(function (p) {
+          return (p.self ? p.a + ' (self-hazard)' : p.a + ' + ' + p.b) + ' — ' + p.hazard + ' (' + p.source + ').';
+        }).join(' ');
     } else {
       var unknown = rows.filter(function (x) { return !groupsKnown(x.c); });
       if (unknown.length) {
@@ -771,7 +786,7 @@
        one component row at 100 % (± 0.5) and an explicit product type that is
        not 'mixture'. Forcing 'mixture' with one row is respected (the user's
        explicit override) and surfaced as a note. */
-    var singleRow = M.comps.length === 1 && Math.abs(M.comps[0].pct - 100) <= 0.5;
+    var singleRow = M.comps.length === 1 && Math.abs(M.comps[0].pct - 100) <= 0.5 && M.comps[0].mode === 'exact';
     M.mode = (singleRow && S.productType !== 'mixture') ? 'substance' : 'mixture';
     M.modeForcedMixture = !!(singleRow && S.productType === 'mixture');
     M.modeNote = M.modeForcedMixture

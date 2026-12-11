@@ -505,11 +505,15 @@
   function mandatoryFor(S, M) {
     var confirmIds = {};
     substanceConfirms(S, M).forEach(function (cf) { confirmIds[cf.id] = true; });
+    var allWater = (M.comps || []).length > 0 && (M.comps || []).every(function (x) { return x.c.id === 'water'; });
     return MANDATORY.filter(function (m) {
       if (m.eu && !isEuMixture(S)) return false;
       if (m.flash && !(M.physical && M.physical.required)) return false;
       if (m.aqueous && !isAqueous(M)) return false;
       if (m.liquid && !isLiquidForm(S)) return false;
+      /* Audit P1 — a water-only product needs no glove breakthrough datum;
+         the mandatory glove entry is not applicable to water itself. */
+      if (m.id === 'gloveBreakthrough' && allWater) return false;
       /* Substance mode: published-value fields move to the CONFIRM track
          (D-CONFIRM); they are not dropped, only re-labelled. */
       if (confirmIds[m.id]) return false;
@@ -866,6 +870,19 @@
     return st;
   }
   function compute(st) { var m = D.compute(st); if (D.buildSections) D.buildSections(m); return m; }
+  /* Audit P1 (perf) - gateValidate runs inside every D.validate call, so its
+     fixture models (and the A1 acceptance set) are computed once and reused.
+     Fixtures are deterministic; the cached models are treated read-only. */
+  var FIXTURE_CACHE = {};
+  function fixtureCompute(name, factory) {
+    if (!FIXTURE_CACHE[name]) FIXTURE_CACHE[name] = compute(factory());
+    return FIXTURE_CACHE[name];
+  }
+  var A1_CACHE = null, A1_DELTA_CACHE = null;
+  function a1Cached() {
+    if (!A1_CACHE) A1_CACHE = (typeof D.a1Acceptance === 'function') ? D.a1Acceptance() : [];
+    return A1_CACHE;
+  }
   function customComp(f) {
     var c = D.makeCustom(f);
     c.confirmed = true;
@@ -1067,6 +1084,38 @@
       ' · UNDETERMINED: sections locked ' + locksUnd.sectionsLocked + ', explain locked ' + locksUnd.explainLocked +
       ' · VIABLE: sections locked ' + locksOk.sectionsLocked + '.');
 
+    /* ---- Audit fixes (P0/P1) ---- */
+    var custFlam = customComp({ name: 'AuditSolv', formula: 'C7H16', form: 'liquid', flam: true, groups: ['G-KETONE'], storeMin: 0, storeMax: 30, density: '0.80 g/cm³', vp: 2, miscibility: 'miscible' });
+    var cfSt = subState('acetone', { custom: [custFlam] });
+    cfSt.components = [{ id: custFlam.id, pct: 100, mode: 'exact' }];
+    var cfM = compute(cfSt);
+    var a20 = cfM.mode === 'substance' && cfM.physical.required === true &&
+      cfM.validity.missing.some(function (m) { return m.field === 'flash' && m.code === 'D-MANDATORY'; }) &&
+      cfM.validity.verdict === 'undetermined';
+    push('VG-A20', 'Custom single flammable substance with no flash value: flash is REQUIRED, never silently not-applicable', a20,
+      'Mode ' + cfM.mode + ' · physical.required ' + cfM.physical.required + ' · verdict ' + cfM.validity.label +
+      ' · missing ' + cfM.validity.missing.map(function (m) { return m.field || m.code; }).join(', '));
+
+    var rangeSt = subState('acetone');
+    rangeSt.components = [{ id: 'acetone', pct: 100, lo: 60, hi: 100, mode: 'range' }];
+    var rangeM = compute(rangeSt);
+    var a21 = rangeM.mode === 'mixture';
+    push('VG-A21', 'A single range-mode row is not a substance (exact 100 % only)', a21,
+      'Mode ' + rangeM.mode + ' for one range row lo 60 / hi 100 at productType substance.');
+
+    var water2St = adoptPublished(subState('water'));
+    var water2 = compute(water2St);
+    var a22 = !water2.validity.missing.some(function (m) { return m.field === 'gloveBreakthrough'; });
+    push('VG-A22', 'Water 100 %: no glove breakthrough datum is demanded', a22,
+      'Glove missing entries: ' + water2.validity.missing.filter(function (m) { return m.field === 'gloveBreakthrough'; }).length +
+      ' · verdict ' + water2.validity.label + ' · A1 gate ' + (water2.gate ? water2.gate.status : 'missing') + '.');
+
+    var s31 = (hp.sections || []).filter(function (x) { return x.no === 3; })[0];
+    var s31f = s31 ? s31.fields.filter(function (f) { return f.id === 'substanceComposition'; })[0] : null;
+    var a23 = !!s31f && /Ammonium nitrate/.test(s31f.value) && /0\.006/.test(s31f.value);
+    push('VG-A23', 'Hydrogen peroxide §3.1 names its seeded stabiliser', a23,
+      s31f ? s31f.value.replace(/\n/g, ' · ').slice(0, 220) : '§3.1 field missing.');
+
     return out;
   };
 
@@ -1088,7 +1137,7 @@
       'Combine test: ' + combine.join(' > ') + '.',
       'Fix the precedence ladder in D.gateCombine.', 10);
 
-    var unknown = compute(D.gateFixtures.undeterminedGroup());
+    var unknown = fixtureCompute('undeterminedGroup', D.gateFixtures.undeterminedGroup);
     vg('VG3', 'UNDETERMINED never collapses into VIABLE',
       unknown.validity.verdict === 'undetermined' && !D.validityExportAllowed(unknown).allowed,
       'Undeclared reactive group: verdict ' + unknown.validity.label + ', export allowed ' + D.validityExportAllowed(unknown).allowed + '.',
@@ -1100,7 +1149,7 @@
       'PAIR_TEXT=' + !!D.PAIR_TEXT + '; BLEND_RULES=' + !!D.BLEND_RULES + '; SEED_REACT=' + !!D.SEED_REACT + '; GATE_RULES=' + D.GATE_RULES.length + '; matrix groups=' + D.GATE_GROUPS.length + '.',
       'Remove any component-pair table and route all chemistry through R01-R26.', 10);
 
-    var blocked = compute(D.gateFixtures.blockedHcl());
+    var blocked = fixtureCompute('blockedHcl', D.gateFixtures.blockedHcl);
     var chemicalFindings = blocked.validity.findings.filter(function (f) { return f.gate === 'A'; });
     var traced = chemicalFindings.every(function (f) {
       return ((/^R\d\d$/.test(f.ruleId) && RULE_BY_ID[f.ruleId]) || (/^S0\d$/.test(f.ruleId) && SELF_BY_ID[f.ruleId])) &&
@@ -1135,14 +1184,14 @@
       'Gate B ' + umM.validity.gates.B.status + '; missing ' + umM.validity.gates.B.missing.map(function (m) { return m.code; }).join(', ') + '.',
       'Ask for miscibility or keep the verdict undetermined.', 10);
 
-    var h2o2 = compute(D.gateFixtures.conditionalBase());
+    var h2o2 = fixtureCompute('conditionalBase', D.gateFixtures.conditionalBase);
     var trace = h2o2.validity.gates.D.traces.filter(function (t) { return /ammonium nitrate/i.test(t.substance) && t.pct === 0.006; })[0];
     vg('VG9', 'Gate D trace check keeps the H₂O₂ stabiliser at 0.006 %, below 0.1 %',
       !!trace && trace.belowPointOne,
       trace ? trace.substance + ' at ' + trace.pct + ' % in ' + trace.component + '; below 0.1 % = ' + trace.belowPointOne + '.' : 'Trace not reported.',
       'Report stabiliser traces even below the 0.1 % display threshold.', 3);
 
-    var regA = compute(D.gateFixtures.viableAe());
+    var regA = fixtureCompute('viableAe', D.gateFixtures.viableAe);
     var usSt = D.gateFixtures.viableAe(); usSt.region = 'us'; usSt.fields.productCode = 'US-VG'; usSt.fields.ufi = '';
     var regB = compute(usSt);
     vg('VG10', 'Gate D reruns on a region/use change but never alters toxicology',
@@ -1167,7 +1216,7 @@
       glove ? '§8.2 gloveBreakthrough state ' + glove.state + '; default value "' + String(pristine.fields.gloveBreakthrough || '') + '".' : 'Field missing.',
       'Add the measured mixture glove breakthrough field; do not seed a value.', 8);
 
-    var viable = compute(D.gateFixtures.viableAe());
+    var viable = fixtureCompute('viableAe', D.gateFixtures.viableAe);
     var blockExp = D.validityExportAllowed(blocked), undExp = D.validityExportAllowed(unknown), okExp = D.validityExportAllowed(viable);
     vg('VG13', 'Hard precondition: BLOCKED/UNDETERMINED blocks every PDF export',
       !blockExp.allowed && !undExp.allowed && okExp.allowed,
@@ -1180,10 +1229,10 @@
       'Tier ' + custom.tier + '; groupsKnown ' + custom.groupsKnown + '; decidable ' + D.gateGroupsKnown(custom) + '; inferred ' + (custom.reactive || []).join(', ') + '.',
       'Never default an undeclared custom group to inert; ask for it.', 3);
 
-    var a1 = typeof D.a1Acceptance === 'function' ? D.a1Acceptance() : [];
+    var a1 = a1Cached();
     var a1ok = a1.length >= 5 && a1.every(function (t) { return t.pass; });
     var delta = null;
-    try { delta = D.a1Delta(viable); } catch (e) { delta = null; }
+    try { if (!A1_DELTA_CACHE) A1_DELTA_CACHE = D.a1Delta(viable); delta = A1_DELTA_CACHE; } catch (e) { delta = null; }
     vg('VG15', 'A1 behaviours preserved: legal gate, first aid, measured FP, Tier C, compare view',
       a1ok && delta && delta.rows.length === 16 && !!M.gate && typeof D.a1FirstAid === 'function',
       'A1 acceptance ' + a1.filter(function (t) { return t.pass; }).length + '/' + a1.length + '; compare rows ' + (delta ? delta.rows.length : 0) + '; A1 legal gate ' + (M.gate ? M.gate.status : 'missing') + '.',

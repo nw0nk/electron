@@ -8,9 +8,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/css/tom-select.min.css">
+<link rel="stylesheet" href="vendor/tom-select.min.css">
 <link rel="stylesheet" href="sds-theme.css?v=2026c">
-<link rel="stylesheet" href="sds-dynamic.css?v=2026s">
+<link rel="stylesheet" href="sds-dynamic.css?v=2026t">
 <script>
 /* Apply the saved or system theme before first paint to avoid a flash. */
 (function () {
@@ -391,6 +391,10 @@
       Selecting a region swaps the schema, legal basis, language obligation, OEL authority, waste-code system, transport columns,
       §15 block and emergency route. Denominators are computed from the schema registry, never hardcoded.
     </div>
+    <div class="dcard">
+      <div class="dcard-head"><h3>Use &amp; place</h3><span class="sub">Who uses it, how it is packed, and where it is stored</span></div>
+      <div class="dcard-body"><div class="rail-groups step2-groups" id="step2ControlsBody"></div></div>
+    </div>
     <div class="region-grid" id="regionCards"></div>
     <div class="dcard" style="margin-top:14px">
       <div class="dcard-head"><h3>Region overlay comparison</h3><span class="sub">Computed leaf-field counts</span></div>
@@ -652,16 +656,16 @@
   <div class="req-tray-body" id="trayBody"></div>
 </aside>
 
-<script src="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/js/tom-select.complete.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
-<script src="sds-dynamic-data.js?v=2026ac"></script>
-<script src="sds-dynamic-components.js?v=2026ac"></script>
-<script src="sds-dynamic-engine.js?v=2026ac"></script>
-<script src="sds-dynamic-a1.js?v=2026ac"></script>
-<script src="sds-dynamic-gate.js?v=2026ac"></script>
-<script src="sds-dynamic-sections1.js?v=2026ac"></script>
-<script src="sds-dynamic-sections2.js?v=2026ac"></script>
-<script src="sds-dynamic-ui.js?v=2026ac"></script>
+<script src="vendor/tom-select.complete.min.js"></script>
+<script src="vendor/jspdf.umd.min.js"></script>
+<script src="sds-dynamic-data.js?v=2026ad"></script>
+<script src="sds-dynamic-components.js?v=2026ad"></script>
+<script src="sds-dynamic-engine.js?v=2026ad"></script>
+<script src="sds-dynamic-a1.js?v=2026ad"></script>
+<script src="sds-dynamic-gate.js?v=2026ad"></script>
+<script src="sds-dynamic-sections1.js?v=2026ad"></script>
+<script src="sds-dynamic-sections2.js?v=2026ad"></script>
+<script src="sds-dynamic-ui.js?v=2026ad"></script>
 <script src="sds-dynamic-logo.js?v=2026x"></script>
 <script src="sds-dynamic-pdf.js?v=2026y"></script>
 </body>
