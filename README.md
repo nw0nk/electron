@@ -152,6 +152,8 @@ five-check panel, banner, useful blocked screen, reactive-group inspector and co
   chemical picker autofocused at the top of the step; the settings rail sits below the composition on
   narrow screens, and a sticky bottom bar (Back · Step n of 6 · Continue, becoming **Generate report**
   at Export) carries the user to the report. Full gate detail lives in Review (Step 5), not above the picker.
+  Unlisted components can be added by CAS number alone — **Fetch details by CAS** fills the record from a
+  seeded match or from PubChem (name optional; classes/groups still need confirmation).
 - **Required-input tray.** A fixed, collapsible tray (state remembered) lists only active missing
   items, grouped by step, with plain labels and [Enter] jumps to the real field. In substance mode it
   shrinks because published data is CONFIRM.

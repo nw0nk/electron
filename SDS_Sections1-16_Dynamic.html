@@ -512,8 +512,8 @@
     <div class="dlg-body">
       <div class="note-box warn"><b>Tier C.</b> User-supplied data is unverified. Tick the confirmation box at the bottom to clear the Tier C export block now; leave it unticked to keep the record flagged. The blend-feasibility check also uses the reactive groups below.</div>
       <div class="form-grid">
-        <div><label for="cfName">Component name *</label><input id="cfName" name="name" required></div>
-        <div><label for="cfCas">CAS number</label><input id="cfCas" name="cas" placeholder="e.g. 67-64-1"><span class="sub" id="cfCasHint">Format 67-64-1; the check digit is validated when you save.</span></div>
+        <div><label for="cfName">Component name</label><input id="cfName" name="name" placeholder="Optional — leave blank and fetch by CAS below"><span class="sub">Not required: enter just the CAS number and use <b>Fetch details by CAS</b>. The fetched name fills this in.</span></div>
+        <div><label for="cfCas">CAS number</label><input id="cfCas" name="cas" placeholder="e.g. 67-64-1"><span class="sub" id="cfCasHint">Format 67-64-1; the check digit is validated when you save.</span> <button class="btn btn-sm" type="button" id="btnFetchCas">Fetch details by CAS</button><span class="sub" id="cfFetchStatus" role="status"></span></div>
         <div><label for="cfEc">EC number</label><input id="cfEc" name="ec"></div>
         <div><label for="cfIndex">Index number</label><input id="cfIndex" name="index"></div>
         <div class="full"><label for="cfSyn">Synonyms (comma separated)</label><input id="cfSyn" name="synonyms"></div>
@@ -658,14 +658,14 @@
 
 <script src="vendor/tom-select.complete.min.js"></script>
 <script src="vendor/jspdf.umd.min.js"></script>
-<script src="sds-dynamic-data.js?v=2026ad"></script>
-<script src="sds-dynamic-components.js?v=2026ad"></script>
-<script src="sds-dynamic-engine.js?v=2026ad"></script>
-<script src="sds-dynamic-a1.js?v=2026ad"></script>
-<script src="sds-dynamic-gate.js?v=2026ad"></script>
-<script src="sds-dynamic-sections1.js?v=2026ad"></script>
-<script src="sds-dynamic-sections2.js?v=2026ad"></script>
-<script src="sds-dynamic-ui.js?v=2026ad"></script>
+<script src="sds-dynamic-data.js?v=2026af"></script>
+<script src="sds-dynamic-components.js?v=2026af"></script>
+<script src="sds-dynamic-engine.js?v=2026af"></script>
+<script src="sds-dynamic-a1.js?v=2026af"></script>
+<script src="sds-dynamic-gate.js?v=2026af"></script>
+<script src="sds-dynamic-sections1.js?v=2026af"></script>
+<script src="sds-dynamic-sections2.js?v=2026af"></script>
+<script src="sds-dynamic-ui.js?v=2026af"></script>
 <script src="sds-dynamic-logo.js?v=2026x"></script>
 <script src="sds-dynamic-pdf.js?v=2026y"></script>
 </body>

@@ -1649,6 +1649,189 @@
   }
 
   /* ---------------- custom component ---------------- */
+  /* Audit — CAS-driven fetch for the unlisted-component dialog. The name is
+     optional: a CAS number alone fills the record, first from a seeded/custom
+     library record (D.compByCas), otherwise from PubChem (identity, formula,
+     MW, and experimental boiling/flash points when published). Fetched values
+     only fill empty fields; classes/groups still need user confirmation. */
+  var FETCHED = { name: '', casKey: '' };
+  function casKeyOf(v) { return String(v || '').replace(/[^0-9]/g, ''); }
+  function cfVal(id) { var el = document.getElementById(id); return el ? el.value : ''; }
+  function setIfEmpty(id, val, label, fills) {
+    var el = document.getElementById(id);
+    if (!el || val == null || val === '') return;
+    if (String(el.value || '').trim()) return;
+    el.value = val;
+    if (fills) fills.push(label);
+  }
+  function setSelectIfEmpty(id, val, label, fills) {
+    var el = document.getElementById(id);
+    if (!el || val == null || val === '') return;
+    if (String(el.value || '').trim() && el.value !== 'unknown') return;
+    for (var i = 0; i < el.options.length; i++) {
+      if (el.options[i].value === String(val)) { el.value = String(val); if (fills) fills.push(label); return; }
+    }
+  }
+  function fillDialogFromRecord(c) {
+    var fills = [];
+    setIfEmpty('cfName', c.name, 'name', fills);
+    setIfEmpty('cfSyn', (c.synonyms || []).join(', '), 'synonyms', fills);
+    setIfEmpty('cfFormula', c.formula, 'formula', fills);
+    setIfEmpty('cfMw', c.mw, 'molecular weight', fills);
+    setIfEmpty('cfEc', c.ec, 'EC', fills);
+    setIfEmpty('cfIndex', c.index, 'index', fills);
+    setSelectIfEmpty('cfForm', c.form, 'form', fills);
+    setIfEmpty('cfFlash', c.flash, 'flash point', fills);
+    setIfEmpty('cfBp', c.bp, 'boiling point', fills);
+    setIfEmpty('cfStoreMin', c.storeMin, 'store min', fills);
+    setIfEmpty('cfStoreMax', c.storeMax, 'store max', fills);
+    setIfEmpty('cfFreeze', c.freeze, 'freeze point', fills);
+    setIfEmpty('cfDecomp', c.decomp, 'decomposition', fills);
+    setIfEmpty('cfDensity', c.densityNum != null ? c.densityNum : '', 'density', fills);
+    setIfEmpty('cfVp', c.vp, 'vapour pressure', fills);
+    setSelectIfEmpty('cfMiscibility', c.miscibility, 'miscibility', fills);
+    setSelectIfEmpty('cfWaterMisc', c.waterMiscibility, 'water miscibility', fills);
+    setSelectIfEmpty('cfSolubility', c.solubility, 'solubility', fills);
+    setSelectIfEmpty('cfAtmosphere', c.atmosphere, 'atmosphere', fills);
+    setSelectIfEmpty('cfVenting', c.venting, 'venting', fills);
+    setIfEmpty('cfWaste', c.waste, 'waste route', fills);
+    var sz = (c.stabilisers || [])[0];
+    if (sz) {
+      setIfEmpty('cfStabiliserName', sz.name, 'stabiliser', fills);
+      setIfEmpty('cfStabiliserCas', sz.cas, 'stabiliser CAS', fills);
+      setIfEmpty('cfStabiliserPct', sz.pct, 'stabiliser %', fills);
+      setSelectIfEmpty('cfStabiliserRole', sz.role, 'stabiliser role', fills);
+    }
+    if (c.flags && c.flags.inhibitor) {
+      var inhEl = document.getElementById('cfInhibitor');
+      var hasOpt = inhEl && Array.prototype.some.call(inhEl.options, function (o) { return o.value === c.flags.inhibitor; });
+      setSelectIfEmpty('cfInhibitor', hasOpt ? c.flags.inhibitor : 'other', 'inhibitor', fills);
+    }
+    if (c.ate) {
+      setIfEmpty('cfAteOral', c.ate.oral, 'ATE oral', fills);
+      setIfEmpty('cfAteDermal', c.ate.dermal, 'ATE dermal', fills);
+      setIfEmpty('cfAteVapour', c.ate.vapour, 'ATE vapour', fills);
+    }
+    var sclKey = c.scl && Object.keys(c.scl)[0];
+    if (sclKey) {
+      var sc = c.scl[sclKey];
+      setSelectIfEmpty('cfSclClass', sclKey, 'SCL class', fills);
+      setIfEmpty('cfSclH', (sc.h || '').toString().split('+')[0], 'SCL H code', fills);
+      setIfEmpty('cfSclMin', sc.min, 'SCL min', fills);
+      setIfEmpty('cfSclMax', sc.max == null ? '' : sc.max, 'SCL max', fills);
+      setIfEmpty('cfTargets', (sc.targets || []).join(', '), 'target organs', fills);
+    }
+    /* tick declared classes / flags / groups (never untick user choices) */
+    $$('#cfClasses input').forEach(function (i) { if ((c.classes || []).indexOf(i.value) >= 0) i.checked = true; });
+    [['flam', 'flam'], ['oxidiser', 'oxidiser'], ['waterReactive', 'waterReactive'], ['peroxideFormer', 'peroxideFormer'], ['noMetal', 'noMetal'], ['noAluminium', 'noAluminium']].forEach(function (pair) {
+      if (c.flags && c.flags[pair[1]]) { var b = document.querySelector('#customForm [name="' + pair[0] + '"]'); if (b) b.checked = true; }
+    });
+    var grps = D.gateGroupsFor ? D.gateGroupsFor(c) : [];
+    $$('#cfGroups input').forEach(function (i) { if (grps.indexOf(i.value) >= 0) i.checked = true; });
+    var inertEl = document.getElementById('cfInert'); if (inertEl && c.inert) inertEl.checked = true;
+    var moistEl = document.getElementById('cfMoisture'); if (moistEl && c.moistureSensitive) moistEl.checked = true;
+    return fills;
+  }
+  function parseTempText(t) {
+    var m = /(-?\d+(?:\.\d+)?)\s*°\s*([CF])\b/.exec(String(t || ''));
+    if (m) { var v = parseFloat(m[1]); return m[2] === 'F' ? Math.round((v - 32) * 5 / 9 * 10) / 10 : v; }
+    var m2 = /(-?\d+(?:\.\d+)?)/.exec(String(t || ''));
+    return m2 ? parseFloat(m2[1]) : null;
+  }
+  function collectPubStrings(node, out) {
+    if (!node || typeof node !== 'object') return out;
+    if (typeof node.String === 'string') out.push(node.String);
+    Object.keys(node).forEach(function (k) {
+      var v = node[k];
+      if (Array.isArray(v)) v.forEach(function (x) { collectPubStrings(x, out); });
+      else if (v && typeof v === 'object') collectPubStrings(v, out);
+    });
+    return out;
+  }
+  function walkPubChem(node, hits) {
+    if (!node || typeof node !== 'object') return;
+    var heading = node.TOCHeading || node.Name || '';
+    if (heading === 'Boiling Point' && hits.bp == null) {
+      var bs = collectPubStrings(node, []);
+      if (bs.length) hits.bp = parseTempText(bs[0]);
+    }
+    if (heading === 'Flash Point' && hits.flash == null) {
+      var fs2 = collectPubStrings(node, []);
+      if (fs2.length) hits.flash = parseTempText(fs2[0]);
+    }
+    Object.keys(node).forEach(function (k) {
+      var v = node[k];
+      if (Array.isArray(v)) v.forEach(function (x) { walkPubChem(x, hits); });
+      else if (v && typeof v === 'object') walkPubChem(v, hits);
+    });
+  }
+  function fetchJson(url) {
+    var ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    var to = ctl ? setTimeout(function () { ctl.abort(); }, 12000) : null;
+    return fetch(url, ctl ? { signal: ctl.signal } : undefined).then(function (r) {
+      if (to) clearTimeout(to);
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    }, function (e) { if (to) clearTimeout(to); throw e; });
+  }
+  function pickCommonName(syns) {
+    var nice = (syns || []).filter(function (x) {
+      var s = String(x || '').trim();
+      return s.length >= 3 && s.length <= 48 && /^[A-Za-z]/.test(s) && /[a-z]/.test(s);
+    });
+    return nice.length ? nice[0] : ((syns || [])[0] || '');
+  }
+  function fetchByCas() {
+    var casEl = document.getElementById('cfCas'), st = document.getElementById('cfFetchStatus');
+    function msg(t, bad) { if (st) { st.textContent = t; st.className = 'sub' + (bad ? ' bad' : ''); } }
+    var raw = casEl ? String(casEl.value || '').trim() : '';
+    if (!raw) { msg('Enter a CAS number first, e.g. 67-64-1.', true); return; }
+    var cs = D.casStatus(raw);
+    if (!cs.ok) { msg('Invalid CAS (' + raw + '): ' + cs.reason, true); return; }
+    var key = cs.normalized;
+    var local = D.compByCas ? D.compByCas(key, S.custom) : null;
+    if (local) {
+      var fills = fillDialogFromRecord(local);
+      FETCHED.name = local.name; FETCHED.casKey = casKeyOf(key);
+      msg('Matched ' + (local.custom ? 'your unlisted record' : 'seeded record') + ': ' + local.name + ' (Tier ' + local.tier + '). Filled: ' + (fills.join(', ') || 'nothing new') + '.' +
+        (local.custom ? '' : ' Tip: it is already in the library — adding it from the picker avoids a duplicate.'));
+      updateCustomPreview();
+      return;
+    }
+    msg('Not in the seeded library — fetching from PubChem by CAS ' + key + '…');
+    var enc = encodeURIComponent(key);
+    var base = 'https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/' + enc;
+    fetchJson(base + '/property/IUPACName,MolecularFormula,MolecularWeight/JSON').then(function (j) {
+      var prop = ((j.PropertyTable || {}).Properties || [])[0];
+      if (!prop || !prop.CID) throw new Error('no compound');
+      var cid = prop.CID;
+      return fetchJson(base + '/synonyms/JSON').catch(function () { return null; }).then(function (syn) {
+        var syns = (((syn || {}).InformationTable || {}).Information || [{}])[0].Synonym || [];
+        return fetchJson('https://pubchem.ncbi.nlm.nih.gov/rest/pug_view/data/compound/' + cid + '/JSON?heading=Experimental%20Properties').catch(function () { return null; }).then(function (view) {
+          var hits = { bp: null, flash: null };
+          if (view && view.Record) walkPubChem(view.Record, hits);
+          var fills = [];
+          var fetchedName = pickCommonName(syns) || prop.IUPACName || '';
+          setIfEmpty('cfName', fetchedName, 'name', fills);
+          setIfEmpty('cfFormula', prop.MolecularFormula, 'formula', fills);
+          setIfEmpty('cfMw', prop.MolecularWeight, 'molecular weight', fills);
+          if (hits.bp != null) setIfEmpty('cfBp', hits.bp, 'boiling point', fills);
+          if (hits.flash != null) setIfEmpty('cfFlash', hits.flash, 'flash point', fills);
+          FETCHED.name = fetchedName; FETCHED.casKey = casKeyOf(key);
+          /* tick inferred groups when none are picked yet (still overridable) */
+          if (!$$('#cfGroups input:checked').length) {
+            D.inferReactive({ name: cfVal('cfName'), formula: cfVal('cfFormula'), synonyms: cfVal('cfSyn') }).forEach(function (g) {
+              var b = document.querySelector('#cfGroups input[value="' + g + '"]'); if (b) b.checked = true;
+            });
+          }
+          msg('Filled from PubChem (CID ' + cid + '): ' + (fills.join(', ') || 'nothing new') + '. Verify the values, tick GHS classes/groups if needed, then Save.');
+          updateCustomPreview();
+        });
+      });
+    }).catch(function () {
+      msg('No match for ' + key + ' in PubChem (or offline). Fill the details manually — the name can stay blank and the component will be labelled by its CAS number.', true);
+    });
+  }
   function updateCustomPreview() {
     var box = $('#customHPreview');
     var casEl = $('#cfCas'), casHint = $('#cfCasHint');
@@ -1688,7 +1871,13 @@
     e.preventDefault();
     var form = e.currentTarget, fd = new FormData(form);
     var g = function (k) { var v = fd.get(k); return v == null ? '' : String(v); };
-    if (!g('name').trim()) { toast('A component name is required', 'bad'); return; }
+    if (!g('name').trim()) {
+      /* Audit — name is optional: use the CAS-fetched name, else label by CAS. */
+      var ck = casKeyOf(g('cas'));
+      var fallback = (FETCHED.name && FETCHED.casKey === ck) ? FETCHED.name
+        : (g('cas').trim() ? 'Unlisted chemical CAS ' + g('cas').trim() : 'Unlisted component');
+      g = (function (orig) { return function (k) { return k === 'name' ? fallback : orig(k); }; })(g);
+    }
     var casInfo = D.casStatus(g('cas'));
     if (g('cas').trim() && !casInfo.ok) { toast('CAS ' + g('cas').trim() + ' is not valid: ' + casInfo.reason, 'bad'); return; }
     var f = {
@@ -1721,6 +1910,8 @@
       S.components.push({ id: comp.id, pct: pct, lo: '', hi: '', mode: 'exact' });
     }
     form.reset();
+    FETCHED = { name: '', casKey: '' };
+    var fsEl = document.getElementById('cfFetchStatus'); if (fsEl) fsEl.textContent = '';
     updateCustomPreview();
     closeDialog('customDialog');
     initPicker();
@@ -2496,6 +2687,13 @@
     var search = $('#libSearch'); if (search) search.addEventListener('input', renderLibrary);
     var filter = $('#libFilter'); if (filter) filter.addEventListener('change', renderLibrary);
     var form = $('#customForm'); if (form) form.addEventListener('submit', onCustomSubmit);
+    var fetchBtn = $('#btnFetchCas');
+    if (fetchBtn) fetchBtn.addEventListener('click', fetchByCas);
+    var cfCasEl = $('#cfCas');
+    if (cfCasEl) cfCasEl.addEventListener('change', function () {
+      var cs = D.casStatus(cfCasEl.value);
+      if (cs.ok && FETCHED.casKey !== casKeyOf(cs.normalized)) fetchByCas();
+    });
     var classes = $('#cfClasses'); if (classes) classes.addEventListener('change', updateCustomPreview);
     var groups = $('#cfGroups'); if (groups) groups.addEventListener('change', updateCustomPreview);
     ['cfName', 'cfFormula', 'cfSyn', 'cfCas'].forEach(function (id) {

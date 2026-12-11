@@ -440,6 +440,18 @@
       return hay.indexOf(q) >= 0;
     });
   };
+  /* Audit — CAS lookup for the unlisted-component dialog: find a seeded or
+     custom record by CAS number (hyphens/spaces ignored), so entering just
+     a CAS can fill the whole record. */
+  D.compByCas = function (cas, custom) {
+    var key = String(cas || '').replace(/[^0-9]/g, '');
+    if (!key) return null;
+    var list = C.concat(custom || []);
+    for (var i = 0; i < list.length; i++) {
+      if (String(list[i].cas || '').replace(/[^0-9]/g, '') === key) return list[i];
+    }
+    return null;
+  };
 
   /* ------------------------------------------------------------------
      PART 6 STEP 1 — published physical data for single-substance products.
@@ -630,7 +642,7 @@
      forces the validity gate to UNDETERMINED. */
   D.inferReactive = function (f) {
     f = f || {};
-    var hay = [f.name, f.formula, f.cas, (f.synonyms || []).join(' ')].join(' ').toLowerCase();
+    var hay = [f.name, f.formula, f.cas, Array.isArray(f.synonyms) ? f.synonyms.join(' ') : String(f.synonyms || '')].join(' ').toLowerCase();
     var g = [];
     function add(x) { if (g.indexOf(x) < 0) g.push(x); }
     if (/(hydrochloric|muriatic|\bhcl\b|sulfuric|sulphuric|h2so4|nitric|\bhno3\b|phosphoric|\bh3po4\b|perchloric|trifluoroacetic)/.test(hay)) add('G-ACID-STRONG');

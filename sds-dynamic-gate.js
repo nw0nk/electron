@@ -1116,6 +1116,11 @@
     push('VG-A23', 'Hydrogen peroxide §3.1 names its seeded stabiliser', a23,
       s31f ? s31f.value.replace(/\n/g, ' · ').slice(0, 220) : '§3.1 field missing.');
 
+    var byCas1 = D.compByCas('67-64-1'), byCas2 = D.compByCas('67641'), byCasNone = D.compByCas('99999-99-9');
+    var a24 = !!(byCas1 && byCas1.id === 'acetone' && byCas2 && byCas2.id === 'acetone' && byCasNone === null);
+    push('VG-A24', 'CAS lookup finds the seeded record with or without hyphens (name is optional in the dialog)', a24,
+      '67-64-1 → ' + (byCas1 ? byCas1.name : 'none') + ' · 67641 → ' + (byCas2 ? byCas2.name : 'none') + ' · 99999-99-9 → ' + (byCasNone || 'none') + '.');
+
     return out;
   };
 
