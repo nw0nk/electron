@@ -452,6 +452,38 @@
     }
     return null;
   };
+  /* Display naming for fetched chemicals: PubChem synonyms are often
+     lowercase ("toluene", "acetic acid"). Sentence-case the first letter for
+     display while leaving acronyms (TNT) and mixed-case names (HCl) alone. */
+  D.prettyChemicalName = function (s) {
+    var t = String(s || '').trim().replace(/\s+/g, ' ');
+    if (!t) return t;
+    if (/[A-Z]/.test(t) && t === t.toUpperCase()) return t;
+    return t.charAt(0).toUpperCase() + t.slice(1);
+  };
+  /* Pick the most display-worthy common name from a synonym list: prefer a
+     short, plain name (ideally capitalised, no locant digits/commas) over a
+     systematic IUPAC-style string. */
+  D.pickCommonName = function (syns) {
+    var best = '', bestScore = -1e9;
+    (syns || []).forEach(function (raw) {
+      var s = String(raw || '').trim();
+      if (!s || s.length < 3 || s.length > 60 || !/^[A-Za-z]/.test(s)) return;
+      var score = 0;
+      if (/^[A-Z]/.test(s)) score += 1;
+      if (!/\d/.test(s)) score += 2; else score -= 2;
+      if (!/,/.test(s)) score += 1;
+      var words = s.split(/\s+/).length;
+      if (words <= 3) score += 2; else if (words > 5) score -= 2;
+      if (s.length <= 24) score += 1;
+      /* a plain lowercase common name (toluene, mesitylene) beats a
+         capitalised systematic synonym (Phenylmethane) for display */
+      if (/^[a-z][a-z0-9 \-']*$/.test(s)) score += 2;
+      if (words === 1 && /^[A-Za-z]+$/.test(s)) score += 1;
+      if (score > bestScore) { bestScore = score; best = s; }
+    });
+    return best || String((syns || [])[0] || '');
+  };
 
   /* ------------------------------------------------------------------
      PART 6 STEP 1 — published physical data for single-substance products.

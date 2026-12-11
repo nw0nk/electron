@@ -1674,7 +1674,7 @@
   }
   function fillDialogFromRecord(c) {
     var fills = [];
-    setIfEmpty('cfName', c.name, 'name', fills);
+    setIfEmpty('cfName', prettyName(c.name), 'name', fills);
     setIfEmpty('cfSyn', (c.synonyms || []).join(', '), 'synonyms', fills);
     setIfEmpty('cfFormula', c.formula, 'formula', fills);
     setIfEmpty('cfMw', c.mw, 'molecular weight', fills);
@@ -1775,12 +1775,9 @@
     }, function (e) { if (to) clearTimeout(to); throw e; });
   }
   function pickCommonName(syns) {
-    var nice = (syns || []).filter(function (x) {
-      var s = String(x || '').trim();
-      return s.length >= 3 && s.length <= 48 && /^[A-Za-z]/.test(s) && /[a-z]/.test(s);
-    });
-    return nice.length ? nice[0] : ((syns || [])[0] || '');
+    return D.pickCommonName ? D.pickCommonName(syns) : ((syns || [])[0] || '');
   }
+  function prettyName(s) { return D.prettyChemicalName ? D.prettyChemicalName(s) : String(s || '').trim(); }
   function fetchByCas() {
     var casEl = document.getElementById('cfCas'), st = document.getElementById('cfFetchStatus');
     function msg(t, bad) { if (st) { st.textContent = t; st.className = 'sub' + (bad ? ' bad' : ''); } }
@@ -1806,13 +1803,15 @@
       if (!prop || !prop.CID) throw new Error('no compound');
       var cid = prop.CID;
       return fetchJson(base + '/synonyms/JSON').catch(function () { return null; }).then(function (syn) {
-        var syns = (((syn || {}).InformationTable || {}).Information || [{}])[0].Synonym || [];
+        var synInfo = ((((syn || {}).InformationList || {}).Information) || (((syn || {}).InformationTable || {}).Information) || [])[0] || {};
+        var syns = synInfo.Synonym || [];
         return fetchJson('https://pubchem.ncbi.nlm.nih.gov/rest/pug_view/data/compound/' + cid + '/JSON?heading=Experimental%20Properties').catch(function () { return null; }).then(function (view) {
           var hits = { bp: null, flash: null };
           if (view && view.Record) walkPubChem(view.Record, hits);
           var fills = [];
-          var fetchedName = pickCommonName(syns) || prop.IUPACName || '';
+          var fetchedName = prettyName(pickCommonName(syns) || prop.IUPACName || '');
           setIfEmpty('cfName', fetchedName, 'name', fills);
+          setIfEmpty('cfSyn', syns.slice(0, 8).join(', '), 'synonyms', fills);
           setIfEmpty('cfFormula', prop.MolecularFormula, 'formula', fills);
           setIfEmpty('cfMw', prop.MolecularWeight, 'molecular weight', fills);
           if (hits.bp != null) setIfEmpty('cfBp', hits.bp, 'boiling point', fills);
@@ -1824,7 +1823,7 @@
               var b = document.querySelector('#cfGroups input[value="' + g + '"]'); if (b) b.checked = true;
             });
           }
-          msg('Filled from PubChem (CID ' + cid + '): ' + (fills.join(', ') || 'nothing new') + '. Verify the values, tick GHS classes/groups if needed, then Save.');
+          msg('Fetched from PubChem (CID ' + cid + '): "' + (fetchedName || '(no name)') + '" — filled: ' + (fills.join(', ') || 'nothing new') + '. Verify the values, tick GHS classes/groups if needed, then Save.');
           updateCustomPreview();
         });
       });
@@ -1874,7 +1873,7 @@
     if (!g('name').trim()) {
       /* Audit — name is optional: use the CAS-fetched name, else label by CAS. */
       var ck = casKeyOf(g('cas'));
-      var fallback = (FETCHED.name && FETCHED.casKey === ck) ? FETCHED.name
+      var fallback = (FETCHED.name && FETCHED.casKey === ck) ? prettyName(FETCHED.name)
         : (g('cas').trim() ? 'Unlisted chemical CAS ' + g('cas').trim() : 'Unlisted component');
       g = (function (orig) { return function (k) { return k === 'name' ? fallback : orig(k); }; })(g);
     }

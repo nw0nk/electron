@@ -1121,6 +1121,14 @@
     push('VG-A24', 'CAS lookup finds the seeded record with or without hyphens (name is optional in the dialog)', a24,
       '67-64-1 → ' + (byCas1 ? byCas1.name : 'none') + ' · 67641 → ' + (byCas2 ? byCas2.name : 'none') + ' · 99999-99-9 → ' + (byCasNone || 'none') + '.');
 
+    var pick1 = D.pickCommonName(['1,3,5-trimethylbenzene', 'Mesitylene', 'mesitylene']);
+    var prettyOk = D.prettyChemicalName('toluene') === 'Toluene' && D.prettyChemicalName('acetic acid') === 'Acetic acid' &&
+      D.prettyChemicalName('HCl') === 'HCl' && D.prettyChemicalName('TNT') === 'TNT';
+    var a25 = D.prettyChemicalName(pick1) === 'Mesitylene' && prettyOk;
+    push('VG-A25', 'Fetched chemical names are picked as proper common names and display-cased', a25,
+      'Picked "' + pick1 + '" over the systematic synonym · pretty: toluene→' + D.prettyChemicalName('toluene') +
+      ', acetic acid→' + D.prettyChemicalName('acetic acid') + ', HCl→' + D.prettyChemicalName('HCl') + '.');
+
     return out;
   };
 
