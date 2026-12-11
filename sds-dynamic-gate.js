@@ -1129,6 +1129,12 @@
       'Picked "' + pick1 + '" over the systematic synonym · pretty: toluene→' + D.prettyChemicalName('toluene') +
       ', acetic acid→' + D.prettyChemicalName('acetic acid') + ', HCl→' + D.prettyChemicalName('HCl') + '.');
 
+    var aceVal = D.validate(ace);
+    var vg12r = aceVal.rules.filter(function (r) { return r.id === 'VG12'; })[0];
+    var a26 = !!vg12r && vg12r.status === 'pass';
+    push('VG-A26', 'VG12 is mode-aware: substance glove CONFIRM (adoptable, never seeded) passes', a26,
+      'Acetone substance VG12 status ' + (vg12r ? vg12r.status : 'missing') + ' · ' + (vg12r ? vg12r.evidence : ''));
+
     return out;
   };
 
@@ -1224,10 +1230,19 @@
 
     var glove = (M.sections || []).reduce(function (a, s) { return a.concat(s.fields); }, []).filter(function (f) { return f.id === 'gloveBreakthrough'; })[0];
     var pristine = typeof D.defaultState === 'function' ? D.defaultState() : { fields: {} };
-    vg('VG12', 'Glove breakthrough is a mandatory manual field and is never auto-filled',
-      !!glove && glove.state === 'REQUIRED' && String(pristine.fields.gloveBreakthrough || '') === '',
-      glove ? '§8.2 gloveBreakthrough state ' + glove.state + '; default value "' + String(pristine.fields.gloveBreakthrough || '') + '".' : 'Field missing.',
-      'Add the measured mixture glove breakthrough field; do not seed a value.', 8);
+    /* Mode-aware (Part 6): in mixture mode glove breakthrough is a mandatory
+       manual REQUIRED field, never seeded. In substance mode with a
+       published glove record it is CONFIRM — a proposal the user adopts or
+       replaces, still never seeded into state (pristine default stays ''). */
+    var gloveSub = (M.mode === 'substance' && typeof D.gateSubstanceConfirms === 'function')
+      ? D.gateSubstanceConfirms(M).filter(function (cf) { return cf.id === 'gloveBreakthrough'; })[0]
+      : null;
+    var gloveOk = !!glove && String(pristine.fields.gloveBreakthrough || '') === '' &&
+      (gloveSub ? glove.state === 'CONFIRM' : (glove.state === 'REQUIRED' || glove.active === false));
+    vg('VG12', 'Glove breakthrough is never seeded: manual REQUIRED in mixtures, published CONFIRM in substances',
+      gloveOk,
+      glove ? 'Mode ' + (M.mode || 'mixture') + ' · §8.2 gloveBreakthrough state ' + glove.state + (gloveSub ? ' (published: ' + gloveSub.published + ')' : '') + '; default value "' + String(pristine.fields.gloveBreakthrough || '') + '".' : 'Field missing.',
+      'Do not seed a glove value: require manual entry for a mixture, or offer the published substance value for adoption.', 8);
 
     var viable = fixtureCompute('viableAe', D.gateFixtures.viableAe);
     var blockExp = D.validityExportAllowed(blocked), undExp = D.validityExportAllowed(unknown), okExp = D.validityExportAllowed(viable);
