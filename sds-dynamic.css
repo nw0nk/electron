@@ -738,6 +738,7 @@ html[data-theme="dark"] .theme-toggle .icon-moon{display:none}
    rail below the composition on narrow screens, tray as bottom sheet.
    ========================================================================== */
 .hero{padding:14px 20px 12px}
+.hidden{display:none!important}
 .hero h1{font-size:24px;line-height:1.25;margin:6px 0 4px}
 .hero h1 span{font-size:13px}
 .hero .facts{margin:6px 0 0}

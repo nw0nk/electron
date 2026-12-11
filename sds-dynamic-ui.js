@@ -331,10 +331,17 @@
       (c.custom && !c.confirmed ? '<button class="btn-ghost btn-xs confirm-inline" type="button" data-confirmcomp="' + esc(c.id) + '">Confirm Tier C</button>' : '') +
       (c.custom && c.confirmed ? '<span class="pill ok confirm-inline">confirmed</span>' : '') +
       '</div>' +
-      '<div class="pct-box"><input type="number" min="0" max="100" step="0.01" data-row="' + i + '" data-part="pct" value="' + esc(pct) + '" aria-label="Percentage for ' + esc(c.name) + '"><span>%</span></div>' +
-      '<div class="range-cell"><input type="range" min="0" max="100" step="0.1" data-row="' + i + '" data-part="slider" value="' + esc(pct) + '" aria-label="Slider for ' + esc(c.name) + '"></div>' +
-      '<select class="comp-mode" data-row="' + i + '" data-part="mode" aria-label="Concentration mode for ' + esc(c.name) + '">' +
-      opts([['exact', 'Exact %'], ['range', 'Range %'], ['trade', 'Trade secret']], mode) + '</select>' +
+      /* Percentage controls are mixture-only: in substance mode the share is
+         definitionally 100%, shown as a fixed badge instead of an editable
+         meter (editing it would silently flip the product to a mixture). */
+      (M.mode === 'substance'
+        ? '<div class="pct-box"><span class="pill ok" title="Single substance — the percentage is fixed at 100%">100%</span></div>' +
+          '<div class="range-cell"><span class="small muted">Single substance — no percentage to set</span></div>' +
+          '<span class="sub">Exact</span>'
+        : '<div class="pct-box"><input type="number" min="0" max="100" step="0.01" data-row="' + i + '" data-part="pct" value="' + esc(pct) + '" aria-label="Percentage for ' + esc(c.name) + '"><span>%</span></div>' +
+          '<div class="range-cell"><input type="range" min="0" max="100" step="0.1" data-row="' + i + '" data-part="slider" value="' + esc(pct) + '" aria-label="Slider for ' + esc(c.name) + '"></div>' +
+          '<select class="comp-mode" data-row="' + i + '" data-part="mode" aria-label="Concentration mode for ' + esc(c.name) + '">' +
+          opts([['exact', 'Exact %'], ['range', 'Range %'], ['trade', 'Trade secret']], mode) + '</select>') +
       '<button class="icon-btn rm-cell" data-remove="' + i + '" type="button" title="Remove ' + esc(c.name) + '" aria-label="Remove ' + esc(c.name) + '">×</button>' +
       extra + '</div>';
   }
@@ -523,6 +530,11 @@
     /* PART 6 STEP 11 — inline stale-flash warning next to the composition. */
     var fw = $('#flashStaleWarn');
     if (fw) fw.classList.toggle('hidden', !(M.physical && M.physical.staleFlash));
+    /* Substance mode: the sum meter and balance controls are mixture-only
+       (one exact row at 100% leaves nothing to total or balance). */
+    var subStrip = $('#sumStrip'), balBar = $('#balanceBar');
+    if (subStrip) subStrip.classList.toggle('hidden', M.mode === 'substance');
+    if (balBar) balBar.classList.toggle('hidden', M.mode === 'substance');
     /* Flow fix — Step 1 asks the product name first: paint the (possibly
        auto-suggested) trade name and the Single/Mixture selector state. */
     var tn = $('#step1TradeName');
