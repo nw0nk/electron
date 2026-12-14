@@ -400,7 +400,11 @@
     (M.comps || []).forEach(function (x) {
       var c = x.c;
       if (c.storeMin == null && c.storeMax == null && c.freeze == null && c.decomp == null) {
-        missing.push({ gate: 'C', label: 'No storage limits are declared for ' + c.name + '.', code: 'C-STORAGE-UNKNOWN' });
+        missing.push({
+          gate: 'C', label: 'No storage limits are declared for ' + c.name + '.',
+          code: 'C-STORAGE-UNKNOWN', compId: c.id, sec: 7,
+          hint: 'Click Enter to declare a storage temperature band for this component (min, max, freeze, decomposition).'
+        });
       }
     });
     var pack = M.packaging || { ok: true, issues: [], material: '' };

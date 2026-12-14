@@ -330,6 +330,8 @@
       '<span>' + (c.cas ? 'CAS ' + esc(c.cas) : 'no CAS') + ' · ' + esc(c.form) + ' · Tier ' + esc(c.tier) + '</span>' +
       (c.custom && !c.confirmed ? '<button class="btn-ghost btn-xs confirm-inline" type="button" data-confirmcomp="' + esc(c.id) + '">Confirm Tier C</button>' : '') +
       (c.custom && c.confirmed ? '<span class="pill ok confirm-inline">confirmed</span>' : '') +
+      ((c.storeMin == null && c.storeMax == null && c.freeze == null && c.decomp == null)
+        ? '<button class="btn-ghost btn-xs" type="button" data-storage="' + esc(c.id) + '">Add storage limits</button>' : '') +
       '</div>' +
       /* Percentage controls are mixture-only: in substance mode the share is
          definitionally 100%, shown as a fixed badge instead of an editable
@@ -1846,6 +1848,37 @@
       msg('No match for ' + key + ' in PubChem (or offline). Fill the details manually — the name can stay blank and the component will be labelled by its CAS number.', true);
     });
   }
+  /* Component storage-limit editor — the real target for a Gate C
+     C-STORAGE-UNKNOWN tray item (there is no SDS field for this; it is a
+     property of the component record). */
+  var STORAGE_EDIT_ID = null;
+  function openStorageDialog(compId) {
+    var c = D.compById(compId, S.custom);
+    if (!c) { toast('Component record not found.', 'bad'); return; }
+    STORAGE_EDIT_ID = compId;
+    var t = $('#storageDialogTitle');
+    if (t) t.textContent = 'Storage limits — ' + c.name;
+    var put = function (id, val) { var el = document.getElementById(id); if (el) el.value = (val == null ? '' : val); };
+    put('sdStoreMin', c.storeMin); put('sdStoreMax', c.storeMax);
+    put('sdFreeze', c.freeze); put('sdDecomp', c.decomp);
+    openDialog('storageDialog');
+  }
+  function saveStorageLimits() {
+    if (!STORAGE_EDIT_ID) return;
+    var rec = (S.custom || []).filter(function (x) { return x.id === STORAGE_EDIT_ID; })[0];
+    if (!rec) { toast('This component record is not editable here.', 'bad'); return; }
+    var numOf = function (id) { var el = document.getElementById(id); var v = el ? el.value : ''; return String(v || '').trim() === '' ? null : Number(v); };
+    rec.storeMin = numOf('sdStoreMin'); rec.storeMax = numOf('sdStoreMax');
+    rec.freeze = numOf('sdFreeze'); rec.decomp = numOf('sdDecomp');
+    if (rec.storeMin != null && rec.storeMax != null && rec.storeMin > rec.storeMax) {
+      toast('Store minimum cannot be greater than the maximum.', 'bad'); return;
+    }
+    logAudit('component-storage', { field: 'storage:' + rec.id, after: [rec.storeMin, rec.storeMax, rec.freeze, rec.decomp].join(' / '), note: 'Component storage band declared' });
+    STORAGE_EDIT_ID = null;
+    closeDialog('storageDialog');
+    recompute({ upstream: true, control: 'storage', impact: D.IMPACT.storage || 6, note: 'Component storage limits declared' });
+    toast('Storage limits saved for ' + rec.name + '.', 'ok');
+  }
   function updateCustomPreview() {
     var box = $('#customHPreview');
     var casEl = $('#cfCas'), casHint = $('#cfCasHint');
@@ -2461,18 +2494,18 @@
   var TRAY_STEP_NAME = { 1: 'Composition', 2: 'Use & Place', 3: 'Measurements', 4: 'Identity' };
   function trayItems() {
     var items = [], seen = {};
-    function push(field, sec, label, step) {
-      var key = field ? (field + '|' + (sec || '')) : (label + '|' + (sec || ''));
+    function push(field, sec, label, step, compId) {
+      var key = field ? (field + '|' + (sec || '')) : ((compId || 'step' + step) + '|' + (sec || '') + '|' + label);
       if (seen[key]) return;
       seen[key] = 1;
-      items.push({ field: field || '', sec: sec || null, label: label, step: step });
+      items.push({ field: field || '', sec: sec || null, label: label, step: step, compId: compId || '' });
     }
     var v = M.validity || {};
     (v.missing || []).forEach(function (m) {
       var step = m.field && TRAY_STEP_OF_FIELD[m.field]
         ? TRAY_STEP_OF_FIELD[m.field]
         : ({ A: 1, B: 1, C: 2, D: 4, E: 1 }[m.gate] || 4);
-      push(m.field || '', m.sec || null, plainLabelForMissing(m).replace(/ — or enter your own value\.?$/, ''), step);
+      push(m.field || '', m.sec || null, plainLabelForMissing(m).replace(/ — or enter your own value\.?$/, ''), step, m.compId || '');
     });
     /* DYN/section missing: active REQUIRED fields with no value. */
     (M.sections || []).forEach(function (s) {
@@ -2519,7 +2552,9 @@
       rows.forEach(function (it) {
         var enter = it.field
           ? '<button class="btn btn-sm tray-enter" type="button" data-fixfield="' + esc(it.field) + '">Enter</button>'
-          : '<button class="btn btn-sm tray-enter" type="button" data-step="' + st + '">Enter</button>';
+          : (it.compId
+            ? '<button class="btn btn-sm tray-enter" type="button" data-storage="' + esc(it.compId) + '">Enter</button>'
+            : '<button class="btn btn-sm tray-enter" type="button" data-step="' + st + '">Enter</button>');
         html += '<div class="tray-row"><span class="tray-dot" aria-hidden="true">●</span>' +
           '<span class="tray-row-label">' + esc(it.label.indexOf('§') === 0 ? it.label : ((it.sec ? '§' + it.sec + ' ' : '') + it.label)) + '</span>' + enter + '</div>';
       });
@@ -2687,6 +2722,8 @@
     if (sbBack) sbBack.addEventListener('click', function () { var n = VIEW_STEP[CUR_VIEW] || 1; if (n > 1) setStep(n - 1); });
     var sbNext = $('#stepBarNext');
     if (sbNext) sbNext.addEventListener('click', stepBarNext);
+    var saveStorage = $('#btnSaveStorage');
+    if (saveStorage) saveStorage.addEventListener('click', saveStorageLimits);
     var reset = $('#btnReset'); if (reset) reset.addEventListener('click', resetState);
     var theme = $('#btnTheme'); if (theme) theme.addEventListener('click', toggleTheme);
     var norm = $('#normaliseBtn'); if (norm) norm.addEventListener('click', normaliseBlend);
@@ -2770,6 +2807,9 @@
     /* PART 6 STEP 8 — [Fix] jumps to the real field or section. */
     var fix = t.closest ? t.closest('[data-fixfield]') : null;
     if (fix) { focusField(fix.getAttribute('data-fixfield')); return; }
+    /* Gate C storage limits are a component property, not a section field. */
+    var strg = t.closest ? t.closest('[data-storage]') : null;
+    if (strg) { openStorageDialog(strg.getAttribute('data-storage')); return; }
     /* PART 6 STEP 9 — matrix blend-only filter toggle. */
     var gmBtn = t.closest ? t.closest('[data-gmtogglebtn]') : null;
     if (gmBtn) { GM_SHOW_ALL = !GM_SHOW_ALL; renderGroupMatrix(); return; }
