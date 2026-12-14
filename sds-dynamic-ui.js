@@ -254,19 +254,40 @@
        Gate C's "site ambient outside the derived band" finding. */
     var sh = $('#step2StorageBody'), card = $('#storageArrangementCard');
     var band = $('#bandInfo');
+    var conflict = !!(M && M.storage && M.storage.conflict);
     if (band && M && M.storage) {
-      band.textContent = 'Derived product band: ' +
-        (M.storage.lo != null ? fmt(M.storage.lo, 0) + ' °C' : 'no lower limit') + ' to ' +
-        (M.storage.hi != null ? fmt(M.storage.hi, 0) + ' °C' : 'no upper limit') +
-        ' · site ambient ' + fmt(S.ambientMin, 0) + '–' + fmt(S.ambientMax, 0) + ' °C' +
-        (M.storage.ambientOK ? ' — inside the band.' : ' — outside the band; record a controlled arrangement below or change the site ambient / storage regime.');
+      band.textContent = conflict
+        ? 'CONFLICT — the component bands do not overlap; no single-container storage band exists.'
+        : 'Derived product band: ' +
+          (M.storage.lo != null ? fmt(M.storage.lo, 0) + ' °C' : 'no lower limit') + ' to ' +
+          (M.storage.hi != null ? fmt(M.storage.hi, 0) + ' °C' : 'no upper limit') +
+          ' · site ambient ' + fmt(S.ambientMin, 0) + '–' + fmt(S.ambientMax, 0) + ' °C' +
+          (M.storage.ambientOK ? ' — inside the band.' : ' — outside the band; record a controlled arrangement below or change the site ambient / storage regime.');
     }
     if (sh && M && M.sections) {
       var s7 = M.sections.filter(function (x) { return x.no === 7; })[0];
       var f = s7 && s7.fields.filter(function (x) { return x.id === 'controlledArrangement'; })[0];
-      sh.innerHTML = f ? fieldHtml(s7, f, 'use-') : '<p class="small muted">No controlled arrangement is required for the current storage band.</p>';
+      if (conflict) {
+        /* A band conflict cannot be typed away. Show each component's band
+           and give direct actions instead of an input that misleads. */
+        var rows = (M.storage.rows || []).map(function (r, i) {
+          var bandText = (r.lo != null ? fmt(r.lo, 1) + ' °C' : 'no lower limit') + ' … ' +
+            (r.hi != null ? fmt(r.hi, 1) + ' °C' : 'no upper limit');
+          var editable = !!(r.storeMin == null && r.storeMax == null && r.freeze == null && r.decomp == null);
+          return '<tr><td><b>' + esc(r.name) + '</b> <span class="small muted">' + fmt(r.pct, 2) + ' %</span></td>' +
+            '<td>' + esc(bandText) + '</td><td>' +
+            (editable ? '<button class="btn btn-sm" type="button" data-storage="' + esc((M.comps[i] || {}).id || '') + '">Set limits</button> ' : '') +
+            '<button class="btn btn-sm" type="button" data-remove="' + i + '">Remove</button></td></tr>';
+        }).join('');
+        sh.innerHTML = '<div class="note-box fail"><b>No value to enter here.</b> Two components have storage bands that do not overlap, so Gate C is hard-blocked. ' +
+          'Correct a component’s storage limits (where they were entered) or remove one component so the bands intersect. ' +
+          'Splitting into separate containers is a separate product decision — this single-container record cannot proceed.</div>' +
+          '<div class="tbl-wrap"><table class="dtbl"><thead><tr><th>Component</th><th>Its storage band</th><th>Action</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+      } else {
+        sh.innerHTML = f ? fieldHtml(s7, f, 'use-') : '<p class="small muted">No controlled arrangement is required for the current storage band.</p>';
+      }
     }
-    if (card) card.classList.toggle('hidden', !!(M && M.storage && M.storage.ambientOK));
+    if (card) card.classList.toggle('hidden', !!(M && M.storage && M.storage.ambientOK && !conflict));
   }
   function renderRail() {
     var wrap = $('#railGroups'); if (!wrap) return;

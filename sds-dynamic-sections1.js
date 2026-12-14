@@ -438,7 +438,7 @@
       source: 'Fixed group × group matrix', derives: ['§3', '§10'], feeds: ['7', '10']
     }));
     s7.push(field({
-      id: 'controlledArrangement', label: 'Controlled storage arrangement', state: 'REQUIRED', active: !M.storage.ambientOK, type: 'textarea',
+      id: 'controlledArrangement', label: 'Controlled storage arrangement', state: 'REQUIRED', active: !M.storage.ambientOK && !M.storage.conflict, type: 'textarea',
       value: val(S, 'controlledArrangement', ''),
       reason: 'The site ambient range is outside the derived band (or the band conflicts). State the actual controlled arrangement before export (DYN6).',
       source: 'User input', requiredIf: 'ambient outside band or band conflict', feeds: ['7', '10']

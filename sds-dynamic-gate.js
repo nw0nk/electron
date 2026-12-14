@@ -393,7 +393,7 @@
     var findings = [], missing = [];
     var st = M.storage || {};
     if (st.conflict) {
-      findings.push({ gate: 'C', ruleId: 'C-BAND', verdict: 'blocked', title: 'No common storage temperature band', effect: 'The component storage minima and maxima do not intersect. The components cannot be co-stored without segregation.', protocol: 'Segregate the components, change the composition, or record a controlled dual-temperature arrangement.', standard: 'A common band is mandatory for a single-container product.', basis: 'Intersection of component storeMin / storeMax / freeze / decomposition limits.', a: 'storage band', b: 'storage band', aPct: null, bPct: null });
+      findings.push({ gate: 'C', ruleId: 'C-BAND', verdict: 'blocked', title: 'No common storage temperature band', effect: 'The component storage minima and maxima do not intersect. The components cannot be co-stored in one container without segregation.', protocol: 'There is no value or arrangement that clears this block. Remove one component (or correct its storage limits via Add storage limits on the composition row) so the bands intersect, or split the product into separate containers. The controlled-arrangement field does not override a band conflict.', standard: 'A common band is mandatory for a single-container product.', basis: 'Intersection of component storeMin / storeMax / freeze / decomposition limits.', a: 'storage band', b: 'storage band', aPct: null, bPct: null });
     } else if (!st.ambientOK && !String((S.fields || {}).controlledArrangement || '').trim()) {
       findings.push({ gate: 'C', ruleId: 'C-AMBIENT', verdict: 'conditional', title: 'Site ambient outside the storage band', effect: 'The site ambient range is outside the component intersection. Storage can exceed a component limit.', protocol: 'State the controlled storage arrangement in §7.2 or change the storage regime.', standard: 'Ambient inside the derived band, or a documented controlled arrangement.', basis: 'Site ambient vs derived band.', a: 'ambient', b: 'storage band', aPct: null, bPct: null });
     }
@@ -1138,6 +1138,18 @@
     var a26 = !!vg12r && vg12r.status === 'pass';
     push('VG-A26', 'VG12 is mode-aware: substance glove CONFIRM (adoptable, never seeded) passes', a26,
       'Acetone substance VG12 status ' + (vg12r ? vg12r.status : 'missing') + ' · ' + (vg12r ? vg12r.evidence : ''));
+
+    /* A band conflict is a hard block: no text input can override it. */
+    var cb1 = customComp({ name: 'CoolStore', form: 'liquid', storeMin: 0, storeMax: 10, density: '1.0 g/cm³', vp: 1, miscibility: 'miscible', groups: ['G-ACID-WEAK'] });
+    var cb2 = customComp({ name: 'WarmStore', form: 'liquid', storeMin: 20, storeMax: 30, density: '1.0 g/cm³', vp: 1, miscibility: 'miscible', groups: ['G-KETONE'] });
+    var cbSt = gstate([{ id: cb1.id, pct: 50, mode: 'exact' }, { id: cb2.id, pct: 50, mode: 'exact' }], { custom: [cb1, cb2], flash: 30, complete: true, fields: { controlledArrangement: 'Separate climate-controlled rooms for each component.' } });
+    var cbM = compute(cbSt);
+    var a27 = cbM.storage.conflict === true && cbM.validity.verdict === 'blocked' &&
+      cbM.validity.findings.some(function (f) { return f.ruleId === 'C-BAND' && f.verdict === 'blocked'; }) &&
+      !D.validityExportAllowed(cbM).allowed;
+    push('VG-A27', 'Storage-band conflict is a hard block that no controlled-arrangement text can override', a27,
+      'Conflict ' + cbM.storage.conflict + ' · verdict ' + cbM.validity.label + ' · C-BAND present ' +
+      cbM.validity.findings.some(function (f) { return f.ruleId === 'C-BAND'; }) + ' · export ' + D.validityExportAllowed(cbM).allowed);
 
     return out;
   };
