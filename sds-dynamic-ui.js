@@ -250,6 +250,23 @@
   function renderStep2Controls() {
     var host = $('#step2ControlsBody'); if (!host) return;
     host.innerHTML = step2ControlsHtml();
+    /* Controlled-arrangement textarea belongs to Step 2: it is the fix for
+       Gate C's "site ambient outside the derived band" finding. */
+    var sh = $('#step2StorageBody'), card = $('#storageArrangementCard');
+    var band = $('#bandInfo');
+    if (band && M && M.storage) {
+      band.textContent = 'Derived product band: ' +
+        (M.storage.lo != null ? fmt(M.storage.lo, 0) + ' °C' : 'no lower limit') + ' to ' +
+        (M.storage.hi != null ? fmt(M.storage.hi, 0) + ' °C' : 'no upper limit') +
+        ' · site ambient ' + fmt(S.ambientMin, 0) + '–' + fmt(S.ambientMax, 0) + ' °C' +
+        (M.storage.ambientOK ? ' — inside the band.' : ' — outside the band; record a controlled arrangement below or change the site ambient / storage regime.');
+    }
+    if (sh && M && M.sections) {
+      var s7 = M.sections.filter(function (x) { return x.no === 7; })[0];
+      var f = s7 && s7.fields.filter(function (x) { return x.id === 'controlledArrangement'; })[0];
+      sh.innerHTML = f ? fieldHtml(s7, f, 'use-') : '<p class="small muted">No controlled arrangement is required for the current storage band.</p>';
+    }
+    if (card) card.classList.toggle('hidden', !!(M && M.storage && M.storage.ambientOK));
   }
   function renderRail() {
     var wrap = $('#railGroups'); if (!wrap) return;
@@ -2472,7 +2489,8 @@
      first (they are always available), then the Sections view when unlocked. */
   function focusField(fieldId) {
     var measureIds = ['flash', 'flashMethod', 'ph', 'density', 'boilingBehaviour', 'gloveBreakthrough'];
-    var target = measureIds.indexOf(fieldId) >= 0 ? 'measure' : 'identity';
+    var target = measureIds.indexOf(fieldId) >= 0 ? 'measure'
+      : (fieldId === 'controlledArrangement' ? 'regions' : 'identity');
     setView(target, true);
     setTimeout(function () {
       var el = document.querySelector('#view-' + target + ' [data-gatefield="' + fieldId + '"], #view-' + target + ' [data-field="' + fieldId + '"]');
