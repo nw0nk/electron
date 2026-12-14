@@ -549,7 +549,11 @@
         published: cf.published, tier: cf.tier, verify: cf.verify, source: cf.source
       });
     });
-    if (M.physical && M.physical.staleFlash) findings.push({ gate: 'D', ruleId: 'D-FLASH-STALE', verdict: 'blocked', title: 'Flash point belongs to a different composition', effect: 'The measured flash point was entered for another composition and was discarded.', protocol: 'Re-enter the measured flash point for the current composition.', standard: 'A measured value is valid only for the composition signature it was recorded against.', basis: 'Measured-value provenance.', a: 'flash point', b: 'composition signature', aPct: null, bPct: null });
+    /* A discarded flash value only blocks when the current composition
+       actually needs a flash point (flammable mixture / flammable substance
+       without a published value). When flash is not applicable the stale
+       value is unused, so it is surfaced in §9 as a note but never blocks. */
+    if (M.physical && M.physical.staleFlash && M.physical.required) findings.push({ gate: 'D', ruleId: 'D-FLASH-STALE', verdict: 'blocked', title: 'Flash point belongs to a different composition', effect: 'The measured flash point was entered for another composition and was discarded.', protocol: 'Re-enter the measured flash point for the current composition.', standard: 'A measured value is valid only for the composition signature it was recorded against.', basis: 'Measured-value provenance.', a: 'flash point', b: 'composition signature', aPct: null, bPct: null });
     /* Tier C data is unverified: conditional, never silently authoritative */
     (M.tierC || []).forEach(function (c) {
       if (!c.confirmed) findings.push({ gate: 'D', ruleId: 'D-TIERC', verdict: 'conditional', title: 'Tier C component unconfirmed', effect: c.name + ' is user-supplied and unverified.', protocol: 'Confirm the component record or replace it with a verified source.', standard: 'Tier C data must be confirmed before authoritative export.', basis: 'Provenance tier.', a: c.name, b: 'Tier C', aPct: null, bPct: null });
@@ -1150,6 +1154,24 @@
     push('VG-A27', 'Storage-band conflict is a hard block that no controlled-arrangement text can override', a27,
       'Conflict ' + cbM.storage.conflict + ' · verdict ' + cbM.validity.label + ' · C-BAND present ' +
       cbM.validity.findings.some(function (f) { return f.ruleId === 'C-BAND'; }) + ' · export ' + D.validityExportAllowed(cbM).allowed);
+
+    /* A discarded flash value only blocks while a flash point is actually
+       required; on a non-flammable product it is a note, never a block. */
+    var sfSt = gstate([{ id: 'water', pct: 100, mode: 'exact' }], { flash: -18, balance: 'water', complete: true });
+    sfSt.flashFor = 'acetone:70|ethanol:30';
+    var sfM = compute(sfSt);
+    var sfNotReq = sfM.physical.required === false && sfM.physical.staleFlash === true &&
+      !sfM.validity.findings.some(function (f) { return f.ruleId === 'D-FLASH-STALE'; });
+    var sfFlSt = gstate([{ id: 'acetone', pct: 70, mode: 'exact' }, { id: 'ethanol', pct: 30, mode: 'exact' }], { flash: -18, complete: true });
+    sfFlSt.flashFor = 'methanol:100';
+    var sfFlM = compute(sfFlSt);
+    var sfFlReq = sfFlM.physical.required === true && sfFlM.physical.staleFlash === true &&
+      sfFlM.validity.findings.some(function (f) { return f.ruleId === 'D-FLASH-STALE'; });
+    push('VG-A28', 'A discarded flash point blocks only when a flash point is actually required', sfNotReq && sfFlReq,
+      'Water 100 % with stale flash: required ' + sfM.physical.required + ', D-FLASH-STALE ' +
+      sfM.validity.findings.some(function (f) { return f.ruleId === 'D-FLASH-STALE'; }) +
+      ' · flammable mixture with stale flash: required ' + sfFlM.physical.required + ', D-FLASH-STALE ' +
+      sfFlM.validity.findings.some(function (f) { return f.ruleId === 'D-FLASH-STALE'; }) + '.');
 
     return out;
   };
