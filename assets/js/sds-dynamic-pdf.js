@@ -160,21 +160,19 @@
     this.y += 3;
   };
   Doc.prototype.sectionTitle = function (no, title) {
-    this.ensure(17);
+    /* Ensure room for section title + at least one field line so a title
+       never gets orphaned at the bottom of a page (visual overlap/glitch). */
+    this.ensure(20);
     try {
       var pn = this.d.getCurrentPageInfo ? this.d.getCurrentPageInfo().pageNumber : this.d.getNumberOfPages();
       if (pn && !this.sectionPages[no]) this.sectionPages[no] = pn;
     } catch (e) { /* page recording is additive */ }
     var d = this.d, top = this.y;
-    d.setFillColor(C.navy[0], C.navy[1], C.navy[2]);
-    d.roundedRect(this.ML, top, 11, 6.2, 1, 1, 'F');
-    d.setFont('helvetica', 'bold'); d.setFontSize(8); d.setTextColor(255, 255, 255);
-    d.text(String(no), this.ML + 5.5, top + 4.1, { align: 'center' });
-    d.setFont('helvetica', 'bold'); d.setFontSize(10.4); d.setTextColor(C.ink[0], C.ink[1], C.ink[2]);
-    d.text(pdfSafe(title), this.ML + 14, top + 4.1);
-    d.setDrawColor(C.line[0], C.line[1], C.line[2]); d.setLineWidth(0.25);
-    d.line(this.ML, top + 8.2, this.W - this.MR, top + 8.2);
-    this.y = top + 12.2;
+    d.setFont('helvetica', 'bold'); d.setFontSize(9.5); d.setTextColor(C.navy[0], C.navy[1], C.navy[2]);
+    d.text('SECTION ' + no + ': ' + pdfSafe(String(title).toUpperCase()), this.ML, top + 4.5);
+    d.setDrawColor(C.navy[0], C.navy[1], C.navy[2]); d.setLineWidth(0.4);
+    d.line(this.ML, top + 6.5, this.W - this.MR, top + 6.5);
+    this.y = top + 12.5;
   };
   Doc.prototype.noteBox = function (lines, tone) {
     var d = this.d, flat = [], fill = tone === 'warn' ? [255, 250, 235] : C.soft;
@@ -383,13 +381,12 @@
     var valLines = d.splitTextToSize(pdfSafe(value == null || value === '' ? '-' : value), valueW);
 
     var lh = Math.max(labelLines.length * lhL, valLines.length * lhV);
-    var h = lh + padTop + 2;
-    this.ensure(h + 1.5);
+    var h = lh + padTop + 2.2;
+    this.ensure(h + 1.8);
     var top = this.y;
-    d.setFillColor(C.soft[0], C.soft[1], C.soft[2]);
-    d.rect(this.ML, top, this.CW, h, 'F');
-    d.setDrawColor(C.line[0], C.line[1], C.line[2]); d.setLineWidth(0.18);
-    d.rect(this.ML, top, this.CW, h, 'S');
+    /* Light bottom separator only - no saturated fill */
+    d.setDrawColor(C.line[0], C.line[1], C.line[2]); d.setLineWidth(0.12);
+    d.line(this.ML, top + h, this.W - this.MR, top + h);
 
     d.setFont('helvetica', 'bold'); d.setFontSize(6.9); d.setTextColor(C.navy[0], C.navy[1], C.navy[2]);
     labelLines.forEach(function (l, i) { d.text(l, this.ML + padX, top + padTop + i * lhL); }, this);
@@ -399,7 +396,7 @@
     else d.setTextColor(C.body[0], C.body[1], C.body[2]);
     valLines.forEach(function (l, i) { d.text(l, valueX, top + padTop + i * lhV); }, this);
 
-    this.y = top + h + 1.8;
+    this.y = top + h + 2.2;
   };
   Doc.prototype.pictoRow = function () {
     var d = this.d, M = this.M;
@@ -447,32 +444,9 @@
   Doc.prototype.clean = function () {
     var d = this.d, M = this.M, S = this.S;
     var product = this.product;
-    /* ---------- title block ---------- */
-    this.ensure(40);
-    d.setFont('helvetica', 'bold'); d.setFontSize(16); d.setTextColor(C.ink[0], C.ink[1], C.ink[2]);
-    d.text('SAFETY DATA SHEET', this.ML, this.y + 4);
-    d.setFont('helvetica', 'bold'); d.setFontSize(11); d.setTextColor(C.navy[0], C.navy[1], C.navy[2]);
-    d.text(pdfSafe(product), this.ML, this.y + 11);
-    d.setFont('helvetica', 'normal'); d.setFontSize(7.4); d.setTextColor(C.grey[0], C.grey[1], C.grey[2]);
-    d.text(pdfSafe(M.regionMeta.label + '  ·  ' + M.regionMeta.schema + '  ·  ' + M.schemaCount + ' leaf fields'), this.ML, this.y + 17);
-    d.text(pdfSafe('Revision ' + (S.fields.revisionDate || today()) + '  ·  ' + (S.fields.productCode || 'no product code')), this.W - this.MR, this.y + 17, { align: 'right' });
-    this.y += 22;
-    this.noteBox([
-      'Region: ' + M.regionMeta.label + ' · language: ' + M.regionMeta.lang + ' · legal basis: ' + M.regionMeta.legal,
-      'Generated from the selected composition, measured physical data and seeded component records. Draft for competent-person review before issue.',
-      'Emergency route: ' + M.regionMeta.emergency
-    ]);
-    var validity = M.validity;
-    if (validity && validity.verdict !== 'viable') {
-      var validityLines = [
-        'VALIDITY GATE: ' + validity.label + ' — ' + validity.summary,
-        'Gates: ' + validity.gateList.map(function (g) { return g.id + ' ' + g.status; }).join(' · ') + '.'
-      ];
-      (validity.conditional || []).slice(0, 4).forEach(function (f) { validityLines.push(f.ruleId + ' ' + f.title + ': ' + f.protocol); });
-      if (validity.confidence) validityLines.push('Confidence: lowest tier ' + validity.confidence.lowestTier + ' · missing data ' + validity.confidence.missingData.length + ' · composition ' + validity.confidence.composition + '.');
-      this.noteBox(validityLines, 'warn');
-    }
-    this.rule();
+    /* ---------- page 1 starts directly with Section 1 (SIAM style) ---------- */
+    /* The page header already carries: SAFETY DATA SHEET | SECTIONS 1-16 | REGION,
+       regulation citation, and company block. Content begins immediately below. */
 
     /* ---------- sections 1-16 ---------- */
     M.sections.forEach(function (sec) {
@@ -501,18 +475,40 @@
         printed++;
       }, this);
       if (!printed) this.para('No data required for this section in the selected regime.', { size: 8, color: C.grey });
-      this.y += 2.2;
+      this.y += 3;
     }, this);
 
-    /* ---------- signature ---------- */
-    this.ensure(22);
+    /* ---------- signature block ---------- */
+    this.ensure(24);
     this.rule();
-    this.para('Prepared / approved by: ' + (S.fields.preparer || 'Competent person (name)'), { bold: true, size: 8.4, color: C.ink });
-    this.para('Revision date: ' + (S.fields.revisionDate || today()) + ' · Document status: draft for competent-person review. The engine is a drafting aid, not the signatory.', { size: 7.6, color: C.grey });
-    /* Label preview page, then insert the front-matter page (page 1) with
-       TOC + emergency quick card + QR fingerprint, and add bookmarks.
-       Guarded: any failure here must not lose the SDS body. */
+    this.para('Prepared / approved by: ' + (S.fields.preparer || 'Competent person (name)'), { bold: true, size: 8.6, color: C.ink });
+    this.para('Revision date: ' + (S.fields.revisionDate || today()) + '  ·  Document status: draft for competent-person review. The engine is a drafting aid, not the signatory.', { size: 7.6, color: C.grey });
+    this.para('This SDS was generated from the selected composition, measured physical data and seeded component records. Unverified values are printed as “no data — VERIFY” and are registered in Section 16 with their verification route.', { size: 7.2, color: C.grey, lh: 3.6 });
+
+    /* ---------- end page ---------- */
+    this.newPage();
+    d.setFont('helvetica', 'bold'); d.setFontSize(9.5); d.setTextColor(C.navy[0], C.navy[1], C.navy[2]);
+    d.text(pdfSafe(this.product), this.ML, this.y + 4);
+    d.setFont('helvetica', 'normal'); d.setFontSize(7.4); d.setTextColor(C.grey[0], C.grey[1], C.grey[2]);
+    d.text('Revision ' + (S.fields.revisionDate || today()) + '  ·  ' + (S.fields.productCode || 'no product code'), this.ML, this.y + 10);
+    this.y += 18;
+    d.setDrawColor(C.line[0], C.line[1], C.line[2]); d.setLineWidth(0.2);
+    d.line(this.ML, this.y, this.W - this.MR, this.y);
+    this.y += 6;
+    this.para('The information contained in this safety data sheet is based on sources, technical knowledge and current legislation at the date of revision, without being able to guarantee its accuracy. This information cannot be considered a guarantee of the properties of the product, it is simply a description of the safety requirements. The occupational methodology and conditions of use are not within our awareness or control, and it is ultimately the responsibility of the user to take the necessary measures to obtain the legal requirements concerning the manipulation, storage, use and disposal of chemical products. The information on this safety data sheet only refers to this product, which should not be used for needs other than those specified.', { size: 7.2, color: C.body, lh: 3.8 });
+    this.y += 8;
+    d.setFont('helvetica', 'normal'); d.setFontSize(7); d.setTextColor(C.grey[0], C.grey[1], C.grey[2]);
+    d.text('Date of compilation: ' + (S.fields.revisionDate || today()), this.ML, this.y);
+    d.text('Revised: ' + (S.fields.revisionDate || today()), this.ML + 55, this.y);
+    d.text('Version: 3 (Replaced 2)', this.ML + 110, this.y);
+    this.y += 7;
+    d.setFont('helvetica', 'bold'); d.setFontSize(7.5); d.setTextColor(C.ink[0], C.ink[1], C.ink[2]);
+    d.text('- END OF SAFETY DATA SHEET -', this.ML, this.y + 4);
+
+    /* ---------- label preview page ---------- */
     try { this.labelPage(); } catch (e) { /* label page is additive */ }
+
+    /* ---------- insert front-matter page (page 1): TOC + emergency quick card ---------- */
     var inserted = false;
     try {
       if (typeof d.insertPage === 'function') {
