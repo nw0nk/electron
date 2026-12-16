@@ -2403,17 +2403,17 @@
          is parsed and ingested via D.SUPPLIER. Values still labelled "demo"
          are illustrative and must be replaced with real data before actual use. */
       st.components = [
-        { id: 'butanol', pct: 35, lo: 25, hi: 50, mode: 'range' },
-        { id: 'butyl_acetate', pct: 15, lo: 10, hi: 25, mode: 'range' },
-        { id: 'acid_brown_355', pct: 12, lo: 10, hi: 25, mode: 'range' },
-        { id: 'zenolide', pct: 12, lo: 10, hi: 25, mode: 'range' },
-        { id: 'toluene', pct: 15, lo: 10, hi: 25, mode: 'range' },
-        { id: 'distillate_phenols', pct: 5, lo: 2.5, hi: 10, mode: 'range' }
+        { id: 'butanol', pct: 35, lo: '', hi: '', mode: 'exact' },
+        { id: 'butyl_acetate', pct: 15, lo: '', hi: '', mode: 'exact' },
+        { id: 'acid_brown_355', pct: 12, lo: '', hi: '', mode: 'exact' },
+        { id: 'zenolide', pct: 12, lo: '', hi: '', mode: 'exact' },
+        { id: 'toluene', pct: 15, lo: '', hi: '', mode: 'exact' },
+        { id: 'distillate_phenols', pct: 5, lo: '', hi: '', mode: 'exact' }
       ];
       st.productType = 'mixture';
       st.flash = 22; st.flashMethod = 'closed cup (ASTM D93)';
       st.mixtureBp = 141;
-      st.balance = 'unknown';
+      st.balance = 'organic';
       st.stale = false;
       /* Ingest the SIAM supplier SDS so §9/§12/§8/§14/§13 values carry
          Tier A supplier provenance instead of "no data — VERIFY". */
