@@ -309,9 +309,27 @@
       reason: 'Every component with its concentration and solution strength. A single-substance product renders this section as not applicable.',
       source: 'Composition engine', derives: ['component picker'], feeds: ['2', '8', '11', '12', '15']
     }));
+    var compTableRows = M.comps.map(function (x) {
+      var c = x.c;
+      return [
+        c.name,
+        c.cas || '—',
+        c.ec || '—',
+        c.index || '—',
+        D.pctLabel(x.row, M.region),
+        'Tier ' + c.tier
+      ];
+    });
+    var compTableSummary = compTableRows.length ? compTable(M) : 'No components selected.';
     s3.push(field({
-      id: 'compositionTable', label: 'Component table', state: 'AUTO', type: 'auto',
-      value: compTable(M),
+      id: 'compositionTable', label: '§3.2 Components of the mixture', state: 'AUTO', type: 'table',
+      value: compTableSummary,
+      table: {
+        headers: ['Component', 'CAS', 'EC', 'Index No.', 'Concentration', 'Data Tier'],
+        rows: compTableRows,
+        widths: [46, 28, 24, 24, 30, 22],
+        note: compTableSummary
+      },
       reason: 'Computed from the selected components, concentration mode and worst-case upper bound. Trade-secret bands are region-gated.',
       source: 'Composition engine', derives: ['component picker'], feeds: ['2', '8', '11', '12', '15']
     }));
@@ -498,9 +516,25 @@
 
     /* ---------------- 8 ---------------- */
     var s8 = [];
+    var oelRows = M.comps.map(function (x) {
+      var val = D.oelFor(x.c, R);
+      return [
+        x.c.name,
+        D.pctLabel(x.row, R),
+        val,
+        val.indexOf('Verify') >= 0 || val.indexOf('no Indian') >= 0 ? 'VERIFY' : 'Loaded'
+      ];
+    });
+    var oelTableSummary = oelTable(M);
     s8.push(field({
-      id: 'oelTable', label: 'Component OEL table (region overlay)', state: 'AUTO', type: 'auto',
-      value: oelTable(M),
+      id: 'oelTable', label: '§8.1 Component OEL table (region overlay)', state: 'AUTO', type: 'table',
+      value: oelTableSummary,
+      table: {
+        headers: ['Component', 'Concentration', 'OEL value', 'Status'],
+        rows: oelRows,
+        widths: [46, 28, 72, 34],
+        note: oelTableSummary
+      },
       reason: 'Per-component values from the selected region. Where the region publishes no statutory value, the text says NON-STATUTORY; it is never rendered as an authority. MEK OELs are Tier C and quarantined; water has no OEL and the table says Not applicable, not "No data".',
       source: RM.oelAuthority, derives: ['region', '§3'], feeds: ['8', '11', '15'],
       prov: M.comps.some(function (x) { return x.c.oelTier === 'C'; })
@@ -524,6 +558,23 @@
       value: ppeText(M),
       reason: 'Union of component PPE. A glove is only a candidate until breakthrough data for the actual mixture is available.',
       source: 'Component PPE', derives: ['§3', '§6'], feeds: ['8']
+    }));
+    var ppeRows = [
+      ['Hand protection', 'Nitrile / butyl-rubber gloves', 'EN 374-1, EN 374-3, EN 420', 'Gloves'],
+      ['Eye / face protection', 'Chemical splash goggles; face shield for corrosive handling', 'EN 166, EN 167, EN 168', 'Goggles'],
+      ['Body protection', 'Disposable chemical protective clothing', 'EN 13034, EN ISO 13982', 'Apron'],
+      ['Respiratory protection', M.flags.dust ? 'P2/P3 particulate filter' : 'A-type organic-vapour / combined filter', 'EN 143 / EN 14387', 'Respirator']
+    ];
+    s8.push(field({
+      id: 'ppeTable', label: '§8.4 Personal protective equipment (PPE) with pictograms', state: 'AUTO', type: 'table',
+      table: {
+        headers: ['Protection', 'PPE item', 'Standard', 'Pictogram'],
+        rows: ppeRows,
+        widths: [40, 60, 40, 34],
+        note: 'Pictograms shown are indicative; final PPE selection must be confirmed by the site exposure assessment and glove manufacturer breakthrough data.'
+      },
+      reason: 'PPE selection table with relevant EN standards. Glove breakthrough time must be recorded separately in §8.2 — candidate materials are not a substitute for measured data.',
+      source: 'Component PPE + EN standards', derives: ['§3', '§6'], feeds: ['8']
     }));
     /* PART 6 STEP 1 — single substance: supplier-published glove data applies.
        Mixture mode is unchanged: REQUIRED, manual, never auto-filled. */

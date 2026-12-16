@@ -289,36 +289,36 @@
     /* ---------------- 10 ---------------- */
     var s10 = [];
     s10.push(field({
-      id: 'reactivity', label: 'Reactivity', state: 'AUTO', type: 'auto',
+      id: 'reactivity', label: '§10.1 Reactivity', state: 'AUTO', type: 'auto',
       value: (M.incompat.pairs.length ? 'Gate A matrix findings are present. ' + M.incompat.text : 'No dangerous reactivity expected under normal handling and storage conditions. ' + M.incompat.text) +
         (M.flags.waterReactive ? ' Water-reactive: contact with water can generate heat, gas or an explosive atmosphere.' : ''),
       reason: 'Derived from Gate A of the validity gate: the fixed reactive-group × group matrix R01–R26. Undetermined groups stay "no data", never compatible.',
-      source: 'Gate A / fixed group matrix', derives: ['§3', '§7'], feeds: ['10', '7', '14']
+      source: 'Gate A / fixed group matrix', derives: ['§3', '§7'], feeds: ['§10', '§7', '§14']
     }));
     s10.push(field({
       id: 'incompatText', label: '§10.3 Incompatible materials', state: 'CONFIRM', type: 'textarea',
       value: v(S, 'incompatText', M.incompat.text),
       reason: 'Must contain every Gate A finding. A finding missing from this text raises DYN20.',
-      source: 'Matrix + user review', derives: ['§3'], feeds: ['10', '7'], stale: S.stale
+      source: 'Matrix + user review', derives: ['§3'], feeds: ['§10', '§7'], stale: S.stale
     }));
     s10.push(field({
-      id: 'conditions', label: 'Conditions to avoid', state: 'AUTO', type: 'auto',
+      id: 'conditions', label: '§10.4 Conditions to avoid', state: 'AUTO', type: 'auto',
       value: 'Heat, sparks, open flames and hot surfaces. ' + (M.flags.peroxideFormer ? 'Light and long storage without peroxide testing. ' : '') + (M.flags.waterReactive ? 'Water, humidity and damp containers. ' : '') + (M.flags.inhibitor ? 'Loss of inhibitor, contamination and temperature excursion. ' : '') + 'Do not allow incompatible materials to contact the product.',
       reason: 'Derived from the hazard flags. Every flag is printed as a condition, not an adjective.',
-      source: 'Component flags', derives: ['§7'], feeds: ['10']
+      source: 'Component flags', derives: ['§7'], feeds: ['§10']
     }));
     s10.push(field({
-      id: 'decomp', label: 'Hazardous decomposition products', state: 'AUTO', type: 'auto',
+      id: 'decomp', label: '§10.6 Hazardous decomposition products', state: 'AUTO', type: 'auto',
       value: (M.comps.some(function (x) { return x.c.id === 'h2o2'; }) ? 'Oxygen and water vapour; decomposition is accelerated above 100 °C and by contaminants. ' : '') +
         'Carbon oxides and irritating fumes if burned. ' + (M.comps.some(function (x) { return x.c.id === 'naoh' || x.c.id === 'koh'; }) ? 'Corrosive alkaline fumes.' : '') + ' See §5 for combustion products.',
       reason: 'Derived from composition and the storage/decomposition data.',
-      source: 'Component data', derives: ['§3', '§5'], feeds: ['10', '5']
+      source: 'Component data', derives: ['§3', '§5'], feeds: ['§10', '§5']
     }));
     s10.push(field({
       id: 'incompatMirror', label: '§10.5 Incompatibility mirror', state: 'CONFIRM', type: 'textarea',
       value: v(S, 'incompatMirror', M.incompat.text),
       reason: 'Mirror of §10.3. The audited supplier SDS left §10.5 empty while §10.3 was full; DYN10 blocks that defect.',
-      source: '§10.3 mirror', derives: ['§10.3'], feeds: ['10'], stale: S.stale
+      source: '§10.3 mirror', derives: ['§10.3'], feeds: ['§10'], stale: S.stale
     }));
     s10.push(field({
       id: 'polymerisation', label: 'Polymerisation / inhibitor controls', state: 'CONDITIONAL', active: !!M.flags.inhibitor, type: 'textarea',
@@ -330,16 +330,38 @@
 
     /* ---------------- 11 ---------------- */
     var s11 = [];
+    var ateRows = [];
+    if (M.a1 === 'water') {
+      ateRows.push(['All routes', 'Not applicable', '—', 'Water is not a toxicant', 'Not applicable']);
+    } else if (M.acute.any) {
+      M.acute.routes.forEach(function (r) {
+        ateRows.push([
+          r.label,
+          r.ate == null ? 'No ATE' : D.fmt(r.ate, r.ate < 10 ? 2 : 1) + ' ' + r.unit,
+          r.cat ? 'Acute Tox. Cat. ' + r.cat + ' ' + r.h : 'Above Cat. 4 / not classified',
+          'Additive formula 100 / Σ(C/ATE)',
+          r.parts.map(function (p) { return D.fmt(p.pct, 2) + '%'; }).join(', ')
+        ]);
+      });
+    } else {
+      ateRows.push(['All routes', 'No ATE in verified set', 'Not classified', 'No component ATE values', 'Criteria not met']);
+    }
+    var ateSummary = M.a1 === 'water'
+      ? 'Not applicable - water is not a toxicant. No acute toxicity estimate exists and no toxicological data are missing.'
+      : M.acute.any
+        ? M.acute.routes.map(function (r) {
+          return r.label + ': ATE_mix = ' + (r.ate == null ? 'no ATE' : D.fmt(r.ate, r.ate < 10 ? 2 : 1) + ' ' + r.unit) + ' → ' + (r.cat ? 'Acute Tox. Cat. ' + r.cat + ' ' + r.h : 'above Cat 4 / not classified');
+        }).join('\n')
+        : 'No component ATE values in the verified set. Criteria not met — no acute toxicity number is invented.';
     s11.push(field({
-      id: 'ateTable', label: 'ATE_mix and method by route', state: 'AUTO', type: 'auto',
-      value: M.a1 === 'water'
-        ? 'Not applicable - water is not a toxicant. No acute toxicity estimate exists and no toxicological data are missing. This is not "No data available".'
-        : M.acute.any
-          ? M.acute.routes.map(function (r) {
-            return r.label + ': ATE_mix = 100 / Σ(C/ATE) = ' + D.fmt(r.ate, r.ate < 10 ? 2 : 1) + ' ' + r.unit +
-              ' (' + r.parts.map(function (p) { return D.fmt(p.pct, 2) + ' % / ' + p.ate; }).join(' + ') + ') → ' + (r.cat ? 'Acute Tox. ' + r.cat + ' ' + r.h : 'above Cat 4 / not classified');
-          }).join('\n')
-          : 'No component ATE values in the verified set. Criteria not met — no acute toxicity number is invented. Supplier SDS reference values may be printed separately, not as ATE_mix.',
+      id: 'ateTable', label: '§11.1 Acute toxicity estimate (ATE_mix) by route', state: 'AUTO', type: 'table',
+      value: ateSummary,
+      table: {
+        headers: ['Route', 'ATE_mix', 'Classification', 'Method', 'Components'],
+        rows: ateRows,
+        widths: [34, 34, 44, 46, 42],
+        note: 'GHS additive formula applied component by component. A component with no ATE contributes nothing. Supplier SDS reference LD/LC values are kept separate from ATE_mix and are never substituted into the mixture estimate.'
+      },
       reason: 'GHS additive formula, component by component. A component with no ATE contributes nothing. The method is printed beside every result.',
       source: 'Component ATE + §3 composition', derives: ['§3'], feeds: ['2', '4', '8', '11', '16']
     }));
@@ -389,17 +411,54 @@
 
     /* ---------------- 12 ---------------- */
     var s12 = [];
+    var ecotoxRows = [];
+    if (M.a1 === 'water') {
+      ecotoxRows.push(['Aquatic toxicity', 'Water', 'Not applicable', 'Water is not classified for aquatic toxicity', 'Not applicable']);
+    } else {
+      M.comps.forEach(function (x) {
+        var a = x.c.aquatic;
+        if (!a) {
+          ecotoxRows.push([x.c.name, 'No data in seeded set', '—', 'VERIFY — supplier §12', 'Contributes no data']);
+        } else {
+          if (a.acute) {
+            ecotoxRows.push([x.c.name, 'Aquatic Acute ' + a.acute + (a.m ? ', M=' + a.m : ''), D.fmt(x.pct, 2) + '%', 'GHS summation × M-factor', D.fmt(x.pct * (a.m || 1), 2) + '% of 25% cut-off']);
+          }
+          if (a.chronic) {
+            ecotoxRows.push([x.c.name, 'Aquatic Chronic ' + a.chronic, D.fmt(x.pct, 2) + '%', 'GHS summation', D.fmt(x.pct, 2) + '% of 25% cut-off' + (M.aquatic && M.aquatic.chronicCandidate ? ' — confirm' : '')]);
+          }
+        }
+      });
+    }
     s12.push(field({
-      id: 'ecotox', label: 'Aquatic toxicity', state: 'AUTO', type: 'auto',
-      value: ecotoxText(M),
+      id: 'ecotox', label: '§12.1 Aquatic toxicity (ecotoxicity)', state: 'AUTO', type: 'table',
+      table: {
+        headers: ['Component', 'Endpoint', 'Concentration', 'Method', 'Result'],
+        rows: ecotoxRows,
+        widths: [46, 44, 24, 44, 42],
+        note: 'Computed with the GHS summation method from component M-factors and concentrations. Unknown components contribute no data, not a zero hazard.'
+      },
       reason: 'Computed with the GHS summation method from component M-factors and concentrations. Unknown components contribute no data, not a zero hazard.',
       source: 'Component ecotox + M-factor', derives: ['§3'], feeds: ['2', '6', '12', '13', '14']
     }));
+    var persistRows = [];
+    if (M.a1 === 'water') {
+      persistRows.push(['Persistence / degradability', 'Water', 'Not applicable', 'Water is inorganic and not PBT/vPvB', 'No data missing']);
+    } else if (M.comps.some(function (x) { return x.c.id === 'h2o2'; })) {
+      persistRows.push(['Hydrogen peroxide', 'Water', '—', 'Readily degraded / reactive in water', 'Rapid degradation indicated']);
+    } else {
+      persistRows.push(['Mixture', 'Biodegradability', 'No verified data', 'VERIFY — supplier §12', 'No verified biodegradation half-life']);
+      persistRows.push(['Mixture', 'Bioaccumulation (log Kow / BCF)', 'No verified data', 'VERIFY — supplier §12', 'no data — VERIFY']);
+      persistRows.push(['Mixture', 'Mobility in soil (Koc)', 'No verified data', 'VERIFY — supplier §12', 'no data — VERIFY']);
+      persistRows.push(['Mixture', 'PBT / vPvB / PMT / vPvM', 'No verified conclusion', 'VERIFY — REACH dossier', 'Print "no data" until assessed']);
+    }
     s12.push(field({
-      id: 'persistence', label: 'Persistence / degradability', state: 'AUTO', type: 'auto',
-      value: M.a1 === 'water'
-        ? 'Not applicable - water is inorganic and not PBT/vPvB. No persistence data are missing.'
-        : M.comps.some(function (x) { return x.c.id === 'h2o2'; }) ? 'Hydrogen peroxide is readily degraded / reactive in water; the supplier data indicate rapid degradation. Do not infer persistence from the acute classification.' : 'No verified persistence or biodegradation data in the set. State "no data" rather than "readily biodegradable".',
+      id: 'persistence', label: '§12.2 Persistence / degradability', state: 'AUTO', type: 'table',
+      table: {
+        headers: ['Endpoint', 'Substance', 'Status', 'Method / basis', 'Result'],
+        rows: persistRows,
+        widths: [44, 34, 40, 46, 36],
+        note: 'Data-driven only. The engine does not invent a degradation rate.'
+      },
       reason: 'Data-driven only. The engine does not invent a degradation rate.',
       source: 'Component data', derives: ['§3'], feeds: ['12']
     }));
@@ -595,6 +654,32 @@
       value: M.hazards.map(function (h) { return h.label + ': ' + (h.arithmetic || h.basis || 'engine rule'); }).join('\n') || 'No classification derived.',
       reason: 'The audit trail: each class shows its method and arithmetic. This is what a reviewer reads to reproduce the result.',
       source: 'Derivation engine', derives: ['§2'], feeds: ['16']
+    }));
+    var classProcRows = M.hazards.map(function (h) {
+      return [h.label, h.h.join(' + '), h.signal || '—', (h.arithmetic || 'Calculation method'), h.basis || 'GHS criteria'];
+    });
+    s16.push(field({
+      id: 'classProcTable', label: 'Classification procedure table', state: 'AUTO', type: 'table',
+      table: {
+        headers: ['Hazard class', 'H code(s)', 'Signal word', 'Procedure', 'Basis'],
+        rows: classProcRows,
+        widths: [44, 34, 24, 44, 34],
+        note: 'Each classification is derived from the component data, SCL bands and ATE arithmetic shown in §2 and §11. No classification is inherited from another product.'
+      },
+      reason: 'Documents how each hazard class was derived, per SIAM SDS §16 classification procedure format.',
+      source: 'Derivation engine', derives: ['§2'], feeds: ['16']
+    }));
+    s16.push(field({
+      id: 'litSources', label: 'Key literature and data sources', state: 'AUTO', type: 'auto',
+      value: 'ECHA Annex VI harmonised classifications · SIAM Esmalte SIAMTN SDS v3 (16/02/2017) · ACGIH TLVs · IS 17889:2022 · MSIHC Rules 1989 · HOWM Rules 2016 · CMVR 1989 · UN Model Regulations.',
+      reason: 'Lists the authoritative sources used for classification and regulatory citations. Component-specific sources are shown in the component library.',
+      source: 'Engine configuration', derives: [], feeds: ['16']
+    }));
+    s16.push(field({
+      id: 'training', label: 'Training advice', state: 'AUTO', type: 'auto',
+      value: 'Minimal training is recommended to prevent industrial risks for staff using this product, to facilitate their comprehension and interpretation of this SDS and of the label on the product.',
+      reason: 'Standard training recommendation per SIAM SDS §16.',
+      source: 'Fixed text', derives: [], feeds: ['16']
     }));
     s16.push(field({
       id: 'revisionDate', label: 'Revision date', state: 'REQUIRED', type: 'text',
