@@ -476,6 +476,9 @@
 
     /* ---------- sections 1-16 ---------- */
     M.sections.forEach(function (sec) {
+      /* Ensure room for section title + at least one field line so a title
+         never gets orphaned at the bottom of a page (visual overlap/glitch). */
+      this.ensure(22);
       this.sectionTitle(sec.no, sec.title);
       if (sec.no === 2) this.pictoRow();
       var printed = 0;
@@ -687,7 +690,14 @@
   Doc.prototype.renderTableField = function (f) {
     var t = f.table;
     if (!t) { this.fieldRow(f.label, this.cleanValue(f), false); return; }
-    this.ensure(12);
+    /* Estimate space needed: label line + value line(s) + table header + at least one row.
+       If we cannot fit label + header + first row, push to a new page so the table
+       never starts orphaned at the bottom of a page (cause of visual overlap/glitch). */
+    var estLabelH = 8;
+    var estValH = (f.value && String(f.value).trim()) ? 8 : 0;
+    var estTableHeadH = 8;
+    var estFirstRowH = 8;
+    this.ensure(estLabelH + estValH + estTableHeadH + estFirstRowH + 6);
     this.para(f.label, { bold: true, size: 8, color: C.ink, lh: 3.9 });
     if (f.value && String(f.value).trim()) this.para(String(f.value), { size: 7.6, color: C.grey, lh: 3.5 });
     this.table(t.headers || [], t.rows || [], this.scaledWidths(t.widths));
@@ -762,15 +772,8 @@
       'First aid (summary - read Section 4): ' + fa,
       'Flash point: ' + (M.physical && M.physical.flash != null ? D.fmt(M.physical.flash, 1) + ' C (' + (S.flashMethod || 'method not stated') + ')' : 'not applicable / no measured value') + '  ·  UN entry: ' + (M.transport && M.transport.un && M.transport.un.no ? ('UN ' + M.transport.un.no + ' ' + M.transport.un.name) : 'not regulated for transport (derived)')
     ], 'warn');
-    this.ensure(46);
-    var payload = 'SDS|' + this.product + '|' + M.region + '|rev ' + (S.fields.revisionDate || today()) + '|fp ' + (this.fingerprint || '-');
-    var qrOk = this.drawQr(this.W - this.MR - 34, this.y, 34, payload);
-    if (qrOk) {
-      this.para(qrOk ? ('QR code: document fingerprint ' + (this.fingerprint || '-') + ' - scan to verify this copy against the issuing system (product, region, revision, composition signature).') : '', { size: 7.2, color: C.grey, lh: 3.5, width: this.CW - 42 });
-      this.y += 38;
-    } else {
-      this.para('Document fingerprint: ' + (this.fingerprint || 'not computed') + ' (QR generator not available in this browser session).', { size: 7.2, color: C.grey, lh: 3.5 });
-    }
+    this.ensure(8);
+    this.para('Document fingerprint: ' + (this.fingerprint || 'not computed') + '  ·  Scan not available on this page (fingerprint printed above for manual verification).', { size: 7.2, color: C.grey, lh: 3.5 });
   };
   Doc.prototype.hindiLabelImage = function (lines) {
     try {
