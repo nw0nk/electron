@@ -9,6 +9,7 @@ const path = require('path');
 const vm = require('vm');
 
 const ROOT = path.join(__dirname, '..');
+const JS = path.join(ROOT, 'assets', 'js');
 const ORDER = [
   'sds-dynamic-data.js',
   'sds-dynamic-components.js',
@@ -47,7 +48,7 @@ sandbox.globalThis = sandbox;
 vm.createContext(sandbox);
 
 for (const f of ORDER) {
-  vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), sandbox, { filename: f });
+  vm.runInContext(fs.readFileSync(path.join(JS, f), 'utf8'), sandbox, { filename: f });
 }
 
 const SDSD = sandbox.window.SDSD;

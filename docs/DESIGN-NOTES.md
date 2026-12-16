@@ -1,6 +1,8 @@
 # DESIGN-NOTES.md
 
-Design provenance for the SDS Sections 1-16 tool (`SDS_Sections1-16_ChemicalsAndMixtures.html` + `sds-theme.css`).
+Design provenance for the SDS Sections 1-16 tool (`SDS_Sections1-16_ChemicalsAndMixtures.html` + `assets/css/sds-theme.css`).
+
+> **Note (2026-12-16):** the codebase was reorganized. Dynamic engine modules now live in `assets/js/`, the shared design system in `assets/css/`, and vendor libraries in `assets/vendor/`. Historical references below may still use the old root-relative filenames.
 
 **Implementation path: Path A** - vanilla ES modules + CSS custom properties, no framework, no build step.
 The deliverable stays one `.html` + one `.css`.
@@ -147,7 +149,7 @@ A second, composition-driven tool built on the same design system but with a dif
 ## 10. Accuracy Patch A1 (`SDS_Sections1-16_ChemicalsAndMixtures.html`)
 
 The static 16-section tool gained a substance-accuracy layer rather than a rebuild. Everything stays
-in the single HTML file plus `sds-theme.css`.
+in the single HTML file plus `assets/css/sds-theme.css`.
 
 ### 10.1 Data model
 

@@ -1,6 +1,6 @@
 # SDS Schema Studio — Region-Aware GHS Safety Data Sheets
 
-Single-file, browser-based tools for authoring **region-aware 16-section GHS Safety Data Sheets** for substances and mixtures across multiple legal regimes.
+Browser-based, no-build-step tools for authoring **region-aware 16-section GHS Safety Data Sheets** for substances and mixtures across multiple legal regimes. The static reference tool is a single HTML file; the dynamic engine is split into small modules under `assets/js/`.
 
 > **Core idea:** the 16 sections are the shared language. Subsections are each region's grammar. Values are its vocabulary.
 
@@ -11,15 +11,39 @@ Single-file, browser-based tools for authoring **region-aware 16-section GHS Saf
 | Tool | Link | What it does |
 |---|---|---|
 | **Sections 1-16 · Chemicals & Mixtures** | **[Open SDS_Sections1-16_ChemicalsAndMixtures.html](SDS_Sections1-16_ChemicalsAndMixtures.html)** | 11 records (3 substances, 3 mixtures, 5 products) with per-region subsection schemas, source cards, comparison matrix, 2026 regulatory clock + export gate, H₂O₂ SCL ladder, incompatibility matrix and S26 validation rules. |
-| **Sections 1-16 · Dynamic Mixture Engine** | **[Open SDS_Sections1-16_Dynamic.html](SDS_Sections1-16_Dynamic.html?v=2026x)** | Compose arbitrary blends from 23 seeded components including Water, MEK, HCl, MDI and paint solvents (toluene, 1-butanol, butyl acetate) (or add custom Tier C by CAS). Exact, range, or US HCS 2024 trade-secret bands. Live GHS cascades through all 16 sections: SCL overrides, ATE additivity, H₂O₂ ladder, packaging gate. 5 field states (AUTO/CONFIRM/REQUIRED/CONDITIONAL/OPTIONAL) with plain-language reasons. Section 1 trade name, product code and identified use follow the blend automatically, with manual overrides and Auto from blend. **Part 5 validity gate**: five gates A–E, 23 reactive groups and a fixed 26-rule group × group matrix (R01–R26) produce only BLOCKED / UNDETERMINED / CONDITIONAL / VIABLE; BLOCKED or UNDETERMINED makes authoring, Sections 1–16, Compare & Explain and every PDF unreachable. Every verdict carries a confidence record. DYN1–22 + REQ + VG1–15 validation, plus the A1 accuracy layer: legal SDS-required gate, substance-specific first aid, measured-flash-point block, Tier C quarantine, per-field provenance and the Compare & Explain delta view. Light and dark interface themes. Clean SDS PDF, voluntary information sheet + audit report export, each carrying the Electron mark. |
-| **Design system** | [sds-theme.css](sds-theme.css) | Carbon / PatternFly / USWDS-inspired, light-first, responsive. |
+| **Sections 1-16 · Dynamic Mixture Engine** | **[Open SDS_Sections1-16_Dynamic.html](SDS_Sections1-16_Dynamic.html?v=2026aw)** | Compose arbitrary blends from 23 seeded components including Water, MEK, HCl, MDI and paint solvents (toluene, 1-butanol, butyl acetate) (or add custom Tier C by CAS). Exact, range, or US HCS 2024 trade-secret bands. Live GHS cascades through all 16 sections: SCL overrides, ATE additivity, H₂O₂ ladder, packaging gate. 5 field states (AUTO/CONFIRM/REQUIRED/CONDITIONAL/OPTIONAL) with plain-language reasons. Section 1 trade name, product code and identified use follow the blend automatically, with manual overrides and Auto from blend. **Part 5 validity gate**: five gates A–E, 23 reactive groups and a fixed 26-rule group × group matrix (R01–R26) produce only BLOCKED / UNDETERMINED / CONDITIONAL / VIABLE; BLOCKED or UNDETERMINED makes authoring, Sections 1–16, Compare & Explain and every PDF unreachable. Every verdict carries a confidence record. DYN1–22 + REQ + VG1–15 validation, plus the A1 accuracy layer: legal SDS-required gate, substance-specific first aid, measured-flash-point block, Tier C quarantine, per-field provenance and the Compare & Explain delta view. Light and dark interface themes. Clean SDS PDF, voluntary information sheet + audit report export, each carrying the Electron mark. |
+| **Design system** | [sds-theme.css](assets/css/sds-theme.css) | Carbon / PatternFly / USWDS-inspired, light-first, responsive. |
+
+### Repository layout
+
+```text
+/
+├─ index.html                              landing page
+├─ SDS_Sections1-16_ChemicalsAndMixtures.html   static 11-record reference tool
+├─ SDS_Sections1-16_Dynamic.html           dynamic mixture engine
+├─ README.md                               quick start
+├─ PROJECT-CONTEXT.md                      full project context and maintenance guide
+├─ assets/
+│  ├─ css/                                 sds-theme.css, sds-dynamic.css
+│  ├─ js/                                  10 dynamic engine modules
+│  ├─ vendor/                              jsPDF, Tom Select
+│  └─ img/                                 Electron mark
+├─ docs/                                   design notes, rule intake, audits, source DOCX
+├─ reference/                              supplier SDS, substance/TiO₂ PDFs, CPCB law series
+├─ generated/                              exported PDFs (git-ignored)
+├─ scripts/verify.js                       headless invariant harness
+└─ archive/                                legacy HTML, duplicate PDFs, personal setup files
+```
+
+See **[PROJECT-CONTEXT.md](PROJECT-CONTEXT.md)** for the architecture, invariants, country protocols, data model, known gaps and maintenance workflow.
 
 ### Reference documents
 
-- [Chemical data audit](CHEMICAL_DATA_AUDIT_REPORT.md)
-- [Labelling verification map](SDS_LABELLING_VERIFICATION_MAP.md)
-- [Indian source links](INDIAN_LINKS_REVIEW_3_CHEMICALS.txt)
-- [Design notes and provenance](DESIGN-NOTES.md)
+- [Chemical data audit](docs/CHEMICAL_DATA_AUDIT_REPORT.md)
+- [Labelling verification map](docs/SDS_LABELLING_VERIFICATION_MAP.md)
+- [Indian source links](docs/INDIAN_LINKS_REVIEW_3_CHEMICALS.txt)
+- [Design notes and provenance](docs/DESIGN-NOTES.md)
+- [Rule intake and fixture format](docs/RULE-INTAKE.md)
 
 ---
 
@@ -91,7 +115,7 @@ Both tools carry an accuracy layer for the reference records
 
 All A1 records are engine-derived: saved textareas cannot override the current classification, gate or clinical first-aid text after reload or a region switch.
 
-In the **Dynamic Mixture Engine** the A1 layer is a separate module, `sds-dynamic-a1.js`, loaded after
+In the **Dynamic Mixture Engine** the A1 layer is a separate module, `assets/js/sds-dynamic-a1.js`, loaded after
 the engine. It adds:
 
 - Eight region packs that change citations, emergency route, language, OEL authority, waste system and the §15 block, but never clinical first-aid text, thresholds or H/P codes.
@@ -140,7 +164,7 @@ VG-A13 to VG-A18 cover the single-substance path: substance-mode detection, self
 VG-A19 proves Compare & Explain stays reachable while the authored Sections are locked; VG-A20–VG-A23
 cover the audit fixes (custom-substance flash required, exact-row-only substance mode, water glove N/A,
 §3.1 stabiliser naming).
-`D.runTests()` runs 49 checks (14 engine fixtures, 12 A1 acceptance checks, VG-A1 to VG-A23) and
+`D.runTests()` runs 55 checks (14 engine fixtures, 12 A1 acceptance checks, VG-A1 to VG-A23) and
 `D.validate(compute(viableAe())).passes` stays 38. Headless check: `node scripts/verify.js`. The **Group × group matrix** view defaults to the
 groups in the current product (full 23 × 23 behind a toggle), and the builder carries the live
 five-check panel, banner, useful blocked screen, reactive-group inspector and collapsible sources.
