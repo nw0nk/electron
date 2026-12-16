@@ -508,7 +508,7 @@
       id: 'zenolide', name: 'Zenolide', cas: '54982-83-1', ec: '259-423-6', index: '—',
       synonyms: ['fragrance ingredient', 'macrocyclic musk'],
       formula: 'variable', mw: 'variable', form: 'solid', flash: null, bp: null, density: '',
-      storeMin: null, storeMax: null, freeze: null, decomp: null,
+      storeMin: 5, storeMax: 30, freeze: null, decomp: null,
       classes: [],
       aquatic: { acute: 1, m: 1, chronic: null },
       scl: {},
