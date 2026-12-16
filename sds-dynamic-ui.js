@@ -2589,9 +2589,9 @@
     }
     var v = M.validity || {};
     (v.missing || []).forEach(function (m) {
-      var step = m.field && TRAY_STEP_OF_FIELD[m.field]
+      var step = m.step || (m.field && TRAY_STEP_OF_FIELD[m.field]
         ? TRAY_STEP_OF_FIELD[m.field]
-        : ({ A: 1, B: 1, C: 2, D: 4, E: 1 }[m.gate] || 4);
+        : ({ A: 1, B: 1, C: 2, D: 4, E: 1 }[m.gate] || 4));
       push(m.field || '', m.sec || null, plainLabelForMissing(m).replace(/ — or enter your own value\.?$/, ''), step, m.compId || '');
     });
     /* DYN/section missing: active REQUIRED fields with no value. */

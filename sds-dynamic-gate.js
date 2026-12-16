@@ -557,7 +557,7 @@
     /* Hazard classes a component carries that this engine cannot model:
        never silently ignored - the record stays undetermined. */
     if (M.unmodelled && M.unmodelled.length) {
-      missing.push({ gate: 'D', code: 'D-UNMODELLED', label: 'Hazard class not modelled by this engine: ' + M.unmodelled.join('; ') + '. The report cannot represent it; extend the engine or remove the component.' });
+      missing.push({ gate: 'D', code: 'D-UNMODELLED', step: 1, label: 'Hazard class not modelled by this engine: ' + M.unmodelled.join('; ') + '. The report cannot represent it; extend the engine or remove the component.' });
     }
     /* Tier C data is unverified: conditional, never silently authoritative */
     (M.tierC || []).forEach(function (c) {
@@ -1180,7 +1180,7 @@
 
     /* A hazard class the engine cannot model must block, never be ignored. */
     var umC = customComp({ name: 'UnmodelledTox', form: 'liquid', groups: ['G-ORGANIC-FUEL'], density: '1 g/cm³', vp: 1, miscibility: 'miscible' });
-    umC.unmodelled = ['Repr. 2 (H361d)'];
+    umC.unmodelled = ['Carc. 2 (H351)'];
     var umM = compute(gstate([{ id: umC.id, pct: 50, mode: 'exact' }, { id: 'acetone', pct: 50, mode: 'exact' }], { custom: [umC], flash: -18, complete: true }));
     var a29 = umM.validity.verdict === 'undetermined' && umM.validity.missing.some(function (m) { return m.code === 'D-UNMODELLED'; });
     push('VG-A29', 'A hazard class the engine cannot model stays UNDETERMINED (never silently ignored)', a29,

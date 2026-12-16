@@ -357,6 +357,10 @@
     stotSe3: { label: 'STOT SE 3', h: 'H336', signal: 'Warning', pictos: ['GHS07'], p: ['P261', 'P271', 'P304+P340', 'P312', 'P403+P233', 'P405', 'P501'] },
     stotSe3resp: { label: 'STOT SE 3 (respiratory irritation)', h: 'H335', signal: 'Warning', pictos: ['GHS07'], p: ['P261', 'P271', 'P304+P340', 'P312', 'P403+P233', 'P405', 'P501'] },
     carc1B: { label: 'Carc. 1B', h: 'H350', signal: 'Danger', pictos: ['GHS08'], p: ['P201', 'P202', 'P280', 'P308+P313', 'P405', 'P501'] },
+    muta1B: { label: 'Muta. 1B', h: 'H340', signal: 'Danger', pictos: ['GHS08'], p: ['P201', 'P202', 'P280', 'P308+P313', 'P405', 'P501'] },
+    repr2: { label: 'Repr. 2', h: 'H361d', signal: 'Warning', pictos: ['GHS08'], p: ['P201', 'P202', 'P280', 'P308+P313', 'P405', 'P501'] },
+    aspTox1: { label: 'Asp. Tox. 1', h: 'H304', signal: 'Danger', pictos: ['GHS08'], p: ['P301+P310', 'P331', 'P405', 'P501'] },
+    stotRe2: { label: 'STOT RE 2', h: 'H373', signal: 'Warning', pictos: ['GHS08'], p: ['P260', 'P314', 'P501'] },
     aquaticAcute1: { label: 'Aquatic Acute 1', h: 'H400', signal: 'Warning', pictos: ['GHS09'], p: ['P273', 'P391', 'P501'] },
     aquaticChronic3: { label: 'Aquatic Chronic 3', h: 'H412', signal: 'Warning', pictos: [], p: ['P273', 'P501'] }
   };

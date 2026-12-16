@@ -13,7 +13,12 @@
     stotSe1: { cutoff: 10, haz: 'stotSe1', label: 'STOT SE 1', h: 'H370' },
     stotSe2: { cutoff: 10, haz: 'stotSe2', label: 'STOT SE 2', h: 'H371' },
     stotSe3: { cutoff: 20, haz: 'stotSe3', label: 'STOT SE 3', h: 'H336' },
-    carc1B: { cutoff: 0.1, haz: 'carc1B', label: 'Carc. 1B', h: 'H350' }
+    stotSe3resp: { cutoff: 20, haz: 'stotSe3resp', label: 'STOT SE 3 (respiratory)', h: 'H335' },
+    carc1B: { cutoff: 0.1, haz: 'carc1B', label: 'Carc. 1B', h: 'H350' },
+    muta1B: { cutoff: 0.1, haz: 'muta1B', label: 'Muta. 1B', h: 'H340' },
+    repr2: { cutoff: 3, haz: 'repr2', label: 'Repr. 2', h: 'H361d' },
+    aspTox1: { cutoff: 10, haz: 'aspTox1', label: 'Asp. Tox. 1', h: 'H304' },
+    stotRe2: { cutoff: 1, haz: 'stotRe2', label: 'STOT RE 2', h: 'H373' }
   };
 
   var ROUTES = {
