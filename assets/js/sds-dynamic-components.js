@@ -469,7 +469,7 @@
       scl: {},
       ate: { oral: 5580, dermal: 12124, vapour: 28.1 },
       ateRef: 'LD50 oral 5580 mg/kg; dermal 12124 mg/kg; LC50 inhalation 28.1 mg/L (4 h) - SIAM SDS §11',
-      euH: [], aquatic: null, iarc: null, prop65: true,
+      euH: [], aquatic: null, iarc: 'IARC Group 3 (not classifiable as to carcinogenicity to humans)', prop65: true,
       prop65Text: 'WARNING: This product can expose you to toluene, which is known to the State of California to cause birth defects or other reproductive harm. For more information go to www.P65Warnings.ca.gov.',
       sara: false, reach: [], seveso: null,
       tier: 'B', source: 'ECHA Annex VI Index 601-021-00-3 / SIAM SDS §3; physical values to verify',

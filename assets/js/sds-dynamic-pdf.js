@@ -25,7 +25,7 @@
     };
     s = s.replace(/[\u2080-\u2089]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0x2080 + 48); });
     s = s.replace(/[₁₂₃₄₅₆₇₈₉₀⁰¹²³⁴⁵⁶₇₈₉–—−≥≤×≈≠→←·•●○…’‘“”µΣ∑Δ€™®©✓✔✗✘½¼¾\u00A0]/g, function (c) { return map[c] || c; });
-    return s.replace(/[^\u0000-\u00FF\n]/g, '?');
+    return s.replace(/[^\u0000-\u00FF\n\u0900-\u097F]/g, '?');
   }
   function slug(s) {
     return String(s || 'SDS').replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 64) || 'SDS';

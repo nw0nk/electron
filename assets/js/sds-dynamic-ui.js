@@ -2398,40 +2398,42 @@
       st.flash = ''; st.balance = 'water';
     } else if (id === 'esmalte') {
       /* Enamel paint (coating library demo): the declared §3 ingredients of a
-         solvent-borne enamel (SIAM Esmalte SIAMTN style) with a COMPLETE
-         hypothetical scenario - every gate input prefilled so the report can
-         be generated in a couple of clicks. All values are illustrative and
-         must be replaced with real data before actual use. */
+         solvent-borne enamel (SIAM Esmalte SIAMTN style). Values marked with
+         supplier provenance come from the SIAM SDS v3 (rev 16/02/2017) which
+         is parsed and ingested via D.SUPPLIER. Values still labelled "demo"
+         are illustrative and must be replaced with real data before actual use. */
       st.components = [
-        { id: 'butanol', pct: 35, lo: '', hi: '', mode: 'exact' },
-        { id: 'butyl_acetate', pct: 15, lo: '', hi: '', mode: 'exact' },
-        { id: 'acid_brown_355', pct: 12, lo: '', hi: '', mode: 'exact' },
-        { id: 'zenolide', pct: 12, lo: '', hi: '', mode: 'exact' },
-        { id: 'toluene', pct: 15, lo: '', hi: '', mode: 'exact' },
-        { id: 'distillate_phenols', pct: 5, lo: '', hi: '', mode: 'exact' }
+        { id: 'butanol', pct: 35, lo: 25, hi: 50, mode: 'range' },
+        { id: 'butyl_acetate', pct: 15, lo: 10, hi: 25, mode: 'range' },
+        { id: 'acid_brown_355', pct: 12, lo: 10, hi: 25, mode: 'range' },
+        { id: 'zenolide', pct: 12, lo: 10, hi: 25, mode: 'range' },
+        { id: 'toluene', pct: 15, lo: 10, hi: 25, mode: 'range' },
+        { id: 'distillate_phenols', pct: 5, lo: 2.5, hi: 10, mode: 'range' }
       ];
       st.productType = 'mixture';
       st.flash = 22; st.flashMethod = 'closed cup (ASTM D93)';
       st.mixtureBp = 141;
-      st.balance = 'organic';
+      st.balance = 'unknown';
       st.stale = false;
-      /* Hypothetical component data (the resin/binder is approximated by the
-         declared organic balance). */
-      st.compOverrides = {
-        distillate_phenols: { storeMin: 5, storeMax: 30, densityNum: 1.05, vp: 0.01, miscibility: 'miscible', waterMiscibility: 'immiscible' },
-        acid_brown_355: { storeMin: 5, storeMax: 30 },
-        zenolide: { storeMin: 5, storeMax: 30 }
-      };
-      st.fields.density = '0.991 g/cm³ at 20 °C (hypothetical demo)';
-      st.fields.boilingBehaviour = 'Initial boiling point 141 °C; no decomposition on boiling; closed cup (hypothetical demo)';
-      st.fields.appearance = 'Beige liquid; characteristic odour (hypothetical demo)';
-      st.fields.media = 'ABC powder, foam or CO₂. Do not use tap water as the extinguishing agent; water spray may be used only to cool containers from a protected position. (hypothetical demo)';
-      st.fields.gloveBreakthrough = 'Nitrile rubber, breakthrough > 480 min, 0.11 mm, EN 374 (hypothetical demo)';
-      st.fields.supplier = 'Importer/distributor: Electron, 230 New Apollo Estate, Mogra Lane, Andheri (E), Mumbai 400069, India · +91 99200 77766. Manufacturer: SIAM - Soluciones Informáticas Ambientales, Parque Santa Juliana 7, local 5, 26006 Logroño, Spain · +34 941 286 749 (hypothetical demo)';
-      st.fields.emergency = 'India: National Poisons Information Centre (AIIMS) +91 11 2658 9391 (verify); supplier 24 h +351 808 250 143';
+      /* Ingest the SIAM supplier SDS so §9/§12/§8/§14/§13 values carry
+         Tier A supplier provenance instead of "no data — VERIFY". */
+      if (typeof D.SUPPLIER !== 'undefined' && typeof D.SUPPLIER.ingestSupplier === 'function') {
+        D.SUPPLIER.ingestSupplier(D.SUPPLIER.SIAM_REF);
+      }
+      /* §9 physical values — supplier-declared, not measured. Provenance:
+         Tier A · SIAM SDS v3 §9 · rev 16/02/2017 · verify against current revision. */
+      st.fields.density = '0.991 g/cm³ at 20 °C — Tier A · SIAM SDS v3 §9 · rev 16/02/2017';
+      st.fields.boilingBehaviour = 'Initial boiling point 141 °C; no decomposition on boiling — Tier A · SIAM SDS v3 §9 · rev 16/02/2017';
+      st.fields.appearance = 'Beige liquid; characteristic odour — Tier A · SIAM SDS v3 §9 · rev 16/02/2017';
+      st.fields.media = 'ABC powder, foam or CO₂. Do not use tap water as the extinguishing agent; water spray may be used only to cool containers from a protected position. — Tier A · SIAM SDS v3 §5';
+      /* REMOVED: dangerous glove breakthrough claim (nitrile vs toluene is typically <30 min).
+         Replaced with supplier statement: glove resistance cannot be calculated in advance. */
+      st.fields.gloveBreakthrough = 'Glove resistance cannot be calculated in advance for this mixture; check prior to application (SIAM §8.2). Material, thickness, breakthrough time and test standard must be recorded by the glove supplier. REQUIRED field — no numeric breakthrough without supplier/test reference.';
+      st.fields.supplier = 'Importer/distributor: Electron, 230 New Apollo Estate, Mogra Lane, Andheri (E), Mumbai 400069, India · +91 99200 77766. Manufacturer: SIAM - Soluciones Informáticas Ambientales, Parque Santa Juliana 7, local 5, 26006 Logroño, Spain · +34 941 286 749 — Tier A · SIAM SDS v3 §1 · rev 16/02/2017';
+      st.fields.emergency = 'India: National Poisons Information Centre (AIIMS) +91 11 2658 9391 (verify). Supplier: +351 808 250 143 — hours not stated; 24 h coverage UNVERIFIED (Spanish supplier, Portuguese line — country mismatch, review) — Tier A · SIAM SDS v3 §1.4 · rev 16/02/2017';
       st.fields.recommendedUse = 'Paints and varnishes; adhesive. For professional and industrial use only. Descriptors: SU3 / PROC7 / PROC10 / PC9a (verify against the actual application method).';
       st.fields.specificUses = 'Professional and industrial coating of wood and metal surfaces; enamel paint and varnish application.';
-      st.fields.wasteCode = 'HOWM Rules 2016 Schedule 1 — spent solvent / paint residue (verify with SPCB). EU EWC 08 01 11* is a cross-reference only.';
+      st.fields.wasteCode = 'HOWM Rules 2016 Schedule 1 — spent solvent / paint residue (verify with SPCB). EU EWC 08 01 11* with HP3/HP4/HP5/HP7/HP10/HP11 is a cross-reference only.';
       st.fields.incompatText = 'Water; strong acids; strong bases; combustible materials; direct impact or shock. Avoid contact with foodstuffs. The fixed group matrix R01-R26 reports no cross-group reaction among the declared components; this is a matrix result, not a full chemical-safety assessment.';
       st.fields.incompatMirror = st.fields.incompatText;
       st.fields.preparer = 'Demo preparer, competent person (hypothetical)';

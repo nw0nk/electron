@@ -18,6 +18,7 @@ const ORDER = [
   'sds-dynamic-gate.js',
   'sds-dynamic-sections1.js',
   'sds-dynamic-sections2.js',
+  'sds-dynamic-supplier.js',
   'sds-dynamic-upgrades.js'
 ];
 
