@@ -1044,7 +1044,10 @@
         '<div class="gate-actions">' +
         '<button class="btn btn-sm" type="button" data-export="voluntary">Generate voluntary information sheet</button>' +
         '<button class="btn btn-sm" type="button" disabled title="Blocked: ' + esc((g.blocks || []).join(' · ')) + '">Generate compliant SDS (blocked)</button>' +
-        ((g.tierCReasons || []).length ? '<button class="btn btn-sm" type="button" data-confirm-tierc="mek">Confirm MEK OELs (Tier C)</button>' : '') +
+        ((g.tierCReasons || []).length
+          ? (M.comps || []).filter(function (x) { return x.c.oelTier === 'C' && !((S.tierCConfirmed || {})[x.c.id]); })
+            .map(function (x) { return '<button class="btn btn-sm" type="button" data-confirm-tierc="' + esc(x.c.id) + '">Confirm ' + esc(x.c.name) + ' OELs (Tier C)</button>'; }).join(' ')
+          : '') +
         '</div>';
     } else {
       head = 'SDS required';
@@ -2954,10 +2957,11 @@
     var tc = t.closest ? t.closest('[data-confirm-tierc]') : null;
     if (tc) {
       var tcid = tc.getAttribute('data-confirm-tierc');
+      var tcn = SPEC_NAME(tcid);
       if (typeof D.a1ConfirmTierC === 'function') D.a1ConfirmTierC(S, tcid);
       logAudit('tier-c-confirm', { field: 'tierC:' + tcid, after: 'confirmed', note: 'Tier C OEL values confirmed by the user' });
       recompute({});
-      toast('Tier C OELs confirmed for ' + tcid + '. The OELs remain user-confirmed values.', 'ok');
+      toast('Tier C OELs confirmed for ' + tcn + '. The OELs remain user-confirmed values.', 'ok');
       return;
     }
     var conf = t.closest ? t.closest('[data-confirmcomp]') : null;
