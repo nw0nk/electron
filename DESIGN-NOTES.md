@@ -129,7 +129,7 @@ Verified by reading the generated PDF, not by eyeballing the screen.
 A second, composition-driven tool built on the same design system but with a different architecture:
 
 - **Multi-file vanilla JS** (`sds-dynamic-*.js`) loaded as plain scripts, no build step. Namespace `window.SDSD`.
-- **17 seeded components** (acetone, ethanol, methanol, IPA, H₂O₂, NaOH 50%, KOH 45%, butyl acrylate, melamine, TiO₂, quinoline, ammonium nitrate, water, MEK, HCl, acetic anhydride, MDI) plus a Tier C custom-component factory.
+- **23 seeded components** (acetone, ethanol, methanol, IPA, H₂O₂, NaOH 50%, KOH 45%, butyl acrylate, melamine, TiO₂, quinoline, ammonium nitrate, water, MEK, HCl, acetic anhydride, MDI, plus the coating library: 1-butanol, butyl acetate, toluene, C.I. Acid Brown 355, Zenolide, distillate phenols) plus a Tier C custom-component factory. Components can declare `unmodelled` hazard classes the engine cannot represent; those force UNDETERMINED instead of being silently ignored.
 - **19 rail controls**: region, product type, form, concentration mode, balance nature, intended user, pack size, packaging, storage regime, ambient range, REACH descriptors, water-reactive, peroxide former, inhibitor, nanoform, waste route, transport mode, measured flash point and method, data confidence.
 - **Five field states** (AUTO, CONFIRM, REQUIRED, CONDITIONAL, OPTIONAL) with plain-language reasons and audit trail.
 - **Region schema registry** computes section counts (global 54, EU 57, UK 50, US 53, CA 48, India 58) — never hardcoded.

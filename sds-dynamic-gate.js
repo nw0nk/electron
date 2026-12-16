@@ -361,7 +361,7 @@
         var da = density(a.c), db = density(b.c);
         if (m.state !== 'miscible' && m.state !== 'soluble') {
           if (da == null || db == null) {
-            missing.push({ gate: 'B', label: 'Density missing for a multi-phase pair: ' + a.c.name + ' + ' + b.c.name + '.', code: 'B-DENSITY-UNKNOWN' });
+            missing.push({ gate: 'B', label: 'Density missing for a multi-phase pair: ' + a.c.name + ' + ' + b.c.name + '.', code: 'B-DENSITY-UNKNOWN', compId: (da == null ? a.c.id : b.c.id) });
           } else if (Math.abs(da - db) >= 0.15) {
             findings.push({ gate: 'B', ruleId: 'B-DENSITY', verdict: 'conditional', title: 'Density-driven settling', effect: 'A density difference of ' + D.fmt(Math.abs(da - db), 2) + ' g/cm³ can separate the phases and change the dose.', protocol: 'State the agitation regime and a settling test. Sample top and bottom before release.', standard: 'Possible with a documented homogeneity check.', basis: 'Density differential.', a: a.c.name, b: b.c.name, aId: a.c.id, bId: b.c.id, aPct: a.pct, bPct: b.pct });
           }
@@ -370,7 +370,7 @@
         var va = vapourPressure(a.c), vb = vapourPressure(b.c);
         if (phase(a.c) === 'liquid' && phase(b.c) === 'liquid' && comps.length > 1) {
           if (va == null || vb == null) {
-            missing.push({ gate: 'B', label: 'Vapour pressure missing for ' + a.c.name + ' + ' + b.c.name + '; composition drift cannot be ruled out.', code: 'B-VP-UNKNOWN' });
+            missing.push({ gate: 'B', label: 'Vapour pressure missing for ' + a.c.name + ' + ' + b.c.name + '; composition drift cannot be ruled out.', code: 'B-VP-UNKNOWN', compId: (va == null ? a.c.id : b.c.id) });
           } else {
             var ratio = Math.max(va, vb) / Math.min(va, vb);
             if (ratio >= 10) {
@@ -554,6 +554,11 @@
        without a published value). When flash is not applicable the stale
        value is unused, so it is surfaced in §9 as a note but never blocks. */
     if (M.physical && M.physical.staleFlash && M.physical.required) findings.push({ gate: 'D', ruleId: 'D-FLASH-STALE', verdict: 'blocked', title: 'Flash point belongs to a different composition', effect: 'The measured flash point was entered for another composition and was discarded.', protocol: 'Re-enter the measured flash point for the current composition.', standard: 'A measured value is valid only for the composition signature it was recorded against.', basis: 'Measured-value provenance.', a: 'flash point', b: 'composition signature', aPct: null, bPct: null });
+    /* Hazard classes a component carries that this engine cannot model:
+       never silently ignored - the record stays undetermined. */
+    if (M.unmodelled && M.unmodelled.length) {
+      missing.push({ gate: 'D', code: 'D-UNMODELLED', label: 'Hazard class not modelled by this engine: ' + M.unmodelled.join('; ') + '. The report cannot represent it; extend the engine or remove the component.' });
+    }
     /* Tier C data is unverified: conditional, never silently authoritative */
     (M.tierC || []).forEach(function (c) {
       if (!c.confirmed) findings.push({ gate: 'D', ruleId: 'D-TIERC', verdict: 'conditional', title: 'Tier C component unconfirmed', effect: c.name + ' is user-supplied and unverified.', protocol: 'Confirm the component record or replace it with a verified source.', standard: 'Tier C data must be confirmed before authoritative export.', basis: 'Provenance tier.', a: c.name, b: 'Tier C', aPct: null, bPct: null });
@@ -1172,6 +1177,15 @@
       sfM.validity.findings.some(function (f) { return f.ruleId === 'D-FLASH-STALE'; }) +
       ' · flammable mixture with stale flash: required ' + sfFlM.physical.required + ', D-FLASH-STALE ' +
       sfFlM.validity.findings.some(function (f) { return f.ruleId === 'D-FLASH-STALE'; }) + '.');
+
+    /* A hazard class the engine cannot model must block, never be ignored. */
+    var umC = customComp({ name: 'UnmodelledTox', form: 'liquid', groups: ['G-ORGANIC-FUEL'], density: '1 g/cm³', vp: 1, miscibility: 'miscible' });
+    umC.unmodelled = ['Repr. 2 (H361d)'];
+    var umM = compute(gstate([{ id: umC.id, pct: 50, mode: 'exact' }, { id: 'acetone', pct: 50, mode: 'exact' }], { custom: [umC], flash: -18, complete: true }));
+    var a29 = umM.validity.verdict === 'undetermined' && umM.validity.missing.some(function (m) { return m.code === 'D-UNMODELLED'; });
+    push('VG-A29', 'A hazard class the engine cannot model stays UNDETERMINED (never silently ignored)', a29,
+      'Verdict ' + umM.validity.label + ' · unmodelled ' + (umM.unmodelled || []).join('; ') +
+      ' · missing ' + umM.validity.missing.filter(function (m) { return m.code === 'D-UNMODELLED'; }).length);
 
     return out;
   };

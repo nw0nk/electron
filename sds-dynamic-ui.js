@@ -368,8 +368,8 @@
       '<span>' + (c.cas ? 'CAS ' + esc(c.cas) : 'no CAS') + ' · ' + esc(c.form) + ' · Tier ' + esc(c.tier) + '</span>' +
       (c.custom && !c.confirmed ? '<button class="btn-ghost btn-xs confirm-inline" type="button" data-confirmcomp="' + esc(c.id) + '">Confirm Tier C</button>' : '') +
       (c.custom && c.confirmed ? '<span class="pill ok confirm-inline">confirmed</span>' : '') +
-      ((c.storeMin == null && c.storeMax == null && c.freeze == null && c.decomp == null)
-        ? '<button class="btn-ghost btn-xs" type="button" data-storage="' + esc(c.id) + '">Add storage limits</button>' : '') +
+      ((c.storeMin == null && c.storeMax == null && c.freeze == null && c.decomp == null) || c.densityNum == null || c.vp == null
+        ? '<button class="btn-ghost btn-xs" type="button" data-storage="' + esc(c.id) + '">Add component data</button>' : '') +
       '</div>' +
       /* Percentage controls are mixture-only: in substance mode the share is
          definitionally 100%, shown as a fixed badge instead of an editable
@@ -1886,36 +1886,67 @@
       msg('No match for ' + key + ' in PubChem (or offline). Fill the details manually — the name can stay blank and the component will be labelled by its CAS number.', true);
     });
   }
-  /* Component storage-limit editor — the real target for a Gate C
-     C-STORAGE-UNKNOWN tray item (there is no SDS field for this; it is a
-     property of the component record). */
+  /* Component data editor — the real target for a Gate C storage item or a
+     Gate B density/vapour-pressure item. For library components the edit is
+     kept per product in S.compOverrides (the shared record is never
+     mutated); for user records it is written to the record itself. */
   var STORAGE_EDIT_ID = null;
   function openStorageDialog(compId) {
-    var c = D.compById(compId, S.custom);
+    var x = (M && M.comps || []).filter(function (r) { return r.c.id === compId; })[0];
+    var c = x ? x.c : D.compById(compId, S.custom);
     if (!c) { toast('Component record not found.', 'bad'); return; }
     STORAGE_EDIT_ID = compId;
+    var isCustom = !!(S.custom || []).filter(function (r) { return r.id === compId; })[0];
     var t = $('#storageDialogTitle');
-    if (t) t.textContent = 'Storage limits — ' + c.name;
+    if (t) t.textContent = 'Component data — ' + c.name;
+    var note = $('#sdScopeNote');
+    if (note) note.textContent = isCustom
+      ? 'This is your unlisted record: changes are saved into the component itself (Tier C stays until confirmed).'
+      : 'Library component: changes are saved for this product only (draft override) — the shared library record is not modified.';
     var put = function (id, val) { var el = document.getElementById(id); if (el) el.value = (val == null ? '' : val); };
     put('sdStoreMin', c.storeMin); put('sdStoreMax', c.storeMax);
     put('sdFreeze', c.freeze); put('sdDecomp', c.decomp);
+    put('sdDensity', c.densityNum); put('sdVp', c.vp);
+    put('sdMisc', c.miscibility); put('sdWaterMisc', c.waterMiscibility);
     openDialog('storageDialog');
   }
   function saveStorageLimits() {
     if (!STORAGE_EDIT_ID) return;
-    var rec = (S.custom || []).filter(function (x) { return x.id === STORAGE_EDIT_ID; })[0];
-    if (!rec) { toast('This component record is not editable here.', 'bad'); return; }
     var numOf = function (id) { var el = document.getElementById(id); var v = el ? el.value : ''; return String(v || '').trim() === '' ? null : Number(v); };
-    rec.storeMin = numOf('sdStoreMin'); rec.storeMax = numOf('sdStoreMax');
-    rec.freeze = numOf('sdFreeze'); rec.decomp = numOf('sdDecomp');
-    if (rec.storeMin != null && rec.storeMax != null && rec.storeMin > rec.storeMax) {
+    var strOf = function (id) { var el = document.getElementById(id); return el ? String(el.value || '').trim() : ''; };
+    var vals = {
+      storeMin: numOf('sdStoreMin'), storeMax: numOf('sdStoreMax'),
+      freeze: numOf('sdFreeze'), decomp: numOf('sdDecomp'),
+      densityNum: numOf('sdDensity'), vp: numOf('sdVp'),
+      miscibility: strOf('sdMisc'), waterMiscibility: strOf('sdWaterMisc')
+    };
+    if (vals.storeMin != null && vals.storeMax != null && vals.storeMin > vals.storeMax) {
       toast('Store minimum cannot be greater than the maximum.', 'bad'); return;
     }
-    logAudit('component-storage', { field: 'storage:' + rec.id, after: [rec.storeMin, rec.storeMax, rec.freeze, rec.decomp].join(' / '), note: 'Component storage band declared' });
+    var rec = (S.custom || []).filter(function (x) { return x.id === STORAGE_EDIT_ID; })[0];
+    if (rec) {
+      Object.keys(vals).forEach(function (k) { if (vals[k] != null && vals[k] !== '') rec[k] = vals[k]; });
+      logAudit('component-data', { field: 'data:' + rec.id, note: 'Component record updated', after: JSON.stringify(vals) });
+    } else {
+      S.compOverrides = S.compOverrides || {};
+      var ov = S.compOverrides[STORAGE_EDIT_ID] || {};
+      Object.keys(vals).forEach(function (k) {
+        if (vals[k] == null || vals[k] === '') delete ov[k]; else ov[k] = vals[k];
+      });
+      if (Object.keys(ov).length) S.compOverrides[STORAGE_EDIT_ID] = ov; else delete S.compOverrides[STORAGE_EDIT_ID];
+      logAudit('component-data', { field: 'override:' + STORAGE_EDIT_ID, note: 'Component data overridden for this product', after: JSON.stringify(vals) });
+    }
+    var nm = SPEC_NAME(STORAGE_EDIT_ID);
     STORAGE_EDIT_ID = null;
     closeDialog('storageDialog');
-    recompute({ upstream: true, control: 'storage', impact: D.IMPACT.storage || 6, note: 'Component storage limits declared' });
-    toast('Storage limits saved for ' + rec.name + '.', 'ok');
+    recompute({ upstream: true, control: 'storage', impact: D.IMPACT.storage || 6, note: 'Component data updated' });
+    toast('Component data saved for ' + nm + '.', 'ok');
+  }
+  function SPEC_NAME(id) {
+    var x = (M && M.comps || []).filter(function (r) { return r.c.id === id; })[0];
+    if (x) return x.c.name;
+    var c = D.compById(id, S.custom);
+    return c ? c.name : id;
   }
   function updateCustomPreview() {
     var box = $('#customHPreview');
@@ -2349,6 +2380,23 @@
     } else if (id === 'mek-water') {
       st.components = [{ id: 'mek', pct: 70, lo: '', hi: '', mode: 'exact' }, { id: 'water', pct: 30, lo: '', hi: '', mode: 'exact' }];
       st.flash = ''; st.balance = 'water';
+    } else if (id === 'esmalte') {
+      /* Enamel paint (coating library demo): the declared §3 ingredients of a
+         solvent-borne enamel (SIAM Esmalte SIAMTN style), mid-range values.
+         The undisclosed resin/binder is approximated by the declared balance
+         - replace it with the real formulation when available. */
+      st.components = [
+        { id: 'butanol', pct: 35, lo: '', hi: '', mode: 'exact' },
+        { id: 'butyl_acetate', pct: 15, lo: '', hi: '', mode: 'exact' },
+        { id: 'acid_brown_355', pct: 12, lo: '', hi: '', mode: 'exact' },
+        { id: 'zenolide', pct: 12, lo: '', hi: '', mode: 'exact' },
+        { id: 'toluene', pct: 15, lo: '', hi: '', mode: 'exact' },
+        { id: 'distillate_phenols', pct: 5, lo: '', hi: '', mode: 'exact' }
+      ];
+      st.productType = 'mixture';
+      st.flash = 22; st.flashMethod = 'closed cup (ASTM D93)';
+      st.balance = 'organic';
+      st.fields.wasteCode = '08 01 11*';
     }
     st.flashFor = st.flash === '' ? '' : D.compSignature(st);
     S = st;

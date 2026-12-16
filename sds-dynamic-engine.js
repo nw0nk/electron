@@ -74,6 +74,10 @@
         { id: 'ethanol', pct: 30, lo: '', hi: '', mode: 'exact' }
       ],
       custom: [],
+      /* Per-product edits to component records (storage band, density, vapour
+         pressure, miscibility). Kept in the draft so the shared library
+         records are never mutated; merged in D.compute. */
+      compOverrides: {},
       identity: { nameAuto: true, codeAuto: true, useAuto: true },
       fields: {
         tradeName: '',
@@ -775,8 +779,21 @@
     S.components.forEach(function (row) {
       var c = D.compById(row.id, S.custom);
       if (!c) return;
+      var ov = (S.compOverrides || {})[row.id];
+      if (ov) {
+        var merged = {};
+        Object.keys(c).forEach(function (k) { merged[k] = c[k]; });
+        Object.keys(ov).forEach(function (k) { if (ov[k] != null && ov[k] !== '') merged[k] = ov[k]; });
+        c = merged;
+      }
       var pct = D.effPct(row);
       M.comps.push({ row: row, c: c, pct: pct, id: c.id, mode: row.mode });
+    });
+    /* Hazard classes a component carries that this engine cannot model.
+       Collected so Gate D can block instead of silently under-classifying. */
+    M.unmodelled = [];
+    M.comps.forEach(function (x) {
+      (x.c.unmodelled || []).forEach(function (u) { M.unmodelled.push(x.c.name + ': ' + u); });
     });
     M.sum = round(M.comps.reduce(function (a, x) { return a + x.pct; }, 0), 2);
     M.balance = round(100 - M.sum, 2);
