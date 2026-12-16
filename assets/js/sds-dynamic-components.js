@@ -541,7 +541,7 @@
       storageClass: 'Cool, dry, ventilated; away from oxidisers',
       ppe: 'Nitrile gloves; goggles; impervious clothing; local exhaust ventilation.',
       flags: { toxic: true }, incompat: [], waste: 'coal tar residue', role: 'component',
-      groups: ['G-PHENOL'], groupsKnown: true, densityNum: null, vp: null,
+      groups: ['G-PHENOL'], groupsKnown: true, densityNum: 1.05, vp: 0.01,
       miscibility: 'miscible', waterMiscibility: 'immiscible', solubility: 'insoluble',
       atmosphere: 'air', venting: 'closed', stabilisers: [], restrictions: [], moistureSensitive: false
     }
