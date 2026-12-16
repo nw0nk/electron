@@ -172,7 +172,9 @@
   function recompute(opts) {
     opts = opts || {};
     if (opts.upstream) {
-      S.stale = true;
+      /* A freshly loaded demo is a new baseline, not an edit of the old one:
+         'fresh' keeps the new CONFIRM suggestions from being marked stale. */
+      if (!opts.fresh) S.stale = true;
       S.confirmed = {};
       S.acks = {};
       /* PART 6 STEP 11 — S.blendException is legacy state: kept for saved
@@ -2385,9 +2387,10 @@
       st.flash = ''; st.balance = 'water';
     } else if (id === 'esmalte') {
       /* Enamel paint (coating library demo): the declared §3 ingredients of a
-         solvent-borne enamel (SIAM Esmalte SIAMTN style), mid-range values.
-         The undisclosed resin/binder is approximated by the declared balance
-         - replace it with the real formulation when available. */
+         solvent-borne enamel (SIAM Esmalte SIAMTN style) with a COMPLETE
+         hypothetical scenario - every gate input prefilled so the report can
+         be generated in a couple of clicks. All values are illustrative and
+         must be replaced with real data before actual use. */
       st.components = [
         { id: 'butanol', pct: 35, lo: '', hi: '', mode: 'exact' },
         { id: 'butyl_acetate', pct: 15, lo: '', hi: '', mode: 'exact' },
@@ -2399,13 +2402,34 @@
       st.productType = 'mixture';
       st.flash = 22; st.flashMethod = 'closed cup (ASTM D93)';
       st.balance = 'organic';
-      st.fields.wasteCode = '08 01 11*';
+      st.stale = false;
+      /* Hypothetical component data (the resin/binder is approximated by the
+         declared organic balance). */
+      st.compOverrides = {
+        distillate_phenols: { storeMin: 5, storeMax: 30, densityNum: 1.05, vp: 0.01, miscibility: 'miscible', waterMiscibility: 'immiscible' },
+        acid_brown_355: { storeMin: 5, storeMax: 30 },
+        zenolide: { storeMin: 5, storeMax: 30 }
+      };
+      st.fields.density = '0.991 g/cm³ at 20 °C (hypothetical demo)';
+      st.fields.boilingBehaviour = 'Initial boiling point 141 °C; no decomposition on boiling; closed cup (hypothetical demo)';
+      st.fields.gloveBreakthrough = 'Nitrile rubber, breakthrough > 480 min, 0.11 mm, EN 374 (hypothetical demo)';
+      st.fields.supplier = 'SIAM - Soluciones Informáticas Ambientales, Parque Santa Juliana 7, local 5, 26006 Logroño, Spain · +34 941 286 749 (hypothetical demo)';
+      st.fields.emergency = '+351 808 250 143 (24 h)';
+      st.fields.specificUses = 'Professional and industrial coating of wood and metal surfaces; enamel paint and varnish application.';
+      st.fields.wasteCode = '08 01 11* - waste paint and varnish containing organic solvents';
+      st.fields.preparer = 'Demo preparer, competent person (hypothetical)';
+      st.fields.tradeName = 'Esmalte SIAMTN (demo)';
+      st.identity = { nameAuto: false, codeAuto: true, useAuto: true };
+      /* Tier C OEL quarantine for toluene cleared as part of the demo
+         scenario only - a real product requires the responsible person to
+         confirm the OELs against the national authority. */
+      st.tierCConfirmed = { toluene: true };
     }
     st.flashFor = st.flash === '' ? '' : D.compSignature(st);
     S = st;
     logAudit('demo', { field: 'state', after: id, note: 'Demonstration blend loaded' });
-    recompute({ upstream: true, control: 'demo', impact: 16, note: 'Demo loaded: ' + id });
-    toast('Demo loaded: ' + id, 'ok');
+    recompute({ upstream: true, control: 'demo', impact: 16, note: 'Demo loaded: ' + id, fresh: id === 'esmalte' });
+    toast('Demo loaded: ' + id + (id === 'esmalte' ? ' — hypothetical values prefilled; replace them before real use.' : ''), 'ok');
   }
   function resetState() {
     if (!window.confirm('Reset the working draft to the default acetone 70 / ethanol 30 demonstration? The audit trail will be cleared.')) return;
