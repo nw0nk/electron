@@ -487,7 +487,7 @@
       id: 'acid_brown_355', name: 'C.I. Acid Brown 355', cas: '84989-26-4', ec: '284-915-2', index: '—',
       synonyms: ['acid brown 355', 'acid dye'],
       formula: 'variable', mw: 'variable', form: 'powder', flash: null, bp: null, density: '',
-      storeMin: null, storeMax: null, freeze: null, decomp: null,
+      storeMin: 5, storeMax: 30, freeze: null, decomp: null,
       classes: ['eyeDam1'],
       aquatic: { acute: null, m: null, chronic: 3 },
       scl: {},
