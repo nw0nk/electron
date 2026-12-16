@@ -90,7 +90,15 @@
     if (M.comps.length && M.comps.every(function (x) { return x.c.id === 'water'; })) {
       return 'Water: no special PPE beyond good industrial practice. Safety glasses for splash protection; gloves are not required for water itself. No respiratory protection is expected.';
     }
-    M.comps.forEach(function (x) { if (x.c.ppe) items.push(x.c.name + ': ' + x.c.ppe); });
+    var liquidForm = ['liquid', 'paste', 'aerosol'].indexOf(String((M.S && M.S.form) || 'liquid')) >= 0;
+    M.comps.forEach(function (x) {
+      if (!x.c.ppe) return;
+      /* A dissolved dye or solid fragrance in a liquid paint does not create
+         a dust exposure. Component records describe the pure substance; the
+         mixture-level advice must follow the product form. */
+      if (liquidForm && /dust/i.test(x.c.ppe)) return;
+      items.push(x.c.name + ': ' + x.c.ppe);
+    });
     var filter = M.flags.dust ? 'P2/P3 particulate filter' : (M.comps.some(function (x) { return x.c.form === 'liquid'; }) ? 'A-type organic-vapour / combined filter' : 'as determined by exposure assessment');
     items.push('Respiratory protection: ' + filter + ' when engineering controls are inadequate.');
     items.push('Eye protection: chemical splash goggles; face shield for corrosive or high-volume handling.');
@@ -115,8 +123,13 @@
     }
     var tierC = M.comps.filter(function (x) { return x.c.oelTier === 'C'; });
     if (tierC.length) {
-      lines.push('Tier C - quarantined: ' + tierC.map(function (x) { return x.c.name + ' (CAS ' + x.c.cas + ')'; }).join(', ') +
-        '. Confirm against the national authority source before an authoritative SDS export. These are MEK values (200 ppm TWA / 300 ppm STEL); they are never copied from acetone or 2-heptanone.');
+      tierC.forEach(function (x) {
+        var confirmed = !!(M.S && M.S.tierCConfirmed && M.S.tierCConfirmed[x.c.id]);
+        lines.push('Tier C - ' + (confirmed ? 'user-confirmed' : 'quarantined') + ': ' + x.c.name + ' (CAS ' + x.c.cas + '), ' + D.oelFor(x.c, region) + '. ' +
+          (confirmed
+            ? 'The value remains a user-confirmed Tier C entry; verify it against the national authority source before an authoritative SDS export.'
+            : 'Confirm against the national authority source before an authoritative SDS export.'));
+      });
     }
     return lines.join('\n');
   }
@@ -200,9 +213,9 @@
       source: 'Composition', derives: ['§3'], feeds: ['2'], stale: S.stale
     }));
     s2.push(field({
-      id: 'labelP', label: 'Recommended label P statements (≤6)', state: 'AUTO', type: 'auto',
+      id: 'labelP', label: 'Recommended label P statements', state: 'AUTO', type: 'auto',
       value: M.pLabel.map(function (p) { return p + ' — ' + (D.P_TEXT[p] || 'statement text not loaded'); }).join('\n') || 'None',
-      reason: 'GHS prudence rule: prevention → response → storage → disposal, normally no more than six statements on the label. The full derived set is printed below and in §16.',
+      reason: 'GHS prudence rule: prevention → response → storage → disposal. The label carries the safety-critical subset (P301+P310 is always paired with P331 when an aspiration hazard is present); the full derived set is printed below and in §16.',
       source: 'P-code union + priority rule', derives: ['classification'], feeds: ['2', '16']
     }));
     s2.push(field({
@@ -305,7 +318,8 @@
     s3.push(field({
       id: 'sumCheck', label: 'Σ composition check', state: 'AUTO', type: 'auto',
       value: 'Σ components = ' + D.fmt(M.sum, 2) + ' %; balance = ' + D.fmt(M.balance, 2) + ' %; balance nature = ' + S.balance + '. ' +
-        (Math.abs(M.balance) <= 0.5 ? 'Within the 100 ± 0.5 tolerance.' : (M.balanceKnown ? 'Balance declared; normalise or confirm the balance statement.' : 'Outside tolerance with an unknown balance — DYN1 fails.')),
+        (Math.abs(M.balance) <= 0.5 ? 'Within the 100 ± 0.5 tolerance.' : (M.balanceKnown ? 'Balance declared; normalise or confirm the balance statement.' : 'Outside tolerance with an unknown balance — DYN1 fails.')) +
+        (S.balance === 'organic' && M.balance > 0.5 ? ' If this balance represents an undisclosed resin/binder, replace it with the real component before issue.' : ''),
       reason: 'Live arithmetic. The balance nature must close the gap; "unknown" blocks export while Σ is outside tolerance.',
       source: 'Composition engine', derives: ['organisms'], feeds: ['2', '3', '16']
     }));
@@ -427,13 +441,19 @@
     }));
     s7.push(field({
       id: 'storageClass', label: 'Storage class / segregation', state: 'AUTO', type: 'auto',
-      value: (M.storage.classes.join('; ') || 'No specific storage class assigned.') + (M.incompat.pairs.length ? '\nSegregate: ' + M.incompat.pairs.map(function (p) { return p.a + ' / ' + p.b; }).join('; ') + '.' : ''),
-      reason: 'Derived from component storage classes and the fixed group × group validity matrix.',
-      source: 'Component data + R01-R26 matrix', derives: ['§3', '§10'], feeds: ['7', '10']
+      /* The seeded component storage classes are German TRGS 510 classes. They
+         are authoritative only for a German SDS; every other country prints its
+         own storage regime (Petroleum Rules/PESO, DSEAR, NFPA 30, NFC, ...).
+         Printing TRGS 510 in an India SDS was a country-protocol inconsistency. */
+      value: (R === 'de' && M.storage.classes.length ? M.storage.classes.join('; ') + '\n' : '') +
+        (RM.storage || 'Store per the national flammable-liquid rules.') +
+        (M.incompat.pairs.length ? '\nSegregate: ' + M.incompat.pairs.map(function (p) { return p.a + ' / ' + p.b; }).join('; ') + '.' : ''),
+      reason: 'Derived from the selected region\u2019s storage regime and the fixed group × group validity matrix. TRGS 510 is printed for Germany only.',
+      source: 'Region overlay + component data + R01-R26 matrix', derives: ['region', '§3', '§10'], feeds: ['7', '10']
     }));
     s7.push(field({
       id: 'incompatStorage', label: 'Incompatibilities / materials to avoid', state: 'AUTO', type: 'auto',
-      value: M.incompat.text + (M.packaging.issues.length ? '\nPackaging: ' + M.packaging.issues.map(function (x) { return x.text; }).join(' ') : ''),
+      value: v(S, 'incompatText', M.incompat.text) + (M.packaging.issues.length ? '\nPackaging: ' + M.packaging.issues.map(function (x) { return x.text; }).join(' ') : ''),
       reason: 'Mirrors §10.3 and packaging compatibility. An undeclared reactive group reads "no data", never "compatible".',
       source: 'Fixed group × group matrix', derives: ['§3', '§10'], feeds: ['7', '10']
     }));

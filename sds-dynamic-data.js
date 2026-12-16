@@ -83,6 +83,7 @@
       oelAuthority: 'ACGIH TLVs and BEIs', oelEdition: '2025 edition, accessed 2026-12-07',
       waste: 'Local hazardous-waste determination; no single code system',
       transport: 'UN Model Regulations; mode-specific rules apply',
+      storage: 'Store per the local flammable-liquid code; TRGS 510 is a German reference only.',
       emergency: 'Local emergency services; CHEMTREC +1 703 527 3887',
       note: 'Internal draft / cross-border reference only. Confirm the destination market before issue.'
     },
@@ -93,9 +94,10 @@
       oel: 'No single statutory OEL table in IS 17889; ACGIH TLV as guidance (NON-STATUTORY)',
       oelAuthority: 'IS 17889 / MSIHC (no statutory OEL); ACGIH guidance', oelEdition: 'IS 17889:2022; ACGIH 2025',
       waste: 'HOWM Rules 2016 / CPCB hazardous-waste categories',
-      transport: 'CMVR / PESO licensing; UN Model Regulations by mode',
+      transport: 'CMVR 1989 / PESO licensing; UN Model Regulations by mode',
+      storage: 'Store in a cool, dry, well-ventilated area away from ignition sources and oxidisers. Petroleum Rules 2002 / PESO licensing applies above the scheduled quantity; state fire and Factories Act requirements also apply.',
       emergency: 'Local emergency services; National Poisons Information Centre (AIIMS) +91 11 2658 9391 (verify)',
-      note: 'CMSR 2025 is shown as draft, never as complied. PESO licensing applies to flammable, oxidiser and corrosive storage.'
+      note: 'BIS IS 17889:2022 is the voluntary 16-section SDS format. The legal SDS duty, storage and transport thresholds are governed by MSIHC Rules 1989, the Petroleum Rules 2002 and CMVR 1989; confirm the site-specific thresholds with the competent authority.'
     },
     uk: {
       label: 'UK (GB)', short: 'UK', schemaKey: 'uk',
@@ -105,6 +107,7 @@
       oelAuthority: 'HSE EH40/2005 (as amended)', oelEdition: '2020 consolidated, accessed 2026-12-07',
       waste: 'Environmental Protection Act 1990 / EWC via England and Wales waste regs',
       transport: 'ADR / RID / IMDG / IATA as applicable to GB',
+      storage: 'DSEAR 2002 / HSG51 and local fire-authority requirements.',
       emergency: '999 / NHS 111; supplier 24 h number required',
       note: 'GB only - not for Northern Ireland or the EU. No ED/PBT fields and no §11.2 in the GB 2015/830-style layout.'
     },
@@ -116,6 +119,7 @@
       oelAuthority: 'EU IOELV / INRS', oelEdition: 'Directive 2000/39/EC as amended; INRS ED 984 (2025)',
       waste: 'European Waste Catalogue (EWC) / French Code de l\'environnement',
       transport: 'ADR / RID / ADN / IMDG / IATA',
+      storage: 'National flammable-liquid storage rules and the local fire-authority requirements; ADR applies to transport.',
       emergency: '112 / centre antipoison regional; ORFILA +33 1 45 42 59 59',
       note: 'French-language label and SDS required for the French market. UFI + PCN required for mixtures.'
     },
@@ -127,6 +131,7 @@
       oelAuthority: 'TRGS 900 (BAuA)', oelEdition: '2026 edition, accessed 2026-12-07',
       waste: 'AVV / EWC; KrWG; AwSV WGK classification',
       transport: 'ADR / RID / ADN / IMDG / IATA',
+      storage: 'TRGS 510 applies; BetrSichV and local fire-authority requirements.',
       emergency: '112 / Giftnotruf; supplier 24 h number required',
       note: 'TRGS 510 storage class, WGK water-hazard class and DGUV 112-190 glove selection are added. UFI + PCN required.'
     },
@@ -138,6 +143,7 @@
       oelAuthority: 'INSST LEP', oelEdition: '2026 edition, accessed 2026-12-07',
       waste: 'European Waste Catalogue (EWC) / Ley 7/2022',
       transport: 'ADR / RID / ADN / IMDG / IATA',
+      storage: 'APQ / national flammable-liquid storage rules and local fire-authority requirements.',
       emergency: '112; supplier 24 h number required',
       note: 'Spanish-language label and SDS required. UFI + PCN required for mixtures.'
     },
@@ -149,6 +155,7 @@
       oelAuthority: 'OSHA Table Z-1 / ACGIH TLV', oelEdition: '29 CFR 1910.1000; ACGIH 2025',
       waste: 'RCRA (40 CFR 261): D001 ignitable, D002 corrosive, U/F listings',
       transport: '49 CFR / IMDG / IATA',
+      storage: 'NFPA 30 / 29 CFR 1910.106 and the local fire code.',
       emergency: 'CHEMTREC 1-800-424-9300 (24 h)',
       note: 'HCS 2024 prescribed trade-secret concentration bands apply. Prop 65 warning text must be printed, not merely listed.'
     },
@@ -160,6 +167,7 @@
       oelAuthority: 'Provincial OEL table', oelEdition: 'Province-specific; verify current edition',
       waste: 'Provincial hazardous-waste rules; TDG for transport',
       transport: 'TDG / IMDG / IATA',
+      storage: 'National Fire Code / provincial fire code and local requirements.',
       emergency: 'CANUTEC 1-613-996-6666 (24 h)',
       note: 'Bilingual EN + FR is mandatory. Canadian initial supplier identifier required. No ED fields and no §15.2.'
     }
@@ -231,6 +239,7 @@
     H300: 'Fatal if swallowed.',
     H301: 'Toxic if swallowed.',
     H302: 'Harmful if swallowed.',
+    H304: 'May be fatal if swallowed and enters airways.',
     H310: 'Fatal in contact with skin.',
     H311: 'Toxic in contact with skin.',
     H312: 'Harmful in contact with skin.',
@@ -244,8 +253,10 @@
     H332: 'Harmful if inhaled.',
     H335: 'May cause respiratory irritation.',
     H336: 'May cause drowsiness or dizziness.',
+    H340: 'May cause genetic defects.',
     H350: 'May cause cancer.',
     H351: 'Suspected of causing cancer.',
+    H361d: 'Suspected of damaging the unborn child.',
     H370: 'Causes damage to organs.',
     H371: 'May cause damage to organs.',
     H372: 'Causes damage to organs through prolonged or repeated exposure.',
@@ -319,6 +330,7 @@
     'P314': 'Get medical advice/attention if you feel unwell.',
     'P321': 'Specific treatment (see first-aid instructions).',
     'P330': 'Rinse mouth.',
+    'P331': 'Do NOT induce vomiting.',
     'P332+P313': 'If skin irritation occurs: Get medical advice/attention.',
     'P333+P313': 'If skin irritation or rash occurs: Get medical advice/attention.',
     'P337+P313': 'If eye irritation persists: Get medical advice/attention.',

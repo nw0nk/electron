@@ -27,7 +27,50 @@
     };
   }
   function hasKey(M, p) { return M.hazards.some(function (h) { return h.key.indexOf(p) === 0; }); }
+  function hasExact(M, k) { return M.hazards.some(function (h) { return h.key === k; }); }
   function names(M) { return M.comps.map(function (x) { return x.c.name; }); }
+  function symptomText(M) {
+    var s = [];
+    if (hasExact(M, 'eyeDam1')) s.push('Causes serious eye damage.');
+    if (hasKey(M, 'skinCorr1')) s.push('Causes severe skin burns and eye damage.');
+    else if (hasExact(M, 'skinIrrit2')) s.push('Causes skin irritation.');
+    if (hasExact(M, 'carc1B')) s.push('May cause cancer.');
+    if (hasExact(M, 'muta1B')) s.push('May cause genetic defects.');
+    if (hasExact(M, 'repr2')) s.push('Suspected of damaging the unborn child.');
+    if (hasExact(M, 'aspTox1')) s.push('Aspiration hazard: may be fatal if swallowed and enters airways; do not induce vomiting.');
+    if (hasExact(M, 'stotSe3')) s.push('May cause drowsiness or dizziness.');
+    if (hasExact(M, 'stotSe3resp')) s.push('May cause respiratory irritation.');
+    if (hasExact(M, 'stotRe2')) s.push('May cause damage to organs through prolonged or repeated exposure.');
+    if (M.comps.some(function (x) { return (x.c.euH || []).indexOf('EUH066') >= 0 && x.pct >= 10; })) s.push('Repeated exposure may cause skin dryness or cracking.');
+    if (!s.length) s.push('No specific health effects are derived from the selected classification.');
+    return s.join(' ') + ' Treat symptomatically and show this SDS to the physician.';
+  }
+  function ecotoxText(M) {
+    if (M.a1 === 'water') return 'Not applicable - water is not classified for aquatic toxicity. No ecotoxicological data are missing; this is not "No data available".';
+    var rows = [];
+    M.comps.forEach(function (x) {
+      var a = x.c.aquatic;
+      if (!a) return;
+      if (a.acute) {
+        rows.push(x.c.name + ': Aquatic Acute ' + a.acute + ' (H400)' + (a.m ? ', M=' + a.m : '') +
+          ' at ' + D.fmt(x.pct, 2) + ' % → ' + D.fmt(x.pct * (a.m || 1), 2) + ' % of the 25 % mixture cut-off');
+      }
+      if (a.chronic) {
+        rows.push(x.c.name + ': Aquatic Chronic ' + a.chronic + ' (H412) at ' + D.fmt(x.pct, 2) + ' % → ' + D.fmt(x.pct, 2) + ' % of the 25 % mixture cut-off');
+      }
+    });
+    if (M.aquatic.triggered) {
+      return 'Aquatic Acute 1 (H400) derived from the component concentration × M-factor ≥ 25 %. ' +
+        (rows.length ? rows.join('; ') + '. ' : '') +
+        (M.aquatic.chronicCandidate ? 'The component also carries chronic data; confirm the chronic classification in §12.7.' : '');
+    }
+    return 'Mixture not classified for aquatic hazards. ' + (rows.length ? rows.join('; ') + '. ' : '') +
+      'Components without ecotoxicological data are not classified, and are not assumed safe.';
+  }
+  function wasteKey(M) {
+    var r = D.REGIONS[M.region];
+    return (r && r.schemaKey) || 'global';
+  }
 
   function suggestWaste(M) {
     var ids = M.comps.map(function (x) { return x.c.id; });
@@ -48,7 +91,7 @@
     if (ids.indexOf('h2o2') >= 0) return '16 09 03* — peroxides (verify)';
     if (ids.indexOf('naoh') >= 0 || ids.indexOf('koh') >= 0) return '06 02 04* — alkaline solutions (verify)';
     if (hasKey(M, 'flam')) return '07 01 04* — waste solvents (verify)';
-    return D.WASTE[M.region] ? D.WASTE[M.region].suggested : D.WASTE.global.suggested;
+    return D.WASTE[wasteKey(M)] ? D.WASTE[wasteKey(M)].suggested : D.WASTE.global.suggested;
   }
 
   function transport(M) {
@@ -58,7 +101,8 @@
     var h2o2 = rows.filter(function (x) { return x.c.id === 'h2o2'; })[0];
     var naoh = rows.filter(function (x) { return x.c.id === 'naoh'; })[0];
     var dominant = rows.slice().sort(function (a, b) { return b.pct - a.pct; })[0];
-    var t = { nos: false, specific: false, needConfirm: false, pending: false, un: { no: null, name: 'Not regulated for transport', cls: '—', pg: '—' }, technical: rows.map(function (x) { return x.c.name; }).join(', '), note: '' };
+    var paint = /paint|enamel|varnish|coating|lacquer/i.test([S.fields && S.fields.tradeName, S.fields && S.fields.specificUses, S.fields && S.fields.recommendedUse].join(' '));
+    var t = { nos: false, specific: false, needConfirm: false, pending: false, paint: false, tunnel: null, specialProvisions: null, limitedQty: null, un: { no: null, name: 'Not regulated for transport', cls: '—', pg: '—' }, technical: rows.map(function (x) { return x.c.name; }).join(', '), note: '' };
     if (M.physical && M.physical.pending) {
       t.pending = true;
       t.un = { no: null, name: 'PENDING - measured mixture flash point required', cls: '—', pg: '—' };
@@ -75,7 +119,20 @@
       t.un = rows[0].c.un; t.specific = true; t.note = 'Single-substance specific entry from the component record.';
     } else if (flam) {
       t.un = { no: '1993', name: 'Flammable liquid, n.o.s.', cls: '3', pg: (flam.key === 'flam1' || flam.key === 'flam2') ? 'II' : 'III' };
-      t.nos = true; t.note = 'N.O.S. entry for a flammable-liquid mixture. The technical names must be printed (DYN12).';
+      t.nos = true;
+      if (paint) {
+        /* A solvent-borne paint/enamel has its own UN entry (UN 1263 PAINT),
+           rather than the generic flammable-liquid N.O.S. entry. */
+        t.un = { no: '1263', name: 'PAINT', cls: '3', pg: (flam.key === 'flam1' || flam.key === 'flam2') ? 'II' : 'III' };
+        t.nos = false;
+        t.paint = true;
+        t.tunnel = 'D/E';
+        t.specialProvisions = '163, 367, 640D, 650';
+        t.limitedQty = '5 L';
+        t.note = 'Paint entry (UN 1263) selected because the product is a coating; confirm with a DGSA or the national dangerous-goods authority.';
+      } else {
+        t.note = 'N.O.S. entry for a flammable-liquid mixture. The technical names must be printed (DYN12).';
+      }
     } else if (ox) {
       t.un = { no: '2014', name: 'Hydrogen peroxide, aqueous solution', cls: '5.1', pg: 'II' }; t.specific = true;
     } else if (corr) {
@@ -90,10 +147,38 @@
       t.note = 'No transport class derived from the selected hazards. Confirm with a DGSA before dispatch.';
     }
     var tm = D.TRANSPORT[S.transportMode] || D.TRANSPORT.road;
-    t.mode = tm.label;
-    t.modeCols = (t.un.no ? 'Class ' + t.un.cls + ' · PG ' + t.un.pg + ' · ' : '') + tm.cols.join(' · ');
+    var modeLabel = tm.label;
+    if (S.transportMode === 'road') {
+      if (M.region === 'india') modeLabel = 'Road (CMVR 1989 / UN Model Regulations)';
+      else if (M.region === 'us') modeLabel = 'Road (49 CFR)';
+      else if (M.region === 'ca') modeLabel = 'Road (TDG)';
+    }
+    t.mode = modeLabel;
+    /* ADR tunnel codes, special provisions and limited quantities are European
+       road references. They must not appear as the governing regime on an
+       India (CMVR), US (49 CFR) or Canada (TDG) SDS. */
+    var adrRoad = ['fr', 'de', 'es', 'uk', 'global'].indexOf(M.region) >= 0;
+    var cols = [];
+    if (t.un.no) cols.push('Class ' + t.un.cls, 'PG ' + t.un.pg);
+    if (t.paint && S.transportMode === 'road') {
+      if (adrRoad) {
+        cols.push('ADR reference: tunnel ' + t.tunnel, 'special provisions ' + t.specialProvisions, 'limited quantity ' + t.limitedQty);
+      } else if (M.region === 'india') {
+        cols.push('UN Model Regulations / CMVR 1989', 'limited quantity ' + t.limitedQty + ' (verify)');
+      } else if (M.region === 'us') {
+        cols.push('49 CFR 173.150 limited quantity ' + t.limitedQty + ' (verify)');
+      } else if (M.region === 'ca') {
+        cols.push('TDG limited quantity ' + t.limitedQty + ' (verify)');
+      }
+    } else {
+      cols = cols.concat(tm.cols);
+    }
+    t.modeCols = cols.join(' · ');
     t.envHazard = M.aquatic.triggered ? 'ENVIRONMENTALLY HAZARDOUS — Aquatic Acute 1 (H400). Marine pollutant marking may apply; confirm with the carrier.' : 'Not environmentally hazardous for transport under the derived classification.';
-    t.special = t.nos ? 'Technical names required. Segregate from foodstuffs and incompatible materials.' : (M.flags.oxidiser ? 'Oxidiser — keep away from combustible materials and reducing agents.' : 'No special precautions beyond the segregation in §7 and §10.');
+    t.special = t.nos ? 'Technical names required. Segregate from foodstuffs and incompatible materials.'
+      : (t.paint ? 'Paint entry; keep containers closed; segregate from foodstuffs and incompatible materials.' +
+          (adrRoad ? ' The tunnel code and special provisions are ADR references.' : ' Confirm the paint entry and packing with the national competent authority.')
+        : (M.flags.oxidiser ? 'Oxidiser — keep away from combustible materials and reducing agents.' : 'No special precautions beyond the segregation in §7 and §10.'));
     return t;
   }
 
@@ -147,7 +232,7 @@
     }));
     s9.push(field({
       id: 'formFields', label: 'Physical and chemical properties for this form', state: 'AUTO', type: 'auto',
-      value: 'Physical state: ' + S.form + '\nColour / appearance: see confirmed row\nOdour: see confirmed row\nInitial boiling point: ' + (M.physical.bp == null ? 'not applicable / no data' : D.fmt(M.physical.bp, 1) + ' °C' + (M.physical.pureValue ? ' (substance value)' : ' (estimated from lowest-boiling component; confirm)')) +
+      value: 'Physical state: ' + S.form + '\nColour / appearance: see confirmed row\nOdour: see confirmed row\nInitial boiling point: ' + (M.physical.bp == null ? 'not applicable / no data' : D.fmt(M.physical.bp, 1) + ' °C' + (M.physical.pureValue ? ' (substance value)' : (M.physical.bpMeasured ? ' (measured mixture value)' : ' (estimated from lowest-boiling component; confirm)'))) +
         '\nFlash point: ' + (!M.physical.applicable ? 'not applicable to this form' : (M.physical.flash == null ? (M.physical.pending ? 'pending measured value' : 'not applicable - no flammable component') : D.fmt(M.physical.flash, 1) + ' °C')) +
         '\nVapour pressure / density / pH / particle size: see optional rows below.',
       reason: 'The field set changes with physical form. Solids do not get a flash point; powders get particle size and dust characterisation; liquids get vapour pressure and flash point.',
@@ -268,7 +353,9 @@
       id: 'carcTable', label: 'Carcinogenicity / component reference values', state: 'AUTO', type: 'auto',
       value: M.comps.map(function (x) {
         var c = x.c;
-        return c.name + ': ' + (c.iarc || (c.prop65 ? 'California Prop 65 listed' : 'No IARC / Prop 65 listing in the verified set')) + '. ' + (c.ateRef || '');
+        var listing = c.iarc || 'No IARC listing in the verified set';
+        if (c.prop65 && (M.region === 'us' || M.region === 'ca')) listing += '; California Prop 65 listed';
+        return c.name + ': ' + listing + '. ' + (c.ateRef || '');
       }).join('\n'),
       reason: 'Reference LD/LC and listing values from the component library. They are not substituted into ATE_mix.',
       source: 'Component library', derives: ['§3'], feeds: ['11', '15']
@@ -277,7 +364,7 @@
       id: 'symptoms', label: 'Symptoms / health effects narrative', state: 'CONFIRM', type: 'textarea',
       value: M.a1 === 'water'
         ? 'None known under normal use. Not applicable - there is no hazard to characterise; this is not "No data available".'
-        : v(S, 'symptoms', (hasKey(M, 'stotSe1') ? 'Methanol exposure may cause headache, dizziness, nausea, visual disturbance and metabolic acidosis. ' : '') + (hasKey(M, 'eyeDam1') || hasKey(M, 'skinCorr1') ? 'Corrosive contact causes severe burns and permanent eye damage. ' : '') + 'Treat symptomatically and show this SDS to the physician.'),
+        : v(S, 'symptoms', symptomText(M)),
       reason: 'The engine proposes a narrative from the hazard classes; a competent person confirms it.',
       source: 'Hazard profile', derives: ['§2', '§11.1'], feeds: ['11'], stale: S.stale
     }));
@@ -304,11 +391,7 @@
     var s12 = [];
     s12.push(field({
       id: 'ecotox', label: 'Aquatic toxicity', state: 'AUTO', type: 'auto',
-      value: M.a1 === 'water'
-        ? 'Not applicable - water is not classified for aquatic toxicity. No ecotoxicological data are missing; this is not "No data available".'
-        : M.aquatic.triggered
-          ? 'Aquatic Acute 1 (H400) derived from the component concentration × M-factor ≥ 25 %. ' + (M.aquatic.chronicCandidate ? 'The component also carries chronic data; confirm the chronic classification in §12.7.' : '')
-          : 'No Aquatic Acute 1 trigger in the selected set. Components without ecotoxicological data are not classified, and are not assumed safe.',
+      value: ecotoxText(M),
       reason: 'Computed with the GHS summation method from component M-factors and concentrations. Unknown components contribute no data, not a zero hazard.',
       source: 'Component ecotox + M-factor', derives: ['§3'], feeds: ['2', '6', '12', '13', '14']
     }));
@@ -322,8 +405,9 @@
     }));
     s12.push(field({
       id: 'pbt', label: 'PBT / vPvB / PMT / vPvM', state: 'AUTO', type: 'auto',
-      value: eu ? 'EU 2020/878 requires an ED/PBT/vPvB/PMT/vPvM assessment for substances (transition expired 1 Nov 2026). For a mixture, assess each component; no verified PBT conclusion is available in this set.' : 'Not part of the current regional schema. Keep the internal assessment on file.',
-      reason: 'Region-gated: the EU schema includes the assessment; UK/CA and the global layout do not.',
+      value: eu ? 'EU 2020/878 requires an ED/PBT/vPvB/PMT/vPvM assessment for substances (transition expired 1 Nov 2026). For a mixture, assess each component; no verified PBT conclusion is available in this set.'
+        : 'No verified PBT/vPvB/PMT/vPvM conclusion is loaded for the selected components. State "no data" rather than "not PBT/vPvB"; keep the internal assessment on file.',
+      reason: 'Region-gated wording: the EU schema requires the ED/PBT assessment; other regions state "no data" rather than implying a negative conclusion.',
       source: 'Region overlay', derives: ['region', '§3'], feeds: ['12', '15']
     }));
     s12.push(field({
@@ -350,7 +434,8 @@
     var s13 = [];
     s13.push(field({
       id: 'wasteSystem', label: 'Waste-code system (region)', state: 'AUTO', type: 'auto',
-      value: (D.WASTE[R] || D.WASTE.global).system + '. Route selected: ' + S.wasteRoute + '.',
+      value: (D.WASTE[wasteKey(M)] || D.WASTE.global).system + '. Route selected: ' + S.wasteRoute + '.' +
+        (R === 'india' ? ' The EU EWC code is a cross-reference only; determine the HOWM Schedule 1 category with the SPCB.' : ''),
       reason: 'The system is region-bound; the actual code is a generator determination.',
       source: 'Region overlay', derives: ['region'], feeds: ['13', '15']
     }));
@@ -431,9 +516,11 @@
     var seveso = M.comps.filter(function (x) { return x.c.seveso; });
     s15.push(field({
       id: 'euListings', label: 'EU / GB listings', state: 'AUTO', type: 'auto',
-      value: (eu || R === 'uk' ? 'REACH registered components; CLP classification applied. ' : 'EU/GB block inactive for the selected region. ') +
-        (seveso.length ? 'Seveso: ' + seveso.map(function (x) { return x.c.name + ' — ' + x.c.seveso; }).join('; ') + '. ' : 'No Seveso-named substance in the selected set. ') +
-        (M.comps.some(function (x) { return x.c.id === 'ammonium_nitrate'; }) ? 'Explosives-precursor restrictions may apply. ' : ''),
+      value: (eu || R === 'uk'
+        ? 'REACH registered components; CLP classification applied. ' +
+          (seveso.length ? 'Seveso: ' + seveso.map(function (x) { return x.c.name + ' — ' + x.c.seveso; }).join('; ') + '. ' : 'No Seveso-named substance in the selected set. ') +
+          (M.comps.some(function (x) { return x.c.id === 'ammonium_nitrate'; }) ? 'Explosives-precursor restrictions may apply. ' : '')
+        : 'EU/GB block inactive for the selected region.'),
       reason: 'Region-gated listing block. A listing is printed with its legal basis, not as a bare flag.',
       source: 'Region overlay + component listings', derives: ['region', '§3'], feeds: ['15']
     }));
@@ -451,8 +538,10 @@
     }));
     s15.push(field({
       id: 'inListings', label: 'India listings', state: 'AUTO', type: 'auto',
-      value: R === 'india' ? 'MSIHC Schedule 9 / IS 17889: 2022. PESO licensing applies to flammable, oxidiser and corrosive storage. CMSR 2025 is a draft — never print "complied". HOWM 2016 categories apply to waste.' : 'India block inactive for the selected region.',
-      reason: 'India overlay. Draft CMSR is labelled draft, not complied.',
+      value: R === 'india'
+        ? 'MSIHC Rules 1989: the product is a hazardous chemical; check the Schedule 9 named entry and the Schedule 2/3 site threshold. BIS IS 17889:2022 is the voluntary 16-section SDS format. PESO / Petroleum Rules 2002 licensing applies to flammable-liquid storage above the scheduled quantity. Chemical Accidents (EPPR) Rules 1996 apply to a MAH installation. Hazardous waste: HOWM Rules 2016. Transport: CMVR 1989 / UN Model Regulations. OSH and WC Code 2020 as notified.'
+        : 'India block inactive for the selected region.',
+      reason: 'India overlay: the SDS duty, storage threshold and transport regime are cited separately from the voluntary BIS layout.',
       source: 'India overlay', derives: ['region', '§3'], feeds: ['15']
     }));
     s15.push(field({

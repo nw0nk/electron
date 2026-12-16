@@ -2401,6 +2401,7 @@
       ];
       st.productType = 'mixture';
       st.flash = 22; st.flashMethod = 'closed cup (ASTM D93)';
+      st.mixtureBp = 141;
       st.balance = 'organic';
       st.stale = false;
       /* Hypothetical component data (the resin/binder is approximated by the
@@ -2412,14 +2413,20 @@
       };
       st.fields.density = '0.991 g/cm³ at 20 °C (hypothetical demo)';
       st.fields.boilingBehaviour = 'Initial boiling point 141 °C; no decomposition on boiling; closed cup (hypothetical demo)';
+      st.fields.appearance = 'Beige liquid; characteristic odour (hypothetical demo)';
+      st.fields.media = 'ABC powder, foam or CO₂. Do not use tap water as the extinguishing agent; water spray may be used only to cool containers from a protected position. (hypothetical demo)';
       st.fields.gloveBreakthrough = 'Nitrile rubber, breakthrough > 480 min, 0.11 mm, EN 374 (hypothetical demo)';
-      st.fields.supplier = 'SIAM - Soluciones Informáticas Ambientales, Parque Santa Juliana 7, local 5, 26006 Logroño, Spain · +34 941 286 749 (hypothetical demo)';
-      st.fields.emergency = '+351 808 250 143 (24 h)';
+      st.fields.supplier = 'Importer/distributor: Electron, 230 New Apollo Estate, Mogra Lane, Andheri (E), Mumbai 400069, India · +91 99200 77766. Manufacturer: SIAM - Soluciones Informáticas Ambientales, Parque Santa Juliana 7, local 5, 26006 Logroño, Spain · +34 941 286 749 (hypothetical demo)';
+      st.fields.emergency = 'India: National Poisons Information Centre (AIIMS) +91 11 2658 9391 (verify); supplier 24 h +351 808 250 143';
+      st.fields.recommendedUse = 'Paints and varnishes; adhesive. For professional and industrial use only. Descriptors: SU3 / PROC7 / PROC10 / PC9a (verify against the actual application method).';
       st.fields.specificUses = 'Professional and industrial coating of wood and metal surfaces; enamel paint and varnish application.';
-      st.fields.wasteCode = '08 01 11* - waste paint and varnish containing organic solvents';
+      st.fields.wasteCode = 'HOWM Rules 2016 Schedule 1 — spent solvent / paint residue (verify with SPCB). EU EWC 08 01 11* is a cross-reference only.';
+      st.fields.incompatText = 'Water; strong acids; strong bases; combustible materials; direct impact or shock. Avoid contact with foodstuffs. The fixed group matrix R01-R26 reports no cross-group reaction among the declared components; this is a matrix result, not a full chemical-safety assessment.';
+      st.fields.incompatMirror = st.fields.incompatText;
       st.fields.preparer = 'Demo preparer, competent person (hypothetical)';
       st.fields.tradeName = 'Esmalte SIAMTN (demo)';
-      st.identity = { nameAuto: false, codeAuto: true, useAuto: true };
+      st.fields.productCode = 'ESM-SIAMTN-DEMO-2026';
+      st.identity = { nameAuto: false, codeAuto: false, useAuto: false };
       /* Tier C OEL quarantine for toluene cleared as part of the demo
          scenario only - a real product requires the responsible person to
          confirm the OELs against the national authority. */

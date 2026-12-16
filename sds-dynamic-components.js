@@ -473,7 +473,7 @@
       prop65Text: 'WARNING: This product can expose you to toluene, which is known to the State of California to cause birth defects or other reproductive harm. For more information go to www.P65Warnings.ca.gov.',
       sara: false, reach: [], seveso: null,
       tier: 'B', source: 'ECHA Annex VI Index 601-021-00-3 / SIAM SDS §3; physical values to verify',
-      oel: oel('Verify - national OEL', '50 ppm / 192 mg/m³ (8 h); 100 ppm / 384 mg/m³ STEL (IOELV) - verify', 'Verify - national OEL', 'Verify - national OEL', 'Verify - national OEL', 'Verify - national OEL'),
+      oel: oel('Verify - national OEL', '50 ppm / 192 mg/m³ (8 h); 100 ppm / 384 mg/m³ STEL (IOELV) - verify', 'Verify - national OEL', 'Verify - national OEL', 'Verify - national OEL', 'No Indian statutory value in the seeded set; EU IOELV 50 ppm (192 mg/m³) 8 h / 100 ppm (384 mg/m³) STEL and ACGIH TLV 20 ppm as references - verify with DGFASLI/state factory inspectorate'),
       oelTier: 'C',
       un: { no: '1294', name: 'Toluene', cls: '3', pg: 'II' },
       storageClass: 'TRGS 510 class 3 (flammable liquid); away from oxidisers',

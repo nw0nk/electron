@@ -356,6 +356,16 @@
     }
     var flash = num(S.flash);
     var bp = num(S.mixtureBp);
+    var bpMeasured = bp != null;
+    /* The §9 boiling-behaviour row is a narrative field. If the numeric
+       initial-BP control was left empty but the narrative says
+       "initial boiling point 141 °C", use that value instead of silently
+       falling back to the lowest-boiling component (which produced two
+       different IBPs in the same section). */
+    if (bp == null && S.fields && S.fields.boilingBehaviour) {
+      var mBp = /(?:initial\s*boiling(?:\s*point)?|IBP|boiling\s*point)[^0-9]{0,20}(\d+(?:[.,]\d+)?)\s*°?\s*C/i.exec(String(S.fields.boilingBehaviour));
+      if (mBp) { bp = parseFloat(mBp[1].replace(',', '.')); bpMeasured = true; }
+    }
     var sig = D.compSignature(S);
     var measuredForOther = !!(S.flashFor && S.flashFor !== sig && flash != null);
     if (measuredForOther) {
@@ -378,7 +388,7 @@
       if (bp == null && bps.length) bp = Math.min.apply(null, bps);
       p.basis = 'Mixture data: measured flash point and initial boiling point; component values are indicative only.';
     }
-    p.flash = flash; p.bp = bp;
+    p.flash = flash; p.bp = bp; p.bpMeasured = bpMeasured && !p.pureValue;
     var flamAny = M.comps.some(function (x) { return x.c.flags.flam || (x.c.flash != null && x.c.flash < 61); });
     p.required = flamAny && S.productType === 'mixture';
     /* Audit P0 — a single flammable substance with no flash value and no
@@ -604,7 +614,7 @@
     }
     pall = sortP(uniq(pall));
     var reduced = (S.region === 'fr' || S.region === 'de' || S.region === 'es') && Number(S.packSize) > 0 && Number(S.packSize) <= 0.125 && S.packUnit === 'L';
-    var max = reduced ? 4 : 6;
+    var max = reduced ? 4 : 9;
     var labelP = pickLabelP(pall, max);
     M.pAll = pall; M.pLabel = labelP; M.reducedLabel = reduced;
     M.labelRationale = (S.fields && S.fields.labelRationale) || (reduced
@@ -625,7 +635,11 @@
     });
   }
   function pickLabelP(all, max) {
-    var priority = ['P102', 'P210', 'P220', 'P280', 'P301+P310', 'P301+P312', 'P303+P361+P353', 'P305+P351+P338', 'P310', 'P314', 'P391', 'P403+P235', 'P403+P233', 'P405', 'P501'];
+    /* P301+P310 (swallowed: call a poison centre) must never appear without
+       P331 (do NOT induce vomiting) when an aspiration hazard is present:
+       inducing vomiting after an Asp. Tox. 1 product can be fatal. P331 is
+       therefore ranked immediately after P301+P310. */
+    var priority = ['P102', 'P210', 'P220', 'P280', 'P301+P310', 'P331', 'P305+P351+P338', 'P310', 'P302+P352', 'P304+P340', 'P308+P313', 'P303+P361+P353', 'P314', 'P370+P378', 'P391', 'P403+P235', 'P403+P233', 'P405', 'P501'];
     var out = [];
     priority.forEach(function (p) { if (out.length < max && all.indexOf(p) >= 0) out.push(p); });
     all.forEach(function (p) { if (out.length < max && out.indexOf(p) < 0) out.push(p); });

@@ -37,6 +37,22 @@ Each region has its own subsection schema:
 | Canada | WHMIS 2015 — HPR SOR/2015-17 as amended by SOR/2022-272 |
 | India | BIS IS 17889:2022 + MSIHC 1989 Schedule 9 cross-reference |
 
+### Country-protocol overlays
+
+Sections 7, 13, 14 and 15 follow the selected region rather than a fixed EU template:
+
+| Region | Storage (§7) | Waste (§13) | Road transport (§14) | Emergency (§1.4) |
+|---|---|---|---|---|
+| India | Petroleum Rules 2002 / PESO, Factories Act, state fire authority | HOWM Rules 2016 / CPCB; EWC is a cross-reference only | CMVR 1989 / UN Model Regulations; UN 1263 PAINT | AIIMS poison centre + supplier 24 h |
+| Germany | TRGS 510 / BetrSichV | AVV / KrWG / AwSV | ADR / RID / ADN | Giftnotruf |
+| France | National storage rules + fire authority | EWC / Code de l'environnement | ADR / RID / ADN | ORFILA |
+| Spain | APQ | EWC / Ley 7/2022 | ADR / RID / ADN | 112 |
+| United Kingdom | DSEAR 2002 / HSG51 | Environmental Protection Act 1990 / EWC | ADR / RID / IMDG / IATA | 999 / NHS 111 |
+| USA | NFPA 30 / 29 CFR 1910.106 | RCRA | 49 CFR | CHEMTREC |
+| Canada | National Fire Code / provincial fire code | Provincial rules / TDG | TDG | CANUTEC |
+
+TRGS 510 classes are printed only for Germany. ADR tunnel codes, special provisions and limited quantities are printed only for EU/UK/global road mode; India, the USA and Canada print their own road regime.
+
 ---
 
 ## How to open locally
