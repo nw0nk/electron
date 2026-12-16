@@ -32,6 +32,19 @@
   }
   function today() { return D.today(); }
 
+  /* Short regulation citation printed in the header of every page, mirroring the
+     supplier SDS style ("According to 1907/2006/EC (REACH), 2015/830/EU").
+     Kept short so it fits on one line; the full register is in Section 15. */
+  function regulationCitation(region) {
+    var r = String(region || 'global').toLowerCase();
+    if (r === 'india') return 'According to BIS IS 17889:2022; MSIHC Rules, 1989; Petroleum Rules, 2002 (PESO); HOWM Rules, 2016; CMVR, 1989; OSH and WC Code, 2020';
+    if (r === 'fr' || r === 'de' || r === 'es') return 'According to Regulation (EC) No 1272/2008 (CLP); Regulation (EC) No 1907/2006 (REACH) as amended by (EU) 2020/878';
+    if (r === 'uk') return 'According to GB CLP Regulation (as retained); UK REACH';
+    if (r === 'us') return 'According to OSHA Hazard Communication Standard 29 CFR 1910.1200';
+    if (r === 'ca') return 'According to Hazardous Products Act; Hazardous Products Regulations (SOR/2015-17)';
+    return 'According to GHS (10th revised edition); UN Model Regulations';
+  }
+
   function Doc(S, M, kind) {
     var J = getJ();
     if (!J) return null;
@@ -93,6 +106,7 @@
       d.text(pdfSafe('SAFETY DATA SHEET  |  SECTIONS 1-16  |  ' + String(M.regionMeta.label || 'Global').toUpperCase()), textX, 8);
     }
     d.setFont('helvetica', 'normal'); d.setFontSize(6.2); d.setTextColor(C.grey[0], C.grey[1], C.grey[2]);
+    d.text(pdfSafe(regulationCitation(M.region)), textX, 11.5);
     d.text(pdfSafe('Input values and derived record  |  ' + (M.regionMeta.lang || 'English')), this.W - this.MR, 8, { align: 'right' });
     d.setDrawColor(C.line[0], C.line[1], C.line[2]); d.setLineWidth(0.2);
     d.line(this.ML, 14, this.W - this.MR, 14);
