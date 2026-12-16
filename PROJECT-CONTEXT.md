@@ -61,6 +61,7 @@ Expected:
 PASS runTests: "55/55"
 PASS gateAcceptance: "29/29"
 PASS a1Acceptance: "12/12"
+PASS upgradesAcceptance: "14/14"
 PASS validate(viableAe).passes: 38
 PASS gateMatrix().ruleCount: 26
 PASS GATE_RULES.length: 26
@@ -101,13 +102,17 @@ D:\electron\
 │  │  ├─ sds-dynamic-gate.js                   gates A–E, R01–R26, S01–S05, acceptance tests
 │  │  ├─ sds-dynamic-sections1.js              sections 1–8
 │  │  ├─ sds-dynamic-sections2.js              sections 9–16, transport, waste, §15
-│  │  ├─ sds-dynamic-ui.js                     builder, six-step spine, demo, export controls
+│  │  ├─ sds-dynamic-upgrades.js               14-upgrade layer (legal register, OEL/DNEL/PNEC, §9/§11/§12 tables, transport, waste, MAH, supplier diff, confidence/gaps)
+│  │  ├─ sds-dynamic-ui.js                     builder, six-step spine, demo, export controls, SDSD_UI API
 │  │  ├─ sds-dynamic-pdf.js                    jsPDF clean/audit/voluntary exports
 │  │  └─ sds-dynamic-logo.js                   Electron mark as a data URI
 │  ├─ vendor\
 │  │  ├─ jspdf.umd.min.js
+│  │  ├─ qrcode-generator.js                    QR fingerprint encoder (MIT)
 │  │  ├─ tom-select.complete.min.js
 │  │  └─ tom-select.min.css
+│  ├─ fonts\
+│  │  └─ NotoSansDevanagari-Regular.ttf         Hindi label rendering (OFL)
 │  └─ img\
 │     └─ electron.jpg                          Electron mark (source image)
 │
@@ -170,6 +175,7 @@ D:\electron\
 | `assets/js/sds-dynamic-gate.js` | Five gates A–E, 23 reactive groups, fixed 26-rule group × group matrix R01–R26, self rules S01–S05, verdict precedence, confidence record, gate acceptance tests. |
 | `assets/js/sds-dynamic-sections1.js` | Section builders §1–§8, Tier C OEL table, PPE text, storage fields, incompatibility mirror, label fields, composition balance. |
 | `assets/js/sds-dynamic-sections2.js` | Section builders §9–§16, transport derivation, waste lookup, ecotoxic narrative, India §15 block, DYN validation and acceptance fixtures. |
+| `assets/js/sds-dynamic-upgrades.js` | Additive 14-upgrade layer wrapping `D.buildSections`: §15 legal register, MSIHC/PESO/Seveso screening (thresholds VERIFY/GAP — never invented), India-first OEL/DNEL/PNEC table, per-component regulatory flags, full §9 table, §11/§12 endpoint tables, 5-mode transport table, HOWM/EWC/RCRA waste tree, revision/sign-off/as-of, supplier import/diff (classification row always DO NOT ACCEPT), multilingual label data, confidence score + gap register, compliance cockpit + 4 tool dialogs, `D.upgrades.acceptance()` (14 tests). All added fields are AUTO/table so validation counts are unchanged. |
 | `assets/js/sds-dynamic-ui.js` | State store, six-step builder, region/product/form controls, component picker, demo prefill, required-input tray, export buttons, theme. |
 | `assets/js/sds-dynamic-pdf.js` | Clean SDS PDF, voluntary information sheet, audit report; jsPDF drawing helpers. |
 | `assets/js/sds-dynamic-logo.js` | Electron mark embedded as a data URI so offline and GitHub Pages exports match. |
@@ -184,6 +190,7 @@ sds-dynamic-a1.js
 sds-dynamic-gate.js
 sds-dynamic-sections1.js
 sds-dynamic-sections2.js
+sds-dynamic-upgrades.js
 sds-dynamic-ui.js
 sds-dynamic-logo.js
 sds-dynamic-pdf.js
@@ -508,6 +515,7 @@ Tier C values remain quarantined until explicitly confirmed.
 - Enamel demo complete prefill and two-click export.
 - File organization into `assets/`, `docs/`, `reference/`, `archive/`.
 - Invariants: 55/55, 29/29, 12/12, 38, 26, 23.
+- 14-upgrade layer (`sds-dynamic-upgrades.js`): region-bound legal register (§15), MSIHC/PESO/Seveso screening with VERIFY/GAP thresholds, India-first OEL/DNEL/PNEC table (§8), per-component regulatory flags (§15), full §9 property table, §11/§12 endpoint tables, 5-mode transport table (§14, CMVR for India road), HOWM/EWC/RCRA waste decision tree (§13), revision history/sign-off/as-of/next-review (§16), supplier SDS import/diff (§15, seeded SIAM 2017 reference; classification always DO NOT ACCEPT), multilingual label preview (§2 + PDF label page, Hindi canvas draft marked VERIFY), PDF bookmarks/TOC/emergency quick card/QR fingerprint/language metadata, MAH calculator (cockpit dialog), confidence score + gap register (cockpit + §16). Clean India enamel PDF regenerated: 15 pages, 18 bookmarks (v3 in `generated/`, git-ignored).
 
 ### Known gaps
 
@@ -518,9 +526,8 @@ Tier C values remain quarantined until explicitly confirmed.
 5. **No Portuguese (`pt`) region** exists.
 6. **Resin/binder** is represented by the 6 % organic balance; replace with the actual binder CAS for a real submission.
 7. **Supplier SDS is from 2017**; re-verify classification and OELs against current sources.
-8. **§15 is narrative**, not yet a structured legal register with instrument/provision/threshold/status.
-9. **No DNEL/PNEC table**; no full §9 physical table; no multi-modal transport table.
-10. **No supplier SDS import/diff** yet.
+8. **§15 legal register / DNEL-PNEC / full §9 / multi-modal transport / supplier diff now exist** (upgrade layer) but their unverified cells are explicitly VERIFY/GAP and gap-registered: Indian OELs, DNEL/PNEC values, MSIHC Schedule 2/3 thresholds, HOWM category confirmation, DGSA mode references (EmS/IATA/ADN), ecotox/PBT endpoints and Hindi label proof still need the named authority/supplier evidence.
+9. **FR/DE/ES body translation** and certified Hindi translation remain open (label drafts only, marked VERIFY).
 
 ### Roadmap
 
@@ -670,6 +677,7 @@ GitHub Pages rebuilds from `main`. Hard-refresh the live page after the rebuild.
 | **2026-12-16** | Country-protocol fixes (`a7298d9`): H304/H340/H361d, P331 pairing, measured IBP, Tier C OEL text, HOWM waste, UN 1263 PAINT, CMVR road mode, TRGS 510 Germany-only, India §15, region-gated Prop 65/Seveso, hazard-driven §11, ecotoxic summary, enamel demo prefill. |
 | **2026-12-16** | File organization: code to `assets/`, docs to `docs/`, PDFs to `reference/`, legacy to `archive/`; paths updated; static tool's double-encoded UTF-8 repaired; tracked folder READMEs added; `PROJECT-CONTEXT.md` added. |
 | **2026-12-16** | Enamel demo complete hypothetical scenario (`a75b681`). |
+| **2026-12-16** | 14-upgrade layer: `sds-dynamic-upgrades.js` (legal register, threshold screening, OEL/DNEL/PNEC, §9/§11/§12 tables, transport modes, waste tree, revision/sign-off, supplier diff, labels, confidence/gaps) + cockpit dialogs; PDF bookmarks/TOC/emergency card/QR/language/label page; vendored QR encoder + Devanagari font; invariants unchanged (55/55, 29/29, 12/12, 38, 26, 23) plus `upgradesAcceptance` 14/14. |
 | **2026-12-11** | Tier C OEL confirm buttons name the actual component (`4ca05ec`). |
 | **2026-12-09** | Asp. Tox., Muta. 1B, Repr. 2, STOT RE 2 and STOT SE 3 (resp) modelled (`6fe370d`). |
 | **2026-12-09** | Coating library: enamel ingredients, persistent component editor, unmodelled-hazard block (`cf6ba44`). |

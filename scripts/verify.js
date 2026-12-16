@@ -17,7 +17,8 @@ const ORDER = [
   'sds-dynamic-a1.js',
   'sds-dynamic-gate.js',
   'sds-dynamic-sections1.js',
-  'sds-dynamic-sections2.js'
+  'sds-dynamic-sections2.js',
+  'sds-dynamic-upgrades.js'
 ];
 
 const store = {};
@@ -72,6 +73,10 @@ try {
   const a1 = SDSD.a1Acceptance();
   check('a1Acceptance', `${a1.filter(t => t.pass).length}/${a1.length}`, `${a1.length}/${a1.length}`);
   a1.filter(t => !t.pass).forEach(t => console.log('  FAILED A1 TEST: ' + (t.name || t.label || t.id || JSON.stringify(t))));
+
+  const up = SDSD.upgrades.acceptance();
+  check('upgradesAcceptance', `${up.filter(t => t.pass).length}/${up.length}`, `${up.length}/${up.length}`);
+  up.filter(t => !t.pass).forEach(t => console.log('  FAILED UP TEST: ' + (t.label || t.id || JSON.stringify(t)) + ' :: ' + (t.detail || '')));
 
   const v = SDSD.validate(SDSD.compute(SDSD.gateFixtures.viableAe()));
   check('validate(viableAe).passes', v.passes, 38);

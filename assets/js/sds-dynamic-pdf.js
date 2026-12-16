@@ -47,6 +47,19 @@
       author: 'Dynamic Mixture SDS Engine',
       creator: 'Dynamic Mixture SDS Engine - Sections 1-16'
     });
+    /* 14-upgrade layer: PDF language metadata, document fingerprint and
+       section-page recording for bookmarks / TOC. All guarded: a PDF
+       feature must never break the export. */
+    this.sectionPages = {};
+    this.labelPageNo = 0;
+    this.frontOffset = 0;
+    try {
+      var langMap = { india: 'en', fr: 'fr', de: 'de', es: 'es', uk: 'en-GB', us: 'en-US', ca: 'en-CA', global: 'en' };
+      if (typeof this.d.setLanguage === 'function') this.d.setLanguage(langMap[M.region] || 'en');
+    } catch (e) { /* language metadata is additive */ }
+    try {
+      this.fingerprint = (D.upgrades && D.upgrades.fingerprint) ? D.upgrades.fingerprint(M) : '';
+    } catch (e) { this.fingerprint = ''; }
     this.pageHeader();
   }
 
@@ -134,6 +147,10 @@
   };
   Doc.prototype.sectionTitle = function (no, title) {
     this.ensure(17);
+    try {
+      var pn = this.d.getCurrentPageInfo ? this.d.getCurrentPageInfo().pageNumber : this.d.getNumberOfPages();
+      if (pn && !this.sectionPages[no]) this.sectionPages[no] = pn;
+    } catch (e) { /* page recording is additive */ }
     var d = this.d, top = this.y;
     d.setFillColor(C.navy[0], C.navy[1], C.navy[2]);
     d.roundedRect(this.ML, top, 11, 6.2, 1, 1, 'F');
@@ -455,7 +472,9 @@
         if ((f.value === '' || f.value == null) && f.state === 'OPTIONAL') return;
         if ((f.value === '' || f.value == null) && f.type !== 'auto' && f.state !== 'REQUIRED' && f.state !== 'CONDITIONAL') return;
         var missing = f.missing && (f.state === 'REQUIRED' || f.state === 'CONDITIONAL') && !String(f.value).trim();
-        if (f.state === 'AUTO' || f.type === 'auto') {
+        if (f.type === 'table' && f.table) {
+          this.renderTableField(f);
+        } else if (f.state === 'AUTO' || f.type === 'auto') {
           this.fieldRow(f.label, this.cleanValue(f), missing);
         } else if (missing) {
           this.fieldRow(f.label, 'MISSING - DO NOT ISSUE', true);
@@ -473,6 +492,21 @@
     this.rule();
     this.para('Prepared / approved by: ' + (S.fields.preparer || 'Competent person (name)'), { bold: true, size: 8.4, color: C.ink });
     this.para('Revision date: ' + (S.fields.revisionDate || today()) + ' · Document status: draft for competent-person review. The engine is a drafting aid, not the signatory.', { size: 7.6, color: C.grey });
+    /* Label preview page, then insert the front-matter page (page 1) with
+       TOC + emergency quick card + QR fingerprint, and add bookmarks.
+       Guarded: any failure here must not lose the SDS body. */
+    try { this.labelPage(); } catch (e) { /* label page is additive */ }
+    var inserted = false;
+    try {
+      if (typeof d.insertPage === 'function') {
+        d.insertPage(1);
+        inserted = true;
+        this.frontOffset = 1;
+        this.pageHeader();
+        this.frontMatter();
+      }
+    } catch (e) { inserted = false; }
+    this.addBookmarks(inserted ? 1 : 0);
     this.footer();
   };
 
@@ -630,6 +664,168 @@
     });
     this.y += 3;
   };
+  /* ---------- 14-upgrade helpers: tables, QR, front matter, label page ---------- */
+  Doc.prototype.scaledWidths = function (widths) {
+    var total = (widths || []).reduce(function (a, b) { return a + Number(b || 0); }, 0) || this.CW;
+    var f = this.CW / total;
+    return (widths || []).map(function (w) { return Math.max(10, Number(w || 0) * f); });
+  };
+  Doc.prototype.renderTableField = function (f) {
+    var t = f.table;
+    if (!t) { this.fieldRow(f.label, this.cleanValue(f), false); return; }
+    this.ensure(12);
+    this.para(f.label, { bold: true, size: 8, color: C.ink, lh: 3.9 });
+    if (f.value && String(f.value).trim()) this.para(String(f.value), { size: 7.6, color: C.grey, lh: 3.5 });
+    this.table(t.headers || [], t.rows || [], this.scaledWidths(t.widths));
+    if (t.note) this.para(t.note, { size: 6.7, color: C.grey, lh: 3.2 });
+    this.y += 1.2;
+  };
+  Doc.prototype.upgradesData = function () {
+    try {
+      if (D.upgrades && typeof D.upgrades.computeAll === 'function') return D.upgrades.computeAll(this.M);
+    } catch (e) { /* additive */ }
+    return null;
+  };
+  Doc.prototype.drawQr = function (x, y, size, payload) {
+    try {
+      var qrFn = (typeof window !== 'undefined' && window.qrcode) || null;
+      if (!qrFn || !payload) return false;
+      var qr = qrFn(0, 'M');
+      qr.addData(String(payload).slice(0, 220));
+      qr.make();
+      var count = qr.getModuleCount();
+      if (!count) return false;
+      var d = this.d, cell = size / count;
+      d.setFillColor(255, 255, 255);
+      d.rect(x - 1.5, y - 1.5, size + 3, size + 3, 'F');
+      d.setFillColor(17, 17, 17);
+      for (var r = 0; r < count; r++) {
+        for (var c = 0; c < count; c++) {
+          if (qr.isDark(r, c)) d.rect(x + c * cell, y + r * cell, Math.max(0.4, cell), Math.max(0.4, cell), 'F');
+        }
+      }
+      return true;
+    } catch (e) { return false; }
+  };
+  Doc.prototype.addBookmarks = function (offset) {
+    try {
+      var d = this.d;
+      if (!d.outline || typeof d.outline.add !== 'function') return;
+      if (this.kind === 'clean') d.outline.add(null, 'Contents and emergency quick card', { pageNumber: 1 });
+      (this.M.sections || []).forEach(function (sec) {
+        var pg = this.sectionPages[sec.no];
+        if (pg) d.outline.add(null, 'Section ' + sec.no + ' - ' + sec.title, { pageNumber: pg + (offset || 0) });
+      }, this);
+      if (this.labelPageNo) d.outline.add(null, 'Label preview', { pageNumber: this.labelPageNo + (offset || 0) });
+    } catch (e) { /* bookmarks are additive */ }
+  };
+  Doc.prototype.frontMatter = function () {
+    var d = this.d, M = this.M, S = this.S;
+    var self = this;
+    this.ensure(60);
+    this.para('Contents, document control and emergency quick card', { bold: true, size: 12.5, color: C.ink, lh: 5.4 });
+    this.para(this.product + '  ·  ' + (M.regionMeta.label || '') + '  ·  Revision ' + (S.fields.revisionDate || today()) +
+      (this.fingerprint ? '  ·  Document fingerprint ' + this.fingerprint : ''), { size: 8.2, color: C.body, lh: 4 });
+    var up = this.upgradesData();
+    var confLine = up && up.assessment
+      ? 'Confidence ' + up.assessment.score + '/100 (grade ' + up.assessment.grade + ') · ' + up.assessment.gaps.length + ' open gap(s) - full register in Section 16.'
+      : 'Confidence/gap register: see Section 16.';
+    this.para(confLine, { size: 7.8, color: C.grey, lh: 3.8 });
+    this.rule();
+    this.para('Contents', { bold: true, size: 9.5, color: C.navy, lh: 4.4 });
+    (M.sections || []).forEach(function (sec) {
+      var pg = self.sectionPages[sec.no];
+      this.para('Section ' + sec.no + ' - ' + sec.title + '  ....  p. ' + (pg ? pg + 1 : '-'), { size: 8.2, color: C.body, lh: 4.1 });
+    }, this);
+    if (this.labelPageNo) this.para('Label preview  ....  p. ' + (this.labelPageNo + 1), { size: 8.2, color: C.body, lh: 4.1 });
+    this.y += 2;
+    var fa = M.firstAid && M.firstAid.text ? String(M.firstAid.text).replace(/\s+/g, ' ').slice(0, 420) : 'See Section 4 for route-by-route first aid.';
+    this.noteBox([
+      'EMERGENCY QUICK CARD - ' + this.product,
+      'Signal word: ' + D.signalWord(S.region, M.signal === 'none' ? 'Not classified' : M.signal) + '  ·  H/EUH: ' + (M.hCodes.join(', ') || 'none') + '  ·  Pictograms: ' + (M.pictos.join(', ') || 'none'),
+      'Emergency telephone: ' + (this.fieldVal(1, 'emergency') || M.regionMeta.emergency || '-'),
+      'Emergency route: ' + (M.regionMeta.emergency || '-'),
+      'First aid (summary - read Section 4): ' + fa,
+      'Flash point: ' + (M.physical && M.physical.flash != null ? D.fmt(M.physical.flash, 1) + ' C (' + (S.flashMethod || 'method not stated') + ')' : 'not applicable / no measured value') + '  ·  UN entry: ' + (M.transport && M.transport.un && M.transport.un.no ? ('UN ' + M.transport.un.no + ' ' + M.transport.un.name) : 'not regulated for transport (derived)')
+    ], 'warn');
+    this.ensure(46);
+    var payload = 'SDS|' + this.product + '|' + M.region + '|rev ' + (S.fields.revisionDate || today()) + '|fp ' + (this.fingerprint || '-');
+    var qrOk = this.drawQr(this.W - this.MR - 34, this.y, 34, payload);
+    if (qrOk) {
+      this.para(qrOk ? ('QR code: document fingerprint ' + (this.fingerprint || '-') + ' - scan to verify this copy against the issuing system (product, region, revision, composition signature).') : '', { size: 7.2, color: C.grey, lh: 3.5, width: this.CW - 42 });
+      this.y += 38;
+    } else {
+      this.para('Document fingerprint: ' + (this.fingerprint || 'not computed') + ' (QR generator not available in this browser session).', { size: 7.2, color: C.grey, lh: 3.5 });
+    }
+  };
+  Doc.prototype.hindiLabelImage = function (lines) {
+    try {
+      if (typeof document === 'undefined' || !document.createElement) return null;
+      var cv = document.createElement('canvas');
+      cv.width = 1100; cv.height = 620;
+      var ctx = cv.getContext && cv.getContext('2d');
+      if (!ctx) return null;
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, cv.width, cv.height);
+      ctx.strokeStyle = '#111'; ctx.lineWidth = 6; ctx.strokeRect(10, 10, cv.width - 20, cv.height - 20);
+      ctx.fillStyle = '#111';
+      ctx.font = '700 44px "Noto Sans Devanagari", sans-serif';
+      ctx.fillText(lines[0] || '', 36, 72);
+      ctx.font = '400 34px "Noto Sans Devanagari", sans-serif';
+      lines.slice(1).forEach(function (l, i) { ctx.fillText(String(l).slice(0, 64), 36, 140 + i * 52); });
+      return cv.toDataURL('image/png');
+    } catch (e) { return null; }
+  };
+  Doc.prototype.labelPage = function () {
+    var M = this.M, S = this.S;
+    this.newPage();
+    this.labelPageNo = this.d.getNumberOfPages();
+    this.para('Label preview (not the label artwork)', { bold: true, size: 12, color: C.ink, lh: 5.2 });
+    this.para('Rendered from the current classification for competent-person proofing. It is not a print-ready label: pack size, precautionary-statement selection and language proof must be confirmed on the physical label artwork.', { size: 7.8, color: C.grey, lh: 3.9 });
+    this.rule();
+    var langs = (D.upgrades && D.upgrades.requiredLangs) ? D.upgrades.requiredLangs(M.region) : ['en'];
+    var L = (D.upgrades && D.upgrades.LANGS) || {};
+    var signal = M.signal && M.signal !== 'none' ? M.signal : '';
+    var product = this.product;
+    var hText = (M.hCodes || []).map(function (h) { return h + ' - ' + ((M.hList.filter(function (x) { return x.code === h; })[0] || {}).text || (D.H_TEXT && D.H_TEXT[h]) || ''); });
+    var pText = (M.pLabel || []).join(', ');
+    var self = this;
+    langs.forEach(function (code) {
+      var lang = L[code] || { label: code, signal: {}, verify: false };
+      var sigText = signal ? (lang.signal[signal] || signal) : '-';
+      if (code === 'hi') {
+        self.para('Hindi label draft (Devanagari) - VERIFY proof by a competent Hindi reviewer before print.', { bold: true, size: 8.6, color: C.red, lh: 4 });
+        var lines = [product, sigText + (signal ? ' (' + signal + ')' : ''), 'Pictograms: ' + ((M.pictos || []).join(', ') || 'none')];
+        hText.forEach(function (h) { lines.push(h); });
+        lines.push('P: ' + pText);
+        lines.push(String(self.fieldVal(1, 'supplier') || '').slice(0, 64));
+        lines.push(String(self.fieldVal(1, 'emergency') || '').slice(0, 64));
+        var img = self.hindiLabelImage(lines);
+        if (img) {
+          var w = self.CW - 16, h = w * 620 / 1100;
+          self.ensure(h + 6);
+          try { self.d.addImage(img, 'PNG', self.ML + 8, self.y, w, h); } catch (e) { img = null; }
+          if (img) { self.y += h + 4; return; }
+        }
+        self.para(latinLabelLines(product, sigText, signal, M, hText, pText, self), { size: 8.2, color: C.body, lh: 4 });
+        return;
+      }
+      self.para((lang.label || code) + (lang.verify ? ' - VERIFY translation proof' : ''), { bold: true, size: 8.6, color: C.navy, lh: 4 });
+      self.para(latinLabelLines(product, sigText, signal, M, hText, pText, self), { size: 8.2, color: C.body, lh: 4 });
+      self.y += 1.5;
+    });
+    function latinLabelLines(product, sigText, signal, M, hText, pText, doc) {
+      var lines = [
+        product,
+        'Signal word: ' + sigText + (signal ? ' (' + signal + ')' : ''),
+        'Pictograms: ' + ((M.pictos || []).join(', ') || 'none')
+      ];
+      hText.forEach(function (h) { lines.push(h); });
+      lines.push('P statements: ' + (pText || 'none'));
+      lines.push(String(doc.fieldVal(1, 'supplier') || ''));
+      lines.push(String(doc.fieldVal(1, 'emergency') || ''));
+      return lines.join('\n');
+    }
+  };
   function clip(s, n) {
     var v = String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
     return v.length > n ? v.slice(0, n - 1) + '…' : v;
@@ -753,6 +949,7 @@
           this.para('Inactive — trigger not met. ' + (f.reason || ''), { size: 6.7, color: C.grey, lh: 3.2 });
         } else {
           this.para('Value: ' + clip(typeof f.value === 'boolean' ? (f.value ? 'Yes' : 'No') : (f.value || '-'), 700), { size: 6.9, color: C.body, lh: 3.3 });
+          if (f.type === 'table' && f.table) this.renderTableField(f);
           this.para('Why: ' + (f.reason || '-'), { size: 6.7, color: C.grey, lh: 3.2 });
           this.para('Source: ' + (f.source || '-') + ' · derives: ' + ((f.derives || []).join('; ') || '-') + ' · feeds: ' + ((f.feeds || []).map(function (x) { return '§' + x; }).join(', ') || '-'), { size: 6.4, color: C.grey, lh: 3.1 });
         }
@@ -807,6 +1004,7 @@
 
     this.rule();
     this.para('Audit report generated by the dynamic mixture engine. The clean SDS is a separate document. Neither document replaces a laboratory determination, a DGSA, a poisons-centre opinion or the issuer’s legal responsibility.', { size: 7.1, color: C.grey });
+    this.addBookmarks(0);
     this.footer();
   };
 

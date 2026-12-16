@@ -813,6 +813,15 @@
     if (!f.active) {
       return '<div class="auto-value" style="opacity:.7">Inactive — the trigger for this field has not fired.</div>';
     }
+    if (f.type === 'table' && f.table) {
+      var t = f.table;
+      return '<div class="up-table-wrap"><table class="up-table"><thead><tr>' +
+        t.headers.map(function (h) { return '<th>' + esc(h) + '</th>'; }).join('') +
+        '</tr></thead><tbody>' + t.rows.map(function (r) {
+          return '<tr>' + r.map(function (c) { return '<td>' + esc(c).replace(/\n/g, '<br>') + '</td>'; }).join('') + '</tr>';
+        }).join('') + '</tbody></table>' +
+        (t.note ? '<p class="small muted up-table-note">' + esc(t.note) + '</p>' : '') + '</div>';
+    }
     if (f.locked || f.type === 'auto') {
       var locked = '<div class="auto-value locked"><span class="lock">AUTO</span>' + esc(f.value === '' ? '—' : f.value) + '</div>';
       if (f.bind === 'flash') locked += '<div class="field-tools"><button class="btn btn-sm" type="button" data-goto-flash="1">Set measured flash point</button><span class="hint">Opens the measured-data control.</span></div>';
@@ -2339,6 +2348,8 @@
     st.ambientMax = S.ambientMax;
     st.transportMode = S.transportMode;
     st.wasteRoute = S.wasteRoute;
+    st.siteStockTonnes = S.siteStockTonnes == null ? null : S.siteStockTonnes;
+    st.supplierImport = S.supplierImport ? clone(S.supplierImport) : null;
     st.dataConfidence = S.dataConfidence;
     st.su = S.su; st.proc = S.proc; st.pc = S.pc; st.erc = S.erc;
     st.custom = clone(S.custom || []);
@@ -2431,6 +2442,16 @@
          scenario only - a real product requires the responsible person to
          confirm the OELs against the national authority. */
       st.tierCConfirmed = { toluene: true };
+      /* Upgrade-layer demo seed: site inventory, revision control and an
+         as-of/next-review pair so the cockpit, MAH screen and §16 revision
+         table render immediately. All hypothetical (demo values). */
+      st.siteStockTonnes = 25;
+      st.revisionHistory = [
+        { rev: '2.0', date: '2026-12-16', author: 'Demo preparer, competent person (hypothetical)', change: 'Seeded SIAM reference diff added; HOWM waste tree and CMVR transport screening generated. Hypothetical demo values — replace before real use.' },
+        { rev: '1.0', date: '2026-01-15', author: 'Demo preparer, competent person (hypothetical)', change: 'Initial demo issue from the supplier SIAMTN-style composition.' }
+      ];
+      st.fields.revisionDate = '2026-12-16';
+      st.fields.nextReview = '2028-12-16';
     }
     st.flashFor = st.flash === '' ? '' : D.compSignature(st);
     S = st;
@@ -2823,10 +2844,25 @@
     renderMeasure();
     renderIdentity();
     renderExport();
+    if (D.upgrades && typeof D.upgrades.renderTools === 'function') {
+      try { D.upgrades.renderTools(S, M); } catch (e) { /* cockpit is additive; never break renderAll */ }
+    }
     renderTray();
     updateSpine();
     renderStepBar();
   }
+
+  /* Additive API for the upgrade layer (cockpit dialogs). Closures over the
+     live S/M bindings, so demo loads and resets are always current. */
+  window.SDSD_UI = {
+    getState: function () { return S; },
+    getModel: function () { return M; },
+    recompute: recompute,
+    render: renderAll,
+    toast: toast,
+    logAudit: logAudit,
+    save: saveState
+  };
 
   /* ---------------- events ---------------- */
   function bindStatic() {

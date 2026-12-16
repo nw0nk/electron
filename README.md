@@ -212,3 +212,37 @@ five-check panel, banner, useful blocked screen, reactive-group inspector and co
 - **Editing safety.** Undo (8-second toast) for component removal/clearing, a header autosave indicator
   (`Saved · HH:MM` / `Saving…`), and a confirmation before a percentage edit invalidates an entered
   measured flash point. `S.blendException` is legacy state only and is no longer surfaced in the UI.
+
+## 14-upgrade layer — compliance cockpit, structured tables, PDF front-matter
+
+An additive layer (`assets/js/sds-dynamic-upgrades.js`, loaded after the
+section builders) decorates every region/report path without touching any
+gate: all new fields are AUTO/table, so the invariants stay
+55/55 · 29/29 · 12/12 · validate 38 · rules 26 · groups 23 (plus
+`upgradesAcceptance` 14/14 in `node scripts/verify.js`).
+
+- **Compliance cockpit** (builder view): confidence score/grade, open-gap
+  count, MAH summary, and four tools — **Gap register**, **Import supplier
+  SDS**, **Label preview**, **MAH calculator**. Unverified values are never
+  invented: they print as `no data — VERIFY` with a verification route and
+  enter the §16 gap register.
+- **§15** gains a destination-market legal register (India: BIS IS 17889,
+  MSIHC 1989, Petroleum Rules/PESO, CMVR, HOWM, EPPR — never EU citations),
+  per-component regulatory flags, a site-inventory/MAH screen (Seveso P5c
+  q/Q for the EU; MSIHC Schedule 2/3 stays INDETERMINATE/GAP for India
+  until thresholds are verified via India Code/DGFASLI), and a supplier
+  diff (paste JSON or `key=value` lines; seeded SIAM 2017 reference when
+  nothing is imported). Classification imports are always **DO NOT ACCEPT**.
+- **§8** India-first OEL/DNEL/PNEC table · **§9** full 17-property mixture
+  table · **§11/§12** endpoint tables · **§13** HOWM/EWC/RCRA waste tree ·
+  **§14** all five transport modes (India road = CMVR, never ADR as
+  governing text) · **§16** revision history, sign-off, as-of/next-review
+  and the gap register.
+- **PDF (clean SDS)**: page-1 contents + emergency quick card + QR document
+  fingerprint, bookmarks for §§1–16, `/Lang` metadata, structured tables in
+  place, and a closing label-preview page (Hindi rendered to canvas with
+  the bundled Noto Sans Devanagari font, marked VERIFY). The audit PDF
+  gains the same tables and bookmarks.
+- The enamel demo now seeds site stock (25 t), revision history and
+  as-of/next-review dates, and still exports in a few clicks when India is
+  selected (hypothetical values — replace before real use).

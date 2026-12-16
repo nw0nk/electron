@@ -770,3 +770,32 @@ html[data-theme="dark"] .theme-toggle .icon-moon{display:none}
   .req-tray{top:auto;bottom:82px;max-height:44vh;width:min(340px,calc(100vw - 24px))}
   .tray-toggle{top:auto;bottom:82px}
 }
+
+/* ==========================================================================
+   14-upgrade layer: structured tables, compliance cockpit, label preview.
+   ========================================================================== */
+@font-face{
+  font-family:'Noto Sans Devanagari';
+  src:url('../fonts/NotoSansDevanagari-Regular.ttf') format('truetype');
+  font-weight:400;font-style:normal;font-display:swap;
+}
+.up-hi{font-family:'Noto Sans Devanagari','IBM Plex Sans',sans-serif}
+.up-table-wrap{overflow-x:auto;border:1px solid var(--border-subtle);border-radius:5px}
+table.up-table{width:100%;border-collapse:collapse;font-size:11px}
+.up-table th{background:var(--surface-sunken);color:var(--text-primary);font-weight:700;text-align:left;padding:6px 8px;border-bottom:1px solid var(--border-strong);white-space:nowrap}
+.up-table td{padding:5px 8px;border-bottom:1px solid var(--border-subtle);vertical-align:top;color:var(--text-primary)}
+.up-table tbody tr:nth-child(even) td{background:var(--surface-sunken)}
+.up-table-note{margin:6px 8px 8px}
+.up-cockpit-score{display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:13px}
+.up-scorebar{height:10px;border:1px solid var(--border-strong);border-radius:5px;background:var(--surface-sunken);overflow:hidden;margin-bottom:8px}
+.up-scorebar>div{height:100%;background:var(--accent,#175CD3)}
+.up-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.up-label-preview{border:2px solid var(--border-strong);border-radius:6px;padding:14px 16px;background:var(--surface);max-width:640px}
+.up-label-head{font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--text-secondary)}
+.up-label-name{font-size:18px;font-weight:700;margin:6px 0 2px}
+.up-label-signal{font-size:22px;font-weight:800;color:var(--bad);margin:4px 0}
+.up-label-pictos,.up-label-h,.up-label-p,.up-label-sup{font-size:12px;margin:5px 0;line-height:1.5}
+dialog.dlg-wide{width:min(920px,96vw)}
+#upSupplierDialog label,#upMahDialog label{display:flex;flex-direction:column;gap:4px;margin-top:8px;font-weight:600}
+#upSupplierDialog input,#upMahDialog input{border:1px solid var(--border-strong);border-radius:4px;padding:6px 8px;background:var(--surface);color:var(--text-primary);font:inherit}
+@media (max-width:680px){.up-table{font-size:10px}.up-label-signal{font-size:18px}}
