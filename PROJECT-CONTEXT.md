@@ -3,7 +3,8 @@
 > **Single source of truth for the project.**
 > Last updated: **2026-12-16**
 > Functional baseline: commit `a7298d9` — *Fix country protocols and SDS label inconsistencies*.
-> This document was added during the file-organization pass that moved code to `assets/`, docs to `docs/`, source PDFs to `reference/`, and legacy files to `archive/`.
+> Repository organization: commit `e26927e` — code under `assets/`, docs under `docs/`, evidence under `reference/`, legacy under `archive/`.
+> This document was added during that file-organization pass.
 
 ---
 
