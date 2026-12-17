@@ -282,14 +282,14 @@
       ['Boiling point / range', bp || NO_DATA, (supBp ? supBpSrc : (bp ? 'product data' : 'VERIFY'))],
       ['Flash point', supFlash || (M.physical && M.physical.flash != null ? fmt(M.physical.flash, 1) + ' °C' : NO_DATA), (supFlash ? supFlashSrc : (M.physical && M.physical.flash != null ? 'measured product data' : 'not applicable / not required'))],
       ['Flammability (solid/gas)', liquid ? 'not applicable to a liquid — see flash point' : NO_DATA, liquid ? 'not applicable' : 'VERIFY'],
-      ['Explosive properties', NO_DATA, 'VERIFY — test/supplier §9'],
+      ['Explosive properties', M.supplierExplosive || NO_DATA, M.supplierExplosive ? (M.supplierExplosiveSource || 'supplier §9') : 'VERIFY — test/supplier §9'],
       ['Auto-ignition temperature', supAi || F.autoIgnition || NO_DATA, (supAi ? supAiSrc : 'VERIFY')],
-      ['Decomposition temperature', NO_DATA, 'VERIFY'],
+      ['Decomposition temperature', M.supplierDecomposition || NO_DATA, M.supplierDecomposition ? (M.supplierDecompositionSource || 'supplier §9') : 'VERIFY'],
       ['pH', F.ph || (aqueous ? NO_DATA + ' (aqueous mixture)' : 'not applicable — non-aqueous mixture (state explicitly)'), 'VERIFY if aqueous'],
       ['Kinematic viscosity', supVisc || F.viscosity || NO_DATA, (supVisc ? supViscSrc : 'VERIFY')],
       ['Dynamic viscosity', supDyn || NO_DATA, (supDyn ? supDynSrc : 'VERIFY — supplier §9')],
       ['Vapour pressure', supVp || (vpVals.length ? 'pure-component vp seeded: ' + vpVals.join(' – ') + ' hPa; ' : '') + 'mixture vapour pressure ' + NO_DATA, (supVp ? supVpSrc : 'VERIFY — mixture vp is not averaged')],
-      ['Vapour density', NO_DATA, 'VERIFY'],
+      ['Vapour density', M.supplierVapourDensity || NO_DATA, M.supplierVapourDensity ? (M.supplierVapourDensitySource || 'supplier §9') : 'VERIFY'],
       ['Relative / bulk density', supDensity || F.density || (densVals.length ? 'pure-component density seeded: ' + densVals.join(' – ') + ' g/cm³; mixture density ' + NO_DATA : NO_DATA), (supDensity ? supDensitySrc : (F.density ? 'product data' : 'VERIFY — Gate D requires measured density'))],
       ['Solubility / miscibility (water)', misc.length ? misc.join('; ') + ' (per component, seeded)' : NO_DATA, 'component records'],
       ['Partition coefficient n-octanol/water (log Kow)', supLogPow || NO_DATA, supLogPow ? 'Tier A · supplier §12.3 (per component)' : 'VERIFY — supplier §9/§12'],
@@ -725,14 +725,19 @@
   function assess(M) {
     var S = M.S, F = S.fields || {};
     var gaps = [];
-    function gap(sec, title, route, status) { gaps.push({ id: '', sec: sec, title: title, route: route, status: status || 'VERIFY' }); }
+    function gap(sec, title, route, status, key) { gaps.push({ id: '', sec: sec, title: title, route: route, status: status || 'VERIFY', key: key || '' }); }
+    function isPlaceholderName(s) {
+      var t = String(s || '').trim();
+      return !t || /^competent person(\s*\(name\))?$/i.test(t) || /\b(demo|hypothetical|placeholder)\b/i.test(t);
+    }
     var missing = [];
     (M.sections || []).forEach(function (s) { (s.fields || []).forEach(function (f) { if (f.missing) missing.push('§' + s.no + ' ' + f.label); }); });
     var staleCount = 0;
     (M.sections || []).forEach(function (s) { staleCount += (s.fields || []).filter(function (f) { return f.stale; }).length; });
     if (missing.length) gap(0, missing.length + ' required field(s) empty: ' + missing.slice(0, 4).join('; ') + (missing.length > 4 ? '; …' : ''), 'Complete the named fields in the Sections view', 'GAP');
     var prep = F.preparer || '';
-    if (!prep || /competent person \(name\)|hypothetical|demo/i.test(prep)) gap(16, 'Sign-off is a placeholder ("' + (prep || 'not entered') + '") — no named competent person', 'Named competent person to prepare/approve and sign §16', 'GAP');
+    var signoffPlaceholder = isPlaceholderName(prep);
+    if (signoffPlaceholder) gap(16, 'Sign-off is a placeholder ("' + (prep || 'not entered') + '") — no named competent person', 'Named competent person (real name + role) to prepare/approve and sign §16; placeholder text cannot issue the document', 'FAIL', 'signoff');
     if (!F.nextReview) gap(16, 'Next review date not entered', 'Competent person to set the §16 review date (as-of control)', 'VERIFY');
     if (!(S.revisionHistory || []).length) gap(16, 'No structured revision history recorded', 'Record rev/date/author/change in §16 revision table', 'VERIFY');
     var tierCUnconf = (M.comps || []).filter(function (x) {
@@ -763,12 +768,15 @@
     if (M.region === 'india') gap(13, 'HOWM Schedule 1 waste category is a suggestion, not a determination', 'Generator determination with SPCB authorisation', 'VERIFY');
     var T = M.transport || {};
     if (T.pending) gap(14, 'Transport entry PENDING — measured mixture flash point missing', 'Enter measured flash point + method (§9) before any transport statement', 'GAP');
-    else if (T.needConfirm || T.paint) gap(14, 'Transport entry needs DGSA confirmation' + (T.paint ? ' (UN 1263 PAINT entry)' : ' (specific entry ≥90 % rule)') + ' and mode references (EmS/IATA/ADN not loaded)', 'DGSA / modal regulation current edition per mode in §14 table', 'VERIFY');
+    else if (T.needConfirm || T.paint) {
+      var supEmS = M.supplierTransport && M.supplierTransport.ems;
+      gap(14, 'Transport entry needs DGSA confirmation' + (T.paint ? ' (UN 1263 PAINT entry)' : ' (specific entry ≥90 % rule)') + (supEmS ? ' — EmS/SP/tunnel/LQ from supplier §14 printed; IATA packing instruction not loaded' : ' and mode references (EmS/IATA/ADN not loaded)'), 'DGSA / modal regulation current edition per mode in §14 table', 'VERIFY');
+    }
     if (['india', 'fr', 'de', 'es', 'ca'].indexOf(M.region) >= 0) {
       gap(2, 'Local-language label proof unverified (' + requiredLangs(M.region).join(', ') + ')', 'Competent translation proof of the §2 label (Hindi: Devanagari reviewer)', 'VERIFY');
     }
     if (staleCount) gap(16, staleCount + ' stale confirmation(s) after upstream changes', 'Re-review amber CONFIRM fields in the Sections view', 'VERIFY');
-    if (M.validity && M.validity.verdict !== 'viable') gap(16, 'Validity gate is ' + (M.validity.label || M.validity.verdict) + ' — authoring/export ' + (D.validityExportAllowed && D.validityExportAllowed(M).allowed ? 'allowed' : 'BLOCKED') + '. Confidence is capped accordingly.', 'Resolve the blocking gate findings; UNDETERMINED always hard-blocks', 'GAP');
+    if (M.validity && M.validity.verdict !== 'viable') gap(16, 'Validity gate is ' + (M.validity.label || M.validity.verdict) + ' — authoring/export ' + (D.validityExportAllowed && D.validityExportAllowed(M).allowed ? 'allowed' : 'BLOCKED') + '.', 'Resolve the blocking gate findings; UNDETERMINED always hard-blocks', 'VERIFY');
     /* ---------- ACC gaps (Accuracy Patch A2) ---------- */
     /* ACC-JURIS: foreign-jurisdiction datum in governing column (TRGS on India SDS) */
     if (M.region === 'india') {
@@ -800,30 +808,82 @@
     var coalTarNoIarc = (M.comps || []).some(function (x) {
       return x.c.id === 'distillate_phenols' && !x.c.iarc;
     });
-    if (coalTarNoIarc) gap(16, 'Coal-tar distillate phenols — IARC evaluation required', 'Coal-tar-derived streams require IARC check (coal tars/pitches are Group 1). Print "evaluation required — VERIFY", not blank.', 'FAIL');
+    if (coalTarNoIarc) gap(16, 'Coal-tar distillate phenols — IARC evaluation required', 'Coal-tar-derived streams require IARC check (coal tars/pitches are Group 1). Print "evaluation required — VERIFY", not blank. FAIL until resolved or acknowledged by a named competent person with recorded rationale.', 'FAIL', 'coal-tar-iarc');
 
-    /* ACC gaps (A2): jurisdiction, VOC, CMR, IARC accuracy checks inserted above */
-    var score = 100;
-    score -= Math.min(30, tierCUnconf.length * 12);
-    score -= Math.min(25, missing.length * 8);
-    score -= Math.min(15, staleCount * 4);
-    score -= Math.min(10, oelVerify.length * 2);
-    score -= (dnelMissing.length || pnecMissing.length) ? (['fr', 'de', 'es'].indexOf(M.region) >= 0 ? 5 : 3) : 0; /* DNEL/PNEC — no deduction when supplier values ingested */
-    score -= Math.min(8, ndProps.length);
-    score -= Math.min(6, ecNo.length * 2);
-    if (!imp || (impYear && Number(impYear) < 2022)) score -= (D.SUPPLIER && D.SUPPLIER.ingested) ? 5 : 10;
-    if (M.region === 'india') score -= 5;
-    if (!prep || /competent person \(name\)|hypothetical|demo/i.test(prep)) score -= 8;
-    if (requiredLangs(M.region).length > 1 || ['fr', 'de', 'es', 'ca'].indexOf(M.region) >= 0) score -= 3;
-    if (M.validity && M.validity.verdict !== 'viable') score = Math.min(score, 49);
+    /* ---------- A3: acknowledgements downgrade FAIL gaps ----------
+       A FAIL gap blocks export (rule A3-01 in the validation wrapper) unless
+       a named competent person records an acknowledgement: real name (not a
+       placeholder token), a date, and a rationale of at least 40 characters. */
+    function ackFor(key) {
+      var acks = S.gapAcknowledgements || {};
+      var a = acks[key];
+      if (!a) return null;
+      var byOk = a.by && !isPlaceholderName(a.by);
+      var ratOk = String(a.rationale || '').trim().length >= 40;
+      var dateOk = !!String(a.date || '').trim();
+      return (byOk && ratOk && dateOk) ? a : null;
+    }
+    gaps.forEach(function (g) {
+      if (g.status === 'FAIL' && g.key) {
+        var ack = ackFor(g.key);
+        if (ack) {
+          g.status = 'VERIFY';
+          g.acknowledged = true;
+          g.title = 'ACKNOWLEDGED — ' + g.title;
+          g.route += ' Acknowledged by ' + ack.by + ' on ' + ack.date + ': ' + ack.rationale;
+        }
+      }
+    });
+
+    /* ---------- A3 rescoring with printed breakdown ----------
+       Ingestion is rewarded (data completeness), FAIL gaps cap the grade at
+       D, and a placeholder sign-off means the document cannot be issued at
+       any score (issued=false) even when a draft PDF is generated. */
+    var byStatus = { GAP: 0, VERIFY: 0, STALE: 0, FAIL: 0 };
+    gaps.forEach(function (g) { byStatus[g.status] = (byStatus[g.status] || 0) + 1; });
+    var verdictKey = M.validity ? M.validity.verdict : 'undetermined';
+    var verdictPenalty = verdictKey === 'viable' ? 0 : verdictKey === 'conditional' ? 3 : 20;
+    var ded = {
+      gaps: (byStatus.GAP || 0) * 3 + (byStatus.VERIFY || 0) * 1 + (byStatus.STALE || 0) * 3 + (byStatus.FAIL || 0) * 12,
+      missingFields: Math.min(20, missing.length * 4),
+      tierC: Math.min(18, tierCUnconf.length * 6),
+      staleConfirmations: Math.min(10, staleCount * 2),
+      placeholderSignoff: signoffPlaceholder ? 8 : 0,
+      verdict: verdictPenalty
+    };
+    var dedTotal = ded.gaps + ded.missingFields + ded.tierC + ded.staleConfirmations + ded.placeholderSignoff + ded.verdict;
+    var ingestedDomains = 0;
+    if (ing) {
+      var physAny = ing.physical && (ing.physical.flashPoint != null || ing.physical.density != null);
+      var ecoAny = ing.ecotox && Object.keys(ing.ecotox.byCas || {}).length;
+      var dnelAny = ing.dnelPnec && Object.keys(ing.dnelPnec.byCas || {}).length;
+      ingestedDomains = (physAny ? 1 : 0) + (ecoAny ? 1 : 0) + (dnelAny ? 1 : 0);
+    }
+    var ingestionBonus = ingestedDomains >= 3 ? 5 : 0;
+    var caps = [];
+    var score = 100 - dedTotal + ingestionBonus;
+    if ((byStatus.FAIL || 0) > 0) { score = Math.min(score, 49); caps.push('FAIL gap present — grade capped at D'); }
     score = Math.max(5, Math.min(95, Math.round(score)));
     var grade = score >= 85 ? 'A' : score >= 70 ? 'B' : score >= 50 ? 'C' : 'D';
+    var blockingGaps = (byStatus.GAP || 0) + (byStatus.FAIL || 0);
+    var breakdown = {
+      deductions: ded, deductionTotal: dedTotal, ingestionBonus: ingestionBonus,
+      ingestedDomains: ingestedDomains, caps: caps,
+      issued: !signoffPlaceholder,
+      byStatus: byStatus, blockingGaps: blockingGaps,
+      text: 'Score breakdown: 100 − gaps ' + ded.gaps + ' (GAP×3 + VERIFY×1 + STALE×3 + FAIL×12) − missing ' + ded.missingFields +
+        ' − TierC ' + ded.tierC + ' − stale ' + ded.staleConfirmations + ' − sign-off ' + ded.placeholderSignoff +
+        ' − verdict ' + ded.verdict + (ingestionBonus ? ' + ingestion ' + ingestionBonus : '') +
+        (caps.length ? ' · CAP: ' + caps.join('; ') : '') + ' = ' + score + '/100 (grade ' + grade + ')' +
+        (signoffPlaceholder ? ' · NOT ISSUABLE: placeholder sign-off' : ' · issuable subject to named sign-off in §16') + '.'
+    };
     gaps.forEach(function (g, i) { g.id = 'GAP-' + ('0' + (i + 1)).slice(-2); });
     return {
-      score: score, grade: grade, gaps: gaps,
+      score: score, grade: grade, gaps: gaps, breakdown: breakdown,
+      blockingGaps: blockingGaps, issued: !signoffPlaceholder,
       tierCounts: M.tierCounts || { A: 0, B: 0, C: 0 },
       missing: missing.length, stale: staleCount,
-      summary: 'Confidence ' + score + '/100 (grade ' + grade + ') · ' + gaps.length + ' open gap(s) · tiers A' + ((M.tierCounts || {}).A || 0) + '/B' + ((M.tierCounts || {}).B || 0) + '/C' + ((M.tierCounts || {}).C || 0) + '.'
+      summary: 'Confidence ' + score + '/100 (grade ' + grade + ') · ' + blockingGaps + ' blocking gap(s) (GAP/FAIL), ' + gaps.length + ' findings total · tiers A' + ((M.tierCounts || {}).A || 0) + '/B' + ((M.tierCounts || {}).B || 0) + '/C' + ((M.tierCounts || {}).C || 0) + '.'
     };
   }
   function gapRows(assessment) {
@@ -834,9 +894,10 @@
 
   /* ---------- assemble everything for a model ---------- */
   function computeAll(M) {
-    if (M.upgrades && M.upgrades._for === (M.compSignature || '') + '|' + M.region) return M.upgrades;
+    var cacheKey = (M.compSignature || '') + '|' + M.region + '|' + JSON.stringify((M.S && M.S.gapAcknowledgements) || {}) + '|' + ((D.SUPPLIER && D.SUPPLIER.ingested && D.SUPPLIER.ingested.meta && D.SUPPLIER.ingested.meta.vintage) || 'none');
+    if (M.upgrades && M.upgrades._for === cacheKey) return M.upgrades;
     var up = {
-      _for: (M.compSignature || '') + '|' + M.region,
+      _for: cacheKey,
       legal: legalRegister(M.region),
       exposure: exposureTable(M),
       flags: regulatoryFlags(M),
@@ -958,7 +1019,7 @@
       reason: 'Every VERIFY/GAP/STALE item in the document, collected once with its verification route. Close a gap by supplying the named evidence — the score recomputes from the same evidence, never from an acknowledgement alone.',
       source: 'Upgrade assessment engine', derives: ['§2–§15 evidence'], feeds: ['16']
     }, ['Gap', '§', 'Finding', 'Verification route', 'Status'], up.gaps, [14, 10, 68, 56, 32],
-      'Confidence score: ' + up.assessment.score + '/100 (grade ' + up.assessment.grade + '). ' + up.assessment.summary));
+      'Confidence score: ' + up.assessment.score + '/100 (grade ' + up.assessment.grade + '). ' + up.assessment.summary + ' ' + (up.assessment.breakdown ? up.assessment.breakdown.text : '')));
     /* recompute per-section counts/status after decoration (same rules as buildSections) */
     secs.forEach(function (s) {
       var c = { AUTO: 0, CONFIRM: 0, REQUIRED: 0, CONDITIONAL: 0, OPTIONAL: 0 };
@@ -987,6 +1048,280 @@
     };
   }
 
+  /* ---------- A3 contradiction / self-claim / token rules ---------- */
+  function a3Val(M, no, id) {
+    var s = (M.sections || []).filter(function (x) { return x.no === no; })[0];
+    if (!s) return '';
+    var f = (s.fields || []).filter(function (x) { return x.id === id; })[0];
+    return f ? String(f.value == null ? '' : f.value) : '';
+  }
+  function a3SecText(M, no) {
+    var s = (M.sections || []).filter(function (x) { return x.no === no; })[0];
+    if (!s) return '';
+    return (s.fields || []).map(function (f) {
+      return String(f.value == null ? '' : f.value) + ' ' + (f.table ? JSON.stringify(f.table.rows || []) : '');
+    }).join('\n');
+  }
+  function a3Placeholder(s) {
+    var t = String(s || '').trim();
+    return !t || /^competent person(\s*\(name\))?$/i.test(t) || /\b(demo|hypothetical|placeholder)\b/i.test(t);
+  }
+  function controlledOk(text) {
+    var t = String(text || '').trim();
+    if (t.length < 40) return false;
+    if (/^(shelf|rack|cupboard|store|warehouse|room|cabinet|ok|done|n\/a|yes|-)$/i.test(t)) return false;
+    var mech = /(chilled|refrigerat|air-conditioned|temperature-controlled|heated|cooling|thermostat|climate|hvac)/i.test(t);
+    var band = /\d+\s*(°\s*)?c\b|setpoint|between\s+\d+|band/i.test(t);
+    return mech && band;
+  }
+  function a3Rules(M) {
+    var out = [];
+    function fail(id, title, sec, evidence, remedy) {
+      out.push({ id: id, title: title, status: 'fail', section: sec, evidence: evidence, remedy: remedy });
+    }
+    var S = M.S || {};
+
+    /* A3-01: any FAIL-status gap blocks export (acknowledged FAILs are downgraded in assess) */
+    var assessment = M.upgrades && M.upgrades.assessment;
+    var failGaps = assessment ? (assessment.gaps || []).filter(function (g) { return g.status === 'FAIL'; }) : [];
+    if (failGaps.length) {
+      fail('A3-01', 'FAIL-status gap present — export blocked until resolved or acknowledged by a named competent person', 16,
+        failGaps.map(function (g) { return g.id + ' §' + g.sec + ' ' + g.title; }).join(' ;; '),
+        'Resolve each FAIL gap, or record a named-person acknowledgement (real name, date, rationale ≥40 chars) in gapAcknowledgements.');
+    }
+
+    /* TOKEN-01: gate-clearing free text must pass the substance test */
+    var caField = ((M.sections || []).filter(function (s) { return s.no === 7; })[0] || {}).fields;
+    var ca = ((caField || []).filter(function (f) { return f.id === 'controlledArrangement'; })[0] || {});
+    if (ca.active && ca.state === 'REQUIRED' && !controlledOk(ca.value)) {
+      fail('TOKEN-01', 'Controlled storage arrangement fails the substance test', 7,
+        'Controlled arrangement text: "' + String(ca.value || '(empty)').slice(0, 100) + '" — must be ≥40 chars, name a temperature mechanism and a setpoint/band.',
+        'State e.g. “temperature-controlled cabinet set to 20 ± 3 °C” or “air-conditioned store held at 15–25 °C with monitored alarm”.');
+    }
+    var wasteVal = a3Val(M, 13, 'wasteCode');
+    if (wasteVal && !/(HOWM|EWC|RCRA|Schedule|\d{2}\s?\d{2})/i.test(wasteVal)) {
+      fail('TOKEN-01', 'Waste code fails the substance test', 13,
+        'Waste code text: "' + wasteVal.slice(0, 100) + '" — no recognised code system named.',
+        'Record the regional system and category (e.g. HOWM 2016 Schedule 1 category, EWC code, RCRA characteristic).');
+    }
+
+    /* X-01: glove material in §8.2 flagged unsuitable in §8.4/§6 */
+    var gb = a3Val(M, 8, 'gloveBreakthrough');
+    var ppeTextAll = a3SecText(M, 8) + '\n' + a3SecText(M, 6);
+    ['nitrile', 'butyl', 'pva', 'latex', 'neoprene', 'viton'].forEach(function (mat) {
+      if (new RegExp('\\b' + mat + '\\b', 'i').test(gb) && new RegExp('(degrades|destroys|avoid|unsuitable)[^.;]*\\b' + mat + '\\b', 'i').test(ppeTextAll)) {
+        fail('X-01', 'Glove material contradiction between §8.2 and §8.4/§6', 8,
+          '§8.2 names "' + mat + '" ("' + gb.slice(0, 120) + '") but §8.4/§6 flags it unsuitable ("' + (ppeTextAll.match(new RegExp('[^.;]*\\b' + mat + '\\b', 'i')) || [''])[0].slice(0, 160) + '").',
+          'Remove the unsuitable material from §8.2 or correct §8.4; never print both.');
+      }
+    });
+
+    /* X-02: §5.1 permits a medium §10.5/component forbids (water for water-reactive) */
+    var media = a3Val(M, 5, 'media');
+    var mediaClean = media.replace(/do not use[^.;]*/gi, '').replace(/water spray may be used only to cool[^.;]*/gi, '');
+    if (M.flags && M.flags.waterReactive && /\bwater\b/i.test(mediaClean) && /extinguish/i.test(mediaClean + ' ' + media)) {
+      fail('X-02', 'Fire media contradiction (§5.1 vs §10.5/component record)', 5,
+        '§5 media: "' + media.slice(0, 160) + '" permits water while a component is water-reactive (§10.5).',
+        'Remove water from extinguishing media; state “water — do not use”.');
+    }
+
+    /* X-03: hazard asserted in §4/§11/§16 absent from §2 */
+    var known = {};
+    (M.hCodes || []).forEach(function (c) { known[String(c).toUpperCase()] = 1; });
+    (M.euh || []).forEach(function (c) { known[String(c).toUpperCase()] = 1; });
+    [4, 11, 16].forEach(function (no) {
+      var hits = a3SecText(M, no).match(/\b(?:EUH|H)\d{3}[a-z]?\b/gi) || [];
+      hits.forEach(function (code) {
+        var up = code.toUpperCase();
+        if (!known[up]) {
+          known[up] = 1;
+          fail('X-03', 'Hazard code asserted outside §2', no,
+            '§' + no + ' asserts ' + up + ' which is absent from §2 classification (' + (M.hCodes || []).join(', ') + ').',
+            'Add the hazard to §2 via classification, or remove the assertion from §' + no + '.');
+        }
+      });
+    });
+
+    /* X-04: §2.3 vs §12.5 PBT statements must both exist and agree */
+    var sec2Has23 = /2\.3|Other hazards/i.test(a3Val(M, 2, 'classification'));
+    var pbtVal = a3Val(M, 12, 'pbt');
+    if (!sec2Has23 || !pbtVal) {
+      fail('X-04', 'PBT/vPvB statement missing on one side (§2.3 vs §12.5)', 12,
+        '§2.3 present: ' + sec2Has23 + ' · §12.5 present: ' + !!pbtVal + '. Both must state the same conclusion (or “no data” in both).',
+        'Print aligned PBT/vPvB statements in §2.3 and §12.5.');
+    } else if (/not (a )?PBT|not PBT\/vPvB/i.test(a3Val(M, 2, 'classification')) && /no data|no verified/i.test(pbtVal)) {
+      fail('X-04', '§2.3 PBT negative contradicts §12.5 “no data”', 12,
+        '§2.3 asserts a negative PBT conclusion while §12.5 states no verified conclusion.',
+        'Align both to “no data” until assessed, or print the assessed conclusion in both.');
+    }
+
+    /* X-05: §10.3 populated, §10.5 empty, or Gate A pair missing from §10.5 */
+    var t103 = a3Val(M, 10, 'incompatText'), t105 = a3Val(M, 10, 'incompatMirror');
+    if (t103.trim() && !t105.trim()) {
+      fail('X-05', '§10.3 populated while §10.5 is empty', 10, '§10.3: "' + t103.slice(0, 120) + '" · §10.5 is empty.', 'Mirror the §10.3 findings into §10.5 materials to avoid.');
+    }
+    if (M.incompat && M.incompat.pairs && M.incompat.pairs.length) {
+      var missingPairs = M.incompat.pairs.filter(function (p) { return t105.indexOf(p.a) < 0 || t105.indexOf(p.b) < 0; });
+      if (missingPairs.length) {
+        fail('X-05', 'Gate A pair(s) missing from §10.5', 10,
+          'Missing in §10.5: ' + missingPairs.map(function (p) { return p.a + ' + ' + p.b; }).join('; ') + '.',
+          'Copy every Gate A finding into §10.5.');
+      }
+    }
+
+    /* X-06: storage band conflicts with component limits */
+    if (M.storage && !M.storage.conflict && M.storage.lo != null && M.storage.hi != null) {
+      var badBand = (M.comps || []).filter(function (x) {
+        return (x.c.storeMin != null && M.storage.lo < x.c.storeMin) || (x.c.storeMax != null && M.storage.hi > x.c.storeMax);
+      });
+      if (badBand.length) {
+        fail('X-06', '§7 storage band conflicts with component limits', 7,
+          'Derived band ' + M.storage.lo + '–' + M.storage.hi + ' °C vs ' + badBand.map(function (x) { return x.c.name + ' (' + x.c.storeMin + '–' + x.c.storeMax + ')'; }).join('; ') + '.',
+          'Recompute the band as the intersection of component limits or segregate.');
+      }
+    }
+
+    /* X-07: packing group vs flash point / flammable category */
+    var flam = (M.hazards || []).filter(function (h) { return String(h.key).indexOf('flamLi') === 0 || String(h.key).indexOf('flam') === 0; })[0];
+    var pg = M.transport && M.transport.un && M.transport.un.pg;
+    if (flam && pg && M.transport.un.no) {
+      var expectPg = (flam.key === 'flam1' || flam.key === 'flam2') ? 'II' : 'III';
+      if (pg !== expectPg) {
+        fail('X-07', 'Packing group inconsistent with flammable category', 14,
+          flam.label + ' (' + (flam.h || []).join('+') + ') requires PG ' + expectPg + ' but §14 declares PG ' + pg + '.',
+          'Correct the packing group from the §9 flash point and §2 category.');
+      }
+    }
+
+    /* X-08: ecotox endpoint inside §12.2 persistence table */
+    var persField = ((M.sections || []).filter(function (s) { return s.no === 12; })[0] || {}).fields;
+    var pers = ((persField || []).filter(function (f) { return f.id === 'persistence'; })[0] || {});
+    if (pers.table && pers.table.rows && pers.table.rows.some(function (r) { return /LC50|EC50/i.test(r.join(' ')); })) {
+      fail('X-08', 'Ecotoxicity endpoint printed inside §12.2', 12,
+        '§12.2 persistence table contains LC50/EC50 endpoints; ecotoxicity belongs in §12.1.',
+        'Move the endpoint rows to §12.1.');
+    }
+
+    /* X-09: acute value inside a category band, unclassified, no WoE */
+    var inBand = (M.acute && M.acute.routes || []).some(function (r) {
+      var def = D.ROUTES && D.ROUTES[r.route];
+      var ceiling = def ? def.thr[def.thr.length - 1] : 2000;
+      return !r.cat && r.ate != null && r.ate <= ceiling;
+    });
+    if (inBand && !a3Val(M, 11, 'woe').trim()) {
+      fail('X-09', 'Acute value inside a category band while unclassified, without weight-of-evidence', 11,
+        'A calculated ATE sits inside a category band (§11.1) but §2 is not classified and no §11 WoE justification is recorded.',
+        'Record the weight-of-evidence justification in §11 or classify at the calculated category.');
+    }
+
+    /* CLAIM-01: “printed verbatim” requires populated supplier ranges */
+    var compField = ((M.sections || []).filter(function (s) { return s.no === 3; })[0] || {}).fields;
+    var compT = ((compField || []).filter(function (f) { return f.id === 'compositionTable'; })[0] || {});
+    if (compT.table && /verbatim/i.test((compT.table.note || '') + ' ' + (compT.value || ''))) {
+      var rangeIdx = (compT.table.headers || []).findIndex(function (h) { return /supplier range/i.test(h); });
+      var emptyRanges = rangeIdx >= 0 && (compT.table.rows || []).some(function (r) { return !r[rangeIdx] || r[rangeIdx] === '—'; });
+      if (emptyRanges) {
+        fail('CLAIM-01', 'False self-claim: “printed verbatim” with empty supplier-range column', 3,
+          '§3.2 claims verbatim supplier ranges but the Supplier range column contains “—” for at least one component.',
+          'Ingest the supplier §3.2 ranges or remove the verbatim claim.');
+      }
+    }
+
+    /* CLAIM-02: “worst-case range arithmetic is in §16” requires the range table */
+    var note3 = compT.table ? (compT.table.note || '') : '';
+    if (/worst-case range arithmetic is in/i.test(note3)) {
+      var hasRange = (M.sections || []).some(function (s) { return (s.fields || []).some(function (f) { return f.id === 'upRangeClassification'; }); });
+      if (!hasRange) {
+        fail('CLAIM-02', 'False self-claim: worst-case range arithmetic promised in §16 but absent', 3,
+          '§3 note promises worst-case range arithmetic in §16; no range-classification table is present.',
+          'Add the supplier upper-bound sums to §16 or remove the claim.');
+      }
+    }
+
+    /* CLAIM-03: “measured” flash without measured-in-house origin */
+    var fpField = ((M.sections || []).filter(function (s) { return s.no === 9; })[0] || {}).fields;
+    var fp = ((fpField || []).filter(function (f) { return f.id === 'flashPoint'; })[0] || {});
+    if (fp.label && /^measured/i.test(fp.label) && M.supplierFlash && S.flashOrigin !== 'measured-in-house') {
+      fail('CLAIM-03', 'False self-claim: flash point labelled measured without in-house measurement', 9,
+        '§9 label "' + fp.label + '" but origin is supplier-declared (SIAM §9) with flashOrigin=' + (S.flashOrigin || 'absent') + '.',
+        'Relabel supplier-declared, or record flashOrigin="measured-in-house" with method and laboratory.');
+    }
+
+    /* CLAIM-04: “24 h” asserted without source/user confirmation */
+    var emVal = a3Val(M, 1, 'emergency');
+    /* Scope: a supplier telephone number asserted as 24 h without a source
+       statement. Short public-service numbers (112/999) with a 24 h note are
+       regional-overlay facts, not supplier claims. */
+    if (/24\s*h/i.test(emVal) && /\+?\d[\d\s]{6,}\d/.test(emVal) && !/(UNVERIFIED|not stated|unconfirmed|24-hour service|24 h service)/i.test(emVal)) {
+      fail('CLAIM-04', '“24 h” supplier emergency claim without source statement (SIAM §1.4 states no 24 h coverage)', 1,
+        '§1 emergency value asserts 24 h coverage for a supplier number: "' + emVal.slice(0, 160) + '". The supplier source states no hours.',
+        'Print “hours not stated; 24 h coverage UNVERIFIED” unless the supplier or user confirms 24 h cover.');
+    }
+
+    /* CLAIM-05: “no data” for a value present in an ingested supplier source (targeted: DNEL/PNEC cells) */
+    var oelF = ((M.sections || []).filter(function (s) { return s.no === 8; })[0] || {}).fields;
+    var oelT = ((oelF || []).filter(function (f) { return f.id === 'oelTable'; })[0] || {});
+    if (oelT.table && oelT.table.rows) {
+      var falseNoData = [];
+      (M.comps || []).forEach(function (x, idx) {
+        var row = oelT.table.rows[idx];
+        if (!row) return;
+        if (x.supplierDnel && x.supplierDnel.length && /no data/i.test(String(row[4] || ''))) falseNoData.push(x.c.name + ' DNEL');
+        if (x.supplierPnec && x.supplierPnec.length && /no data/i.test(String(row[5] || ''))) falseNoData.push(x.c.name + ' PNEC');
+      });
+      if (falseNoData.length) {
+        fail('CLAIM-05', 'False “no data” for ingested supplier values', 8,
+          '§8.1 prints “no data” for ' + falseNoData.join(', ') + ' although supplier §8.1 values are ingested.',
+          'Print the ingested DNEL/PNEC values with Tier A provenance.');
+      }
+    }
+
+    /* CLAIM-06: “hypothetical demo” on a supplier-backed value */
+    var physUp = (D.upgrades && typeof D.upgrades.physicalTable === 'function') ? D.upgrades.physicalTable(M) : null;
+    if (physUp) {
+      var hypoRows = physUp.rows.filter(function (r) { return /hypothetical|demo/i.test(String(r[1] || '')); });
+      if (hypoRows.length) {
+        fail('CLAIM-06', 'Supplier-backed §9 value labelled hypothetical/demo', 9,
+          'Rows: ' + hypoRows.map(function (r) { return r[0]; }).join(', ') + ' carry hypothetical/demo wording although Tier A supplier values exist.',
+          'Relabel with Tier A supplier provenance (SIAM §9 · rev 16/02/2017).');
+      }
+    }
+
+    /* CLAIM-07: §9 no-data count must match the rendered table */
+    if (physUp) {
+      var m7 = String(physUp.note || '').match(/(\d+) properties have no measured/);
+      var actualNoData = physUp.rows.filter(function (r) { return /no data/i.test(String(r[1] || '')); }).length;
+      if (m7 && Number(m7[1]) !== actualNoData) {
+        fail('CLAIM-07', '§9 no-data count does not match the table', 9,
+          'Note claims ' + m7[1] + ' no-data properties; the table contains ' + actualNoData + '.',
+          'Recompute the note from the rendered rows.');
+      }
+    }
+
+    /* RENDER-03: mojibake glyphs anywhere in field values */
+    var mojibake = [];
+    (M.sections || []).forEach(function (s) {
+      (s.fields || []).forEach(function (f) {
+        var v = typeof f.value === 'string' ? f.value : '';
+        if (/\?\?\?|�/.test(v)) mojibake.push('§' + s.no + ' ' + f.id);
+      });
+    });
+    if (mojibake.length) {
+      fail('RENDER-03', 'Mojibake glyphs in rendered fields', 2,
+        'Fields containing ????/U+FFFD: ' + mojibake.slice(0, 6).join(', ') + '.',
+        'Fix font/encoding (Devanagari via canvas label page); classify as RENDER-FAILED, not translation-unverified.');
+    }
+
+    /* RENDER-04: every schema subsection present (§2.3 other hazards) */
+    if (!sec2Has23) {
+      fail('RENDER-04', 'Schema subsection missing: §2.3 other hazards', 2,
+        'The §2 classification block contains no §2.3 other-hazards statement although the schema layout includes it.',
+        'Print §2.3 even when the value is “no data”.');
+    }
+
+    return out;
+  }
+
   /* ---------- ACC validation rules (Accuracy Patch A2) ---------- */
   /* Wrap D.validate() to append ACC rules. A 'fail' status blocks export,
      matching the DYN rule behaviour. Never makes a verdict greener. */
@@ -995,11 +1330,14 @@
     D.validate = function (M) {
       var out = _origValidate(M);
       var acc = D.SUPPLIER ? D.SUPPLIER.validationRules(M) : [];
-      /* Append ACC rules to the rules array so they appear in validation */
-      if (acc && acc.length) {
-        out.rules = out.rules.concat(acc);
-        out.fails += acc.filter(function (r) { return r.status === 'fail'; }).length;
-        out.blocking += acc.filter(function (r) { return r.status === 'fail'; }).length;
+      var extra = [];
+      try { extra = a3Rules(M) || []; } catch (e) { extra = []; }
+      var all = (acc || []).concat(extra);
+      /* Append ACC/A3 failing rules so they appear in validation and block export */
+      if (all.length) {
+        out.rules = out.rules.concat(all);
+        out.fails += all.filter(function (r) { return r.status === 'fail'; }).length;
+        out.blocking += all.filter(function (r) { return r.status === 'fail'; }).length;
         out.exportable = out.fails === 0 && out.missing === 0 && out.unacked === 0;
       }
       return out;
@@ -1215,6 +1553,70 @@
       var ecGap = (accUp.assessment.gaps.filter(function (g) { return /Ecotox endpoints missing/.test(g.title); })[0] || {}).title || '';
       var accA18 = /C\.I\. Acid Brown 355/.test(dnelGap) && !/1-Butanol/.test(dnelGap) && /Distillate phenols/.test(ecGap) && !/1-Butanol/.test(ecGap);
       push('acc-a18', 'False DNEL/ecotox gaps removed after ingestion (only genuine gaps remain)', accA18, 'DNEL gap: ' + dnelGap + ' · EC gap: ' + ecGap);
+
+      /* ---------- A3 acceptance tests (append-only ids) ---------- */
+      function a3State(extraFields) {
+        var st = stateFor(accSt.components, { region: 'india', flash: 22, balance: 'organic',
+          fields: Object.assign({
+            density: '0.991 g/cm3 at 20 C — Tier A · SIAM SDS v3 §9',
+            boilingBehaviour: 'Initial boiling point 141 C — Tier A · SIAM SDS v3 §9',
+            appearance: 'Beige liquid; characteristic odour — Tier A · SIAM SDS v3 §9',
+            media: 'ABC powder, foam or CO2. Do not use tap water as extinguishing agent.',
+            wasteCode: 'HOWM Rules 2016 Schedule 1 — spent solvent (verify with SPCB). EWC 08 01 11* cross-reference.',
+            specificUses: 'Professional and industrial coating application.',
+            incompatText: 'No hazardous reactions expected under normal handling.',
+            incompatMirror: 'Water; strong acids; strong bases; combustible materials.',
+            supplier: 'Electron, Mumbai, India. Manufacturer: SIAM, Logrono, Spain.',
+            emergency: 'AIIMS +91 11 2658 9391 (verify). Supplier +351 808 250 143 — hours not stated; 24 h UNVERIFIED.',
+            gloveBreakthrough: 'Glove resistance cannot be calculated in advance for this mixture; check prior to application (SIAM §8.2).',
+            revisionDate: '2026-12-16', nextReview: '2028-12-16',
+            preparer: 'Electron Regulatory Affairs Manager'
+          }, extraFields || {}) });
+        st.tierCConfirmed = { toluene: true };
+        st.compOverrides = { distillate_phenols: { storeMin: 5, storeMax: 30, densityNum: 1.05, vp: 0.01 } };
+        st.revisionHistory = [{ rev: '2.0', date: '2026-12-16', author: 'Electron Regulatory Affairs Manager', change: 'A3 test fixture.' }];
+        return st;
+      }
+      /* A3-01: FAIL gap blocks export unless acknowledged by a named person */
+      var noAckM = modelOf(a3State());
+      var noAckV = D.validate(noAckM);
+      var coalGap = (computeAll(noAckM).assessment.gaps || []).filter(function (g) { return g.key === 'coal-tar-iarc'; })[0] || {};
+      var a301Blocked = noAckV.rules.some(function (r) { return r.id === 'A3-01' && r.status === 'fail'; }) && coalGap.status === 'FAIL';
+      push('a3-01-blocks', 'A3-01: unacknowledged FAIL gap (coal-tar IARC) blocks export', a301Blocked, 'gap status ' + coalGap.status + ' · rules ' + noAckV.rules.length + ' · exportable ' + noAckV.exportable);
+      var ackSt = a3State();
+      ackSt.gapAcknowledgements = { 'coal-tar-iarc': { by: 'Electron Regulatory Affairs Manager', date: '2026-12-16', rationale: 'Coal-tar stream IARC evaluation requested from supplier; interim statement printed in §11/§15 pending determination.' } };
+      var ackM = modelOf(ackSt);
+      var ackV = D.validate(ackM);
+      var ackGap = (computeAll(ackM).assessment.gaps || []).filter(function (g) { return g.key === 'coal-tar-iarc'; })[0] || {};
+      var a301Ack = ackGap.status === 'VERIFY' && !!ackGap.acknowledged && !ackV.rules.some(function (r) { return r.id === 'A3-01'; });
+      push('a3-01-ack', 'A3-01: named-person acknowledgement downgrades FAIL to VERIFY (acknowledged)', a301Ack, 'status ' + ackGap.status + ' acknowledged=' + !!ackGap.acknowledged);
+
+      /* TOKEN-01: “shelf” rejected; mechanism+setpoint accepted */
+      var shelfSt = a3State(); shelfSt.ambientMax = 31; shelfSt.fields.controlledArrangement = 'shelf';
+      var shelfV = D.validate(modelOf(shelfSt));
+      var shelfBlocked = shelfV.rules.some(function (r) { return r.id === 'TOKEN-01' && r.status === 'fail'; });
+      var ctrlSt = a3State(); ctrlSt.ambientMax = 31; ctrlSt.fields.controlledArrangement = 'Temperature-controlled cabinet set to 20 ± 3 °C with monitored alarm and bunded containment.';
+      var ctrlV = D.validate(modelOf(ctrlSt));
+      var ctrlOk = !ctrlV.rules.some(function (r) { return r.id === 'TOKEN-01'; });
+      push('a3-token', 'TOKEN-01: “shelf” rejected, mechanism+setpoint accepted', shelfBlocked && ctrlOk, 'shelf blocked=' + shelfBlocked + ' · controlled ok=' + ctrlOk);
+
+      /* TOKEN-01 sign-off: placeholder preparer is a FAIL gap and blocks (A3-01) */
+      var phSt = a3State({ preparer: 'Demo preparer, competent person (hypothetical)' });
+      var phM = modelOf(phSt);
+      var phV = D.validate(phM);
+      var phBlocked = phV.rules.some(function (r) { return r.id === 'A3-01' && r.status === 'fail'; }) && computeAll(phM).assessment.issued === false;
+      push('a3-signoff', 'TOKEN-01 sign-off: placeholder preparer blocks issue (A3-01 + issued=false)', phBlocked, 'issued=' + computeAll(phM).assessment.issued);
+
+      /* X-01: nitrile named in §8.2 but flagged unsuitable in §8.4 -> FAIL */
+      var xSt = a3State({ gloveBreakthrough: 'Nitrile rubber gloves, breakthrough > 480 min (glove supplier test report attached).' });
+      var xV = D.validate(modelOf(xSt));
+      var x01 = xV.rules.some(function (r) { return r.id === 'X-01' && r.status === 'fail'; });
+      push('a3-x01', 'X-01: glove material contradiction (§8.2 nitrile vs §8.4 toluene warning) FAILs', x01, 'rules: ' + xV.rules.filter(function (r) { return r.id === 'X-01'; }).map(function (r) { return r.evidence; }).join(' ;; ').slice(0, 200));
+
+      /* Rescore: full enamel-like fixture with ingestion + ack + named sign-off */
+      var demoLike = computeAll(ackM).assessment;
+      var a3Score = demoLike.score >= 70 && demoLike.blockingGaps <= 6 && demoLike.issued === true && !demoLike.gaps.some(function (g) { return g.status === 'FAIL'; });
+      push('a3-rescore', 'Rescore: ≥70 (B), ≤6 blocking gaps, 0 FAIL, issuable — breakdown printed', a3Score, demoLike.breakdown ? demoLike.breakdown.text.slice(0, 220) : 'no breakdown');
 
     } catch (e) {
       push('up-error', 'Upgrade acceptance ran without error', false, e && e.message);

@@ -195,9 +195,10 @@
     s2.push(field({
       id: 'classification', label: 'Classification and label elements (engine output)', state: 'AUTO', type: 'auto',
       value: !M.hazards.length
-        ? 'Signal word: none\nHazard classes: ' + D.A1_NA + ' - not classified; no hazard class is met\nH statements: ' + D.A1_NA + ' - none assigned\nPictograms: none\nLabel P statements: ' + D.A1_NA + ' - none assigned'
+        ? 'Signal word: none\nHazard classes: ' + D.A1_NA + ' - not classified; no hazard class is met\nH statements: ' + D.A1_NA + ' - none assigned\nPictograms: none\nLabel P statements: ' + D.A1_NA + ' - none assigned\nOther hazards (§2.3): PBT/vPvB/PMT/vPvM — no data (see §12.5); ED — no data (see §12.6)'
         : 'Signal word: ' + D.signalWord(R, M.signal) + '\nHazard classes: ' + hazardText + '\nH statements: ' + M.hList.map(function (h) { return h.code; }).join(', ') +
-          '\nPictograms: ' + (M.pictos.join(', ') || 'none') + '\nLabel P statements: ' + (M.pLabel.join(', ') || 'none'),
+          '\nPictograms: ' + (M.pictos.join(', ') || 'none') + '\nLabel P statements: ' + (M.pLabel.join(', ') || 'none') +
+          '\nOther hazards (§2.3): PBT/vPvB/PMT/vPvM — no data (see §12.5); ED — no data (see §12.6)',
       reason: !M.hazards.length
         ? 'Locked AUTO box. No hazard class is met: this is Not applicable (nothing to classify or label), not "No data available". No H/P code is invented.'
         : 'Locked AUTO box. Derived from composition, SCL bands, ATE and the measured physical data. It cannot be typed over; an override needs a recorded reason.',
@@ -338,7 +339,9 @@
         headers: ['Component', 'CAS', 'EC', 'Index No.', 'Formulation %', 'Supplier range (SIAM §3.2)', 'Data Tier'],
         rows: compTableRows,
         widths: [38, 24, 22, 22, 26, 34, 18],
-        note: 'Supplier ranges are printed verbatim from SIAM SDS v3 §3.2 and are retained alongside the user-declared formulation percentages used for classification. The supplier declares no balance — the formulation balance above is user-declared and must be verified. Worst-case range arithmetic is in §16.'
+        note: (M.comps.length && M.comps.every(function (x) { return x.supplierRange; }))
+          ? 'Supplier ranges are printed verbatim from SIAM SDS v3 §3.2 and are retained alongside the user-declared formulation percentages used for classification. The supplier declares no balance — the formulation balance above is user-declared and must be verified. Worst-case range arithmetic is in §16.'
+          : 'Supplier §3.2 ranges are not ingested for this blend — formulation percentages only. Obtain the current supplier SDS and ingest its declared ranges (§16 gap register).'
       },
       reason: 'Computed from the selected components, concentration mode and worst-case upper bound. Trade-secret bands are region-gated.',
       source: 'Composition engine', derives: ['component picker'], feeds: ['2', '8', '11', '12', '15']

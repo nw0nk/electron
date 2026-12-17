@@ -498,7 +498,7 @@
     this.rule();
     this.para('Prepared / approved by: ' + (S.fields.preparer || 'Competent person (name)'), { bold: true, size: 8.6, color: C.ink });
     this.para('Revision date: ' + (S.fields.revisionDate || today()) + '  ·  Document status: draft for competent-person review. The engine is a drafting aid, not the signatory.', { size: 7.6, color: C.grey });
-    this.para('This SDS was generated from the selected composition, measured physical data and seeded component records. Unverified values are printed as “no data — VERIFY” and are registered in Section 16 with their verification route.', { size: 7.2, color: C.grey, lh: 3.6 });
+    this.para('This SDS was generated from the selected composition, the supplied measured or supplier-declared physical data and seeded component records. Unverified values are printed as “no data — VERIFY” and are registered in Section 16 with their verification route.', { size: 7.2, color: C.grey, lh: 3.6 });
 
     /* ---------- label preview page (before the closing page) ---------- */
     try { this.labelPage(); } catch (e) { /* label page is additive */ }
@@ -824,7 +824,7 @@
       (this.fingerprint ? '  ·  Document fingerprint ' + this.fingerprint : ''), { size: 8.2, color: C.body, lh: 4 });
     var up = this.upgradesData();
     var confLine = up && up.assessment
-      ? 'Confidence ' + up.assessment.score + '/100 (grade ' + up.assessment.grade + ') · ' + up.assessment.gaps.length + ' open gap(s) - full register in Section 16.'
+      ? 'Confidence ' + up.assessment.score + '/100 (grade ' + up.assessment.grade + ') · ' + (up.assessment.blockingGaps != null ? up.assessment.blockingGaps : up.assessment.gaps.length) + ' blocking gap(s), ' + up.assessment.gaps.length + ' findings total - full register in Section 16.'
       : 'Confidence/gap register: see Section 16.';
     this.para(confLine, { size: 7.8, color: C.grey, lh: 3.8 });
     this.rule();
@@ -835,7 +835,8 @@
     }, this);
     if (this.labelPageNo) this.para('Label preview  ....  p. ' + (this.labelPageNo + 1), { size: 8.2, color: C.body, lh: 4.1 });
     this.y += 2;
-    var fa = M.firstAid && M.firstAid.text ? String(M.firstAid.text).replace(/\s+/g, ' ').slice(0, 420) : 'See Section 4 for route-by-route first aid.';
+    var faRaw = M.firstAid && M.firstAid.text ? String(M.firstAid.text).replace(/\s+/g, ' ') : '';
+    var fa = faRaw.length > 420 ? (faRaw.slice(0, 420).replace(/\s+\S*$/, '') + ' … (full text in Section 4)') : (faRaw || 'See Section 4 for route-by-route first aid.');
     this.noteBox([
       'EMERGENCY QUICK CARD - ' + this.product,
       'Signal word: ' + D.signalWord(S.region, M.signal === 'none' ? 'Not classified' : M.signal) + '  ·  H/EUH: ' + (M.hCodes.join(', ') || 'none') + '  ·  Pictograms: ' + (M.pictos.join(', ') || 'none'),

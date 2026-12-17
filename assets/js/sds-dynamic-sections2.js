@@ -734,7 +734,7 @@
     }));
     s16.push(field({
       id: 'disclaimer', label: 'Disclaimer / limitations', state: 'AUTO', type: 'auto',
-      value: 'This SDS was generated from the selected component data, the supplied measured physical data and the regional overlay indicated above. It is a draft for competent-person review. The engine does not replace a laboratory determination, a DGSA, a poisons-centre opinion or the issuer\u2019s legal responsibility. Tier C component data are unverified.',
+      value: 'This SDS was generated from the selected component data, the supplied measured or supplier-declared physical data and the regional overlay indicated above. It is a draft for competent-person review. The engine does not replace a laboratory determination, a DGSA, a poisons-centre opinion or the issuer\u2019s legal responsibility. Tier C component data are unverified.',
       reason: 'Fixed limitation text. It is printed on every clean export.',
       source: 'Fixed notice', derives: [], feeds: ['16']
     }));
@@ -957,6 +957,9 @@
     st.flashMethod = 'closed cup (ASTM D56)';
     st.balance = (opts && opts.balance) || 'unknown';
     st.fields = st.fields || {};
+    /* Fixtures are complete authoring scenarios with a named signatory, so
+       TOKEN-01 sign-off substance rules do not fire on classification tests. */
+    if (!st.fields.preparer || /^competent person(\s*\(name\))?$/i.test(String(st.fields.preparer).trim())) st.fields.preparer = 'A. Reviewer';
     if (opts && opts.fields) Object.keys(opts.fields).forEach(function (k) { st.fields[k] = opts.fields[k]; });
     st.flashFor = D.compSignature(st);
     return st;

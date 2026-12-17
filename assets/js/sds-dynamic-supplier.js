@@ -84,7 +84,9 @@
           return { value: toNum(x.value), unit: x.unit || '', temp: toNum(x.temp), source: x.source || 'supplier §9' };
         }),
         autoignition: toNum(phys.autoignition), density: toNum(phys.density), boilingPoint: toNum(phys.boilingPoint),
-        flashPoint: toNum(phys.flashPoint), flashMethod: phys.flashMethod || ''
+        flashPoint: toNum(phys.flashPoint), flashMethod: phys.flashMethod || '',
+        explosiveProperties: phys.explosiveProperties || '', decompositionTemperature: phys.decompositionTemperature || '',
+        vapourDensity: phys.vapourDensity || ''
       };
       var eco = p.ecotox || {};
       if (eco.byCas) Object.keys(eco.byCas).forEach(function (cas) {
@@ -184,6 +186,9 @@
       M.supplierDynamicViscosity = phys.dynamicViscosity;
       M.supplierDynamicViscositySource = ing.meta.supplier + ' §9';
     }
+    if (phys.explosiveProperties) { M.supplierExplosive = phys.explosiveProperties; M.supplierExplosiveSource = ing.meta.supplier + ' §9'; }
+    if (phys.decompositionTemperature) { M.supplierDecomposition = phys.decompositionTemperature; M.supplierDecompositionSource = ing.meta.supplier + ' §9'; }
+    if (phys.vapourDensity) { M.supplierVapourDensity = phys.vapourDensity; M.supplierVapourDensitySource = ing.meta.supplier + ' §9'; }
 
     /* ---------- §8 OEL / DNEL / PNEC ---------- */
     (M.comps || []).forEach(function (x) {
@@ -196,6 +201,7 @@
       var d = ing.dnelPnec.byCas[key];
       if (d) {
         x.supplierDnel = d.worker;
+        x.supplierDnelPop = d.population;
         x.supplierPnec = d.pnec;
         x.supplierDnelPnecSource = ing.meta.supplier + ' §8.1';
       }
@@ -352,7 +358,12 @@
       vapourPressure: [
         { value: 1268, unit: 'Pa', temp: 20, source: 'SIAM §9' },
         { value: 6340, unit: 'Pa', temp: 50, source: 'SIAM §9' }
-      ]
+      ],
+      /* SIAM §9 states these properties as "Non-applicable" for this liquid
+         mixture — a stated value, not missing data. */
+      explosiveProperties: 'not applicable (SIAM §9)',
+      decompositionTemperature: 'not applicable (SIAM §9)',
+      vapourDensity: 'not applicable (SIAM §9)'
     },
     oel: {
       byCas: {
@@ -431,9 +442,9 @@
     },
     bioaccum: {
       byCas: {
-        '71-36-3': { logPow: 0.88, bcf: 1, koc: 2.44, henry: null },
+        '71-36-3': { logPow: 0.88, bcf: 1, koc: 2.44, henry: 0.0539 },
         '123-86-4': { logPow: 1.78, bcf: 4, koc: null, henry: null },
-        '108-88-3': { logPow: 2.73, bcf: 13, koc: 178, henry: null },
+        '108-88-3': { logPow: 2.73, bcf: 13, koc: 178, henry: 672.8 },
         '54982-83-1': { logPow: null, bcf: null, koc: 1800, henry: null }
       }
     },

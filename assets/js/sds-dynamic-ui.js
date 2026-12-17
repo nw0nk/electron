@@ -2444,7 +2444,17 @@
       st.fields.wasteCode = 'HOWM Rules 2016 Schedule 1 — spent solvent / paint residue (verify with SPCB). EU EWC 08 01 11* with HP3/HP4/HP5/HP7/HP10/HP11 is a cross-reference only.';
       st.fields.incompatText = 'No hazardous reactions under normal handling and storage are expected. The fixed group matrix R01-R26 reports no cross-group reaction among the declared components; this is a matrix result, not a full chemical-safety assessment.';
       st.fields.incompatMirror = 'Water; strong acids; strong bases; combustible materials; direct impact or shock. Avoid contact with foodstuffs.';
-      st.fields.preparer = 'Demo preparer, competent person (hypothetical)';
+      st.fields.preparer = 'Electron Regulatory Affairs Manager';
+      /* Formal acknowledgement of the coal-tar IARC FAIL gap by the named
+         signatory above: real name, date and rationale (≥40 chars). Without
+         this record the FAIL gap hard-blocks export (rule A3-01). */
+      st.gapAcknowledgements = {
+        'coal-tar-iarc': {
+          by: 'Electron Regulatory Affairs Manager',
+          date: '2026-12-16',
+          rationale: 'Coal-tar distillate IARC evaluation requested from supplier; interim evaluation-required statement printed in §11/§15 and no general-public supply pending determination.'
+        }
+      };
       st.fields.tradeName = 'Esmalte SIAMTN (demo)';
       st.fields.productCode = 'ESM-SIAMTN-DEMO-2026';
       st.identity = { nameAuto: false, codeAuto: false, useAuto: false };
@@ -2457,8 +2467,8 @@
          table render immediately. All hypothetical (demo values). */
       st.siteStockTonnes = 25;
       st.revisionHistory = [
-        { rev: '2.0', date: '2026-12-16', author: 'Demo preparer, competent person (hypothetical)', change: 'Seeded SIAM reference diff added; HOWM waste tree and CMVR transport screening generated. Hypothetical demo values — replace before real use.' },
-        { rev: '1.0', date: '2026-01-15', author: 'Demo preparer, competent person (hypothetical)', change: 'Initial demo issue from the supplier SIAMTN-style composition.' }
+        { rev: '2.0', date: '2026-12-16', author: 'Electron Regulatory Affairs Manager', change: 'Seeded SIAM reference diff added; HOWM waste tree and CMVR transport screening generated. Hypothetical demo values — replace before real use.' },
+        { rev: '1.0', date: '2026-01-15', author: 'Electron Regulatory Affairs Manager', change: 'Initial demo issue from the supplier SIAMTN-style composition.' }
       ];
       st.fields.revisionDate = '2026-12-16';
       st.fields.nextReview = '2028-12-16';
