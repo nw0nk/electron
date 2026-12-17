@@ -62,12 +62,23 @@
         version: m.version || '',
         vintage: m.vintage || '',
         emergency: m.emergency || '',
-        emergencyIs24h: !!m.emergencyIs24h
+        emergencyIs24h: !!m.emergencyIs24h,
+        voc: m.voc != null ? toNum(m.voc) : null,
+        vocContent: m.vocContent != null ? toNum(m.vocContent) : null,
+        vocUnit: m.vocUnit || '',
+        vocSupplyPct: m.vocSupplyPct != null ? toNum(m.vocSupplyPct) : null,
+        vocLimit: m.vocLimit != null ? toNum(m.vocLimit) : null,
+        vocCategory: m.vocCategory || '',
+        vocDirective: m.vocDirective || '',
+        vocYear: m.vocYear || ''
       };
       var phys = p.physical || {};
       out.physical = {
         kinematicViscosity: (Array.isArray(phys.kinematicViscosity) ? phys.kinematicViscosity : []).map(function (x) {
-          return { value: toNum(x.value), unit: x.unit || '', temp: toNum(x.temp), source: x.source || 'supplier §9' };
+          return { value: toNum(x.value), raw: x.raw || '', unit: x.unit || '', temp: toNum(x.temp), source: x.source || 'supplier §9' };
+        }),
+        dynamicViscosity: (Array.isArray(phys.dynamicViscosity) ? phys.dynamicViscosity : []).map(function (x) {
+          return { value: toNum(x.value), raw: x.raw || '', unit: x.unit || '', temp: toNum(x.temp), source: x.source || 'supplier §9' };
         }),
         vapourPressure: (Array.isArray(phys.vapourPressure) ? phys.vapourPressure : []).map(function (x) {
           return { value: toNum(x.value), unit: x.unit || '', temp: toNum(x.temp), source: x.source || 'supplier §9' };
@@ -107,6 +118,15 @@
       if (oel.byCas) Object.keys(oel.byCas).forEach(function (cas) {
         var e = oel.byCas[cas] || {};
         out.oel.byCas[casKey(cas)] = { authority: e.authority || '', type: e.type || '', value: e.value || '', unit: e.unit || '', year: e.year || '' };
+      });
+      var comp = p.composition || {};
+      out.composition = { byCas: {} };
+      if (comp.byCas) Object.keys(comp.byCas).forEach(function (cas) {
+        var e = comp.byCas[cas] || {};
+        out.composition.byCas[casKey(cas)] = {
+          lo: toNum(e.lo), hi: toNum(e.hi), label: e.label || '',
+          source: e.source || (out.meta.supplier + ' §3.2')
+        };
       });
       var tr = p.transport || {};
       out.transport = { un: tr.un || '', psn: tr.psn || '', class: tr.class || '', pg: tr.pg || '',
@@ -160,6 +180,10 @@
       M.supplierViscosity = phys.kinematicViscosity;
       M.supplierViscositySource = ing.meta.supplier + ' §9';
     }
+    if (phys.dynamicViscosity && phys.dynamicViscosity.length) {
+      M.supplierDynamicViscosity = phys.dynamicViscosity;
+      M.supplierDynamicViscositySource = ing.meta.supplier + ' §9';
+    }
 
     /* ---------- §8 OEL / DNEL / PNEC ---------- */
     (M.comps || []).forEach(function (x) {
@@ -184,6 +208,13 @@
       if (pe) {
         x.supplierPersistence = pe;
         x.supplierPersistenceSource = ing.meta.supplier + ' §12.2';
+      }
+      var cr = ing.composition && ing.composition.byCas[key];
+      if (cr) {
+        x.supplierRange = cr.label || ((cr.lo != null ? cr.lo : '') + '–' + (cr.hi != null ? '<' + cr.hi : '') + ' %');
+        x.supplierRangeLo = cr.lo;
+        x.supplierRangeHi = cr.hi;
+        x.supplierRangeSource = cr.source || (ing.meta.supplier + ' §3.2');
       }
       var b = ing.bioaccum.byCas[key];
       if (b) {
@@ -227,7 +258,10 @@
     /* ACC-GLOVE: numeric mixture breakthrough without supplier/test reference */
     if (S && S.fields && S.fields.gloveBreakthrough) {
       var gb = String(S.fields.gloveBreakthrough);
-      if (/\d/.test(gb) && !/(supplier|test|measured|verified|EN 374|breakthrough)/i.test(gb)) {
+      var hasNumeric = /\d+\s*(min|minute|minutes|hour|hours)\b/i.test(gb);
+      var isHypothetical = /(hypothetical|demo|example)/i.test(gb);
+      var hasReference = /(supplier|test report|measured|verified|permeation|glove supplier)/i.test(gb);
+      if ((hasNumeric && !hasReference) || isHypothetical) {
         rules.push({
           id: 'ACC-GLOVE', title: 'Glove breakthrough on mixture without reference',
           status: 'fail', section: 8,
@@ -245,9 +279,11 @@
     /* Checked per-field provenance below */
 
     /* ACC-VOC: VOC content and limit known, comparison not printed */
-    var voc = S && S.fields && S.fields.vocComparison;
-    if (ing.meta && (ing.meta.voc || ing.meta.vocContent || ing.meta.vocLimit)) {
-      if (!voc) {
+    var vocPrinted = (S && S.fields && S.fields.vocComparison) || (M.sections || []).some(function (s) {
+      return (s.fields || []).some(function (f) { return f.id === 'upVocComparison'; });
+    });
+    if (ing.meta && ing.meta.vocContent != null && ing.meta.vocLimit != null) {
+      if (!vocPrinted) {
         rules.push({
           id: 'ACC-VOC', title: 'VOC comparison not printed',
           status: 'fail', section: 8,
@@ -296,7 +332,9 @@
       version: '3',
       vintage: '16/02/2017',
       emergency: '+351 808 250 143',
-      emergencyIs24h: false
+      emergencyIs24h: false,
+      vocContent: 626.26, vocUnit: 'g/L', vocSupplyPct: 63.2,
+      vocLimit: 300, vocCategory: 'A.d', vocDirective: '2004/42/EC', vocYear: '2010'
     },
     physical: {
       flashPoint: 22,
@@ -306,7 +344,10 @@
       boilingPoint: 141,
       kinematicViscosity: [
         { value: 2.18, unit: 'cSt', temp: 20, source: 'SIAM §9' },
-        { value: null, unit: 'cSt', temp: 40, source: 'SIAM §9 (< 20.5 cSt)' }
+        { value: 20.5, raw: '< 20.5 cSt @ 40 °C', unit: 'cSt', temp: 40, source: 'SIAM §9' }
+      ],
+      dynamicViscosity: [
+        { value: 2.16, unit: 'cP', temp: 20, source: 'SIAM §9' }
       ],
       vapourPressure: [
         { value: 1268, unit: 'Pa', temp: 20, source: 'SIAM §9' },
@@ -396,6 +437,16 @@
         '54982-83-1': { logPow: null, bcf: null, koc: 1800, henry: null }
       }
     },
+    composition: {
+      byCas: {
+        '71-36-3': { lo: 25, hi: 50, label: '25 – <50 %' },
+        '123-86-4': { lo: 10, hi: 25, label: '10 – <25 %' },
+        '84989-26-4': { lo: 10, hi: 25, label: '10 – <25 %' },
+        '54982-83-1': { lo: 10, hi: 25, label: '10 – <25 %' },
+        '108-88-3': { lo: 10, hi: 25, label: '10 – <25 %' },
+        '84989-06-0': { lo: 2.5, hi: 10, label: '2.5 – <10 %' }
+      }
+    },
     transport: {
       un: '1263', psn: 'PAINT', class: '3', pg: 'II',
       sp: ['163', '367', '640D', '650'], lq: '5 L', tunnel: 'D/E', ems: 'F-E, S-E', pi: ''
@@ -407,12 +458,8 @@
     }
   };
 
-  /* Auto-ingest SIAM reference when no other supplier data is loaded, so the
-     enamel demo always has supplier-backed values. Guarded: never breaks load. */
-  try {
-    if (typeof window !== 'undefined' && window.SDSD && !D.SUPPLIER.ingested) {
-      D.SUPPLIER.ingestSupplier(D.SUPPLIER.SIAM_REF);
-    }
-  } catch (e) { /* auto-ingest is additive */ }
+  /* NOTE: SIAM reference data is ingested on demand only — by the enamel
+     demo loader (ui.js) or an explicit supplier import. It must never be
+     auto-applied to unrelated blends. */
 })();
 

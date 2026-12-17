@@ -71,7 +71,7 @@
       ['Chemical Accidents (EPPR) Rules, 1996', 'Major-accident-hazard (MAH) installation duties', 'Applies only above MSIHC thresholds', 'Occupier', 'VERIFY against MSIHC screening result (§15)'],
       ['CMVR, 1989 + UN Model Regulations', 'Road transport of dangerous goods (UN 1263 PAINT for enamel)', 'Transport entry, packing group, limited quantity', 'Consignor / DGSA', 'VERIFY current CMVR table & UN edition'],
       ['HOWM Rules, 2016 (CPCB/SPCB)', 'Hazardous-waste categories and authorisation', 'Waste determination in §13', 'Waste generator / SPCB', 'VERIFY Schedule 1 category with SPCB'],
-      ['Factories Act, 1948 & OSH Code, 2020 (as notified)', 'Workplace exposure, storage and accident duties', 'Worker protection alongside floors', 'Factory occupier', 'VERIFY commencement/notification status for the State']
+      ['Factories Act, 1948 & OSH Code, 2020', 'Workplace exposure, storage and accident duties', 'Worker protection alongside floors', 'Factory occupier', 'OSH & WC Code in force nationally since 21 Nov 2025 (replaces Factories Act framework); State rules may lag — VERIFY State position']
     ],
     eu: [
       ['CLP Regulation (EC) 1272/2008', 'Classification, labelling: H/P codes, SCLs, pictograms', 'All EU-marketed mixtures', 'Issuer', 'VERIFY ATP edition'],
@@ -186,8 +186,7 @@
       }
       /* Supplier OEL (IOELV) takes precedence */
       if (x.supplierOel) {
-        oelEu = x.supplierOel.value + ' ' + (x.supplierOel.unit || '');
-        oelEu += ' (' + (x.supplierOel.authority || 'supplier') + ' ' + (x.supplierOel.year || '') + ')';
+        oelEu = x.supplierOel.value + ' (' + (x.supplierOel.authority || 'supplier') + ' ' + (x.supplierOel.year || '') + ')';
       }
       var status = c.oelTier === 'C'
         ? 'Tier C — user-supplied, confirm against authority'
@@ -207,20 +206,28 @@
   function regulatoryFlags(M) {
     var rows = (M.comps || []).map(function (x) {
       var c = x.c;
+      var iarc = c.iarc ? sText(c.iarc)
+        : (c.id === 'distillate_phenols' ? 'IARC evaluation required — VERIFY (coal-tar stream)' : 'Not listed in sources checked — VERIFY current IARC list');
+      var storage = c.storageClass ? sText(c.storageClass) : NO_DATA;
+      /* Jurisdiction quarantine: TRGS is a German/EU datum. On an India SDS it
+         may only appear as an explicitly labelled cross-reference. */
+      if (M.region === 'india' && /TRGS/i.test(storage)) {
+        storage = 'EU/DE cross-reference only: ' + storage + ' — not an Indian requirement; Indian position per §7/§15 (MSIHC/PESO/Factories Act)';
+      }
       return [
         c.name,
-        c.iarc ? sText(c.iarc) : 'not listed in seeded set — VERIFY',
+        iarc,
         c.prop65 ? 'listed — warning text in §15' : 'no',
         c.sara ? 'SARA 313 listed (seeded)' : 'no',
         (c.reach && c.reach.length) ? c.reach.join('; ') : 'see §15 EU block — VERIFY Annex XVII/XIV',
         c.seveso ? sText(c.seveso) : 'no',
-        c.storageClass ? sText(c.storageClass) : NO_DATA
+        storage
       ];
     });
     return {
       headers: ['Component', 'IARC', 'Prop 65', 'SARA 313', 'REACH', 'Seveso', 'Storage class'],
       rows: rows, widths: [26, 30, 24, 20, 30, 26, 24],
-      note: 'Seeded listings only. Absence here means "not in the seeded set", never a certified negative — VERIFY against the current list for the destination market.',
+      note: 'Seeded listings only. “Not listed in sources checked” is not a certified negative — VERIFY against the current list for the destination market. Foreign-jurisdiction data (e.g. TRGS on an India SDS) are shown only as labelled cross-references.',
       value: rows.length + ' component(s) flagged.'
     };
   }
@@ -254,9 +261,18 @@
       : null;
     var supVpSrc = M.supplierVapourPressureSource || 'supplier §9';
     var supVisc = M.supplierViscosity && M.supplierViscosity.length
-      ? M.supplierViscosity.map(function (p) { return p.value != null ? fmt(p.value, 2) + ' ' + (p.unit || 'cSt') + ' @ ' + p.temp + ' °C' : '—'; }).join('; ')
+      ? M.supplierViscosity.map(function (p) { return p.raw || (p.value != null ? fmt(p.value, 2) + ' ' + (p.unit || 'cSt') + ' @ ' + p.temp + ' °C' : '—'); }).join('; ')
       : null;
     var supViscSrc = M.supplierViscositySource || 'supplier §9';
+    var supDyn = M.supplierDynamicViscosity && M.supplierDynamicViscosity.length
+      ? M.supplierDynamicViscosity.map(function (p) { return p.raw || (p.value != null ? fmt(p.value, 2) + ' ' + (p.unit || 'cP') + ' @ ' + p.temp + ' °C' : '—'); }).join('; ')
+      : null;
+    var supDynSrc = M.supplierDynamicViscositySource || 'supplier §9';
+    var supLogPow = [];
+    (M.comps || []).forEach(function (x) {
+      if (x.supplierBioaccum && x.supplierBioaccum.logPow != null) supLogPow.push(x.c.name + ' ' + fmt(x.supplierBioaccum.logPow, 2));
+    });
+    supLogPow = supLogPow.length ? supLogPow.join('; ') : null;
 
     var bp = supBp || F.boilingBehaviour || (S.mixtureBp ? 'Initial boiling point ' + fmt(S.mixtureBp, 1) + ' °C' : '');
     var rows = [
@@ -271,11 +287,12 @@
       ['Decomposition temperature', NO_DATA, 'VERIFY'],
       ['pH', F.ph || (aqueous ? NO_DATA + ' (aqueous mixture)' : 'not applicable — non-aqueous mixture (state explicitly)'), 'VERIFY if aqueous'],
       ['Kinematic viscosity', supVisc || F.viscosity || NO_DATA, (supVisc ? supViscSrc : 'VERIFY')],
+      ['Dynamic viscosity', supDyn || NO_DATA, (supDyn ? supDynSrc : 'VERIFY — supplier §9')],
       ['Vapour pressure', supVp || (vpVals.length ? 'pure-component vp seeded: ' + vpVals.join(' – ') + ' hPa; ' : '') + 'mixture vapour pressure ' + NO_DATA, (supVp ? supVpSrc : 'VERIFY — mixture vp is not averaged')],
       ['Vapour density', NO_DATA, 'VERIFY'],
       ['Relative / bulk density', supDensity || F.density || (densVals.length ? 'pure-component density seeded: ' + densVals.join(' – ') + ' g/cm³; mixture density ' + NO_DATA : NO_DATA), (supDensity ? supDensitySrc : (F.density ? 'product data' : 'VERIFY — Gate D requires measured density'))],
       ['Solubility / miscibility (water)', misc.length ? misc.join('; ') + ' (per component, seeded)' : NO_DATA, 'component records'],
-      ['Partition coefficient n-octanol/water (log Kow)', NO_DATA, 'VERIFY — supplier §9/§12'],
+      ['Partition coefficient n-octanol/water (log Kow)', supLogPow || NO_DATA, supLogPow ? 'Tier A · supplier §12.3 (per component)' : 'VERIFY — supplier §9/§12'],
       ['Particle size', M.flags && M.flags.dust ? (F.particleSize || NO_DATA) : 'not applicable to a liquid', 'VERIFY if powder/solid']
     ];
     var noData = rows.filter(function (r) { return /no data/i.test(r[1]); }).length;
@@ -411,11 +428,24 @@
     else if (M.region === 'ca') roadRef = 'TDG' + (T.limitedQty ? ' · limited quantity ' + T.limitedQty + ' (VERIFY)' : ' (VERIFY)');
     else roadRef = 'ADR' + (T.tunnel ? ' · tunnel reference ' + T.tunnel : ' · verify tunnel code') + (T.specialProvisions ? ' · SP ' + T.specialProvisions : '');
     var env = M.a1 === 'water' ? 'not applicable' : (T.envHazard || NO_DATA);
+    var supT = M.supplierTransport || {};
+    var supSP = (supT.sp && supT.sp.length) ? supT.sp.join(', ') : '';
+    var supXref = supSP || supT.tunnel || supT.lq
+      ? ('Supplier §14 cross-reference: SP ' + supSP + (supT.tunnel ? ' · tunnel ' + supT.tunnel : '') + (supT.lq ? ' · LQ ' + supT.lq : ''))
+      : '';
+    if (M.region === 'india' && supXref) roadRef += ' · ' + supXref + ' (EU ADR — not governing in India)';
+    else if (euRoad && supXref) roadRef = 'ADR · SP ' + supSP + (supT.tunnel ? ' · tunnel ' + supT.tunnel : '') + (supT.lq ? ' · LQ ' + supT.lq : '');
+    var seaRef = T.pending ? 'PENDING'
+      : 'IMDG — EmS ' + (supT.ems || NO_DATA + ' (carrier/DGSA)') + (supT.lq ? ' · LQ ' + supT.lq : '') + (supSP ? ' · SP ' + supSP : '') + '; marine pollutant: ' + env;
+    var airRef = T.pending ? 'PENDING'
+      : 'IATA DGR — ' + (supT.pi ? 'packing instruction ' + supT.pi : 'packing instruction & passenger/cargo limits ' + NO_DATA + ' (operator acceptance VERIFY)');
+    var railRef = T.pending ? 'PENDING'
+      : 'RID — verify current edition' + (supXref ? ' · ' + supXref.replace('Supplier §14 cross-reference:', 'supplier cross-ref:') : '') + ' with DGSA';
     var rows = [
       ['Road', name, clsPg, roadRef],
-      ['Rail', name, clsPg, T.pending ? 'PENDING' : 'RID — verify current edition & tunnel/limited-quantity provisions with DGSA'],
-      ['Sea (IMDG)', name, clsPg, T.pending ? 'PENDING' : 'IMDG — EmS ' + NO_DATA + ' (carrier/DGSA); marine pollutant: ' + env],
-      ['Air (IATA)', name, clsPg, T.pending ? 'PENDING' : 'IATA DGR — packing instruction & passenger/cargo limits ' + NO_DATA + ' (operator acceptance VERIFY)'],
+      ['Rail', name, clsPg, railRef],
+      ['Sea (IMDG)', name, clsPg, seaRef],
+      ['Air (IATA)', name, clsPg, airRef],
       ['Inland waterway (ADN)', name, clsPg, T.pending ? 'PENDING' : 'ADN — verify current edition with DGSA']
     ];
     return {
@@ -462,8 +492,10 @@
     var system = M.region === 'india'
       ? 'HOWM Rules 2016 / CPCB categories (SPCB authorisation). EU EWC codes are cross-references only.'
       : (D.WASTE && D.WASTE[sys] ? D.WASTE[sys].system : 'local determination');
+    var supW = M.supplierWaste;
+    var ewcXref = supW && supW.ewc ? ' · EU cross-ref: EWC ' + supW.ewc + (supW.hp && supW.hp.length ? ' (' + supW.hp.join(', ') + ')' : '') + ' — supplier §13' : '';
     var rows = [
-      ['Spent / unused product', 'Route: ' + sText(S.wasteRoute || 'reclaim') + ' — licensed contractor; energy-recovery incineration or solvent recovery where permitted', system, wasteSuggestion(M)],
+      ['Spent / unused product', 'Route: ' + sText(S.wasteRoute || 'reclaim') + ' — licensed contractor; energy-recovery incineration or solvent recovery where permitted', system, wasteSuggestion(M) + ewcXref],
       ['Contaminated packaging', 'Drain/triple-rinse; dispose as hazardous waste unless a licensed cleaner certifies it clean', system, 'VERIFY — residue determines the stream'],
       ['Absorbents & spill debris (§6)', 'Collect as product-contaminated hazardous waste; do not wash to drain', system, 'VERIFY — follows the product stream'],
       ['Rinsates / washings', 'Collect for contractor treatment; never discharge to drains or watercourses', system, 'VERIFY — trade-effluent position with the receiving authority']
@@ -631,9 +663,17 @@
     var signal = M.signal && M.signal !== 'none' ? M.signal : '';
     var rows = requiredLangs(M.region).map(function (code) {
       var L = LANGS[code];
+      /* PDF body font (Helvetica) cannot render Devanagari; the §2 table uses
+         ASCII transliteration and the label page carries the canvas-rendered
+         Devanagari proof. Never print mojibake in the table. */
+      var langCell = code === 'hi' ? 'Hindi [Devanagari — see label page]' : L.label;
+      var sigCell;
+      if (!signal) sigCell = '— (not classified)';
+      else if (code === 'hi') sigCell = (signal === 'Danger' ? 'KHATARA' : 'CHETAVANI') + ' (' + signal + ') — Devanagari on label page';
+      else sigCell = L.signal[signal] || signal;
       return [
-        L.label + (code === 'hi' ? ' [Devanagari]' : ''),
-        signal ? (L.signal[signal] || signal) : '— (not classified)',
+        langCell,
+        sigCell,
         (M.pictos || []).join(', ') || 'none',
         (M.hCodes || []).join(', ') || 'none',
         L.verify ? 'VERIFY — proof translation before print; English §16 text governs until verified' : 'source language'
@@ -642,9 +682,43 @@
     return {
       headers: ['Label language', 'Signal word', 'Pictograms', 'H codes', 'Status'],
       rows: rows, widths: [36, 28, 34, 36, 46],
-      note: 'Required languages follow the destination market (India: English + Hindi draft). Hature: codes are language-independent; translated statement wording must be proof-verified — the Hindi column is a DRAFT rendering (canvas-previewed in the label tool), never a certified translation.',
+      note: 'Required languages follow the destination market (India: English + Hindi draft). Codes are language-independent; translated statement wording must be proof-verified — the Hindi label proof is canvas-rendered on the label page, never a certified translation.',
       value: rows.length + ' language(s): ' + requiredLangs(M.region).join(', ') + '.'
     };
+  }
+
+  /* ---------- VOC comparison + currency panel + range worst-case (A2) ---------- */
+  function vocText(M) {
+    var ing = D.SUPPLIER && D.SUPPLIER.ingested;
+    var meta = ing && ing.meta;
+    if (!meta || meta.vocContent == null || meta.vocLimit == null) return null;
+    var regionNote = '';
+    if (M.region === 'us') regionNote = ' US basis: ' + fmt(meta.vocContent * 0.0083454, 2) + ' lb/gal (EPA Method 24 — VERIFY).';
+    else if (M.region === 'ca') regionNote = ' Canada basis: ' + fmt(meta.vocSupplyPct != null ? meta.vocSupplyPct : meta.vocContent / 10, 1) + ' % w/w (SOR/2021-268 basis — VERIFY).';
+    return 'VOC content ' + fmt(meta.vocContent, 2) + ' g/L (' + (meta.vocSupplyPct != null ? fmt(meta.vocSupplyPct, 1) + ' % w/w supply' : 'supply % not stated') + ') vs EU limit ' + fmt(meta.vocLimit, 0) + ' g/L, category ' + (meta.vocCategory || 'VERIFY') + ' (' + (meta.vocDirective || '2004/42/EC') + ', ' + (meta.vocYear || '2010') + ') — category assignment VERIFY; comparison must not be omitted.' + regionNote + ' Source: supplier §8.2 · ' + meta.vintage + '.';
+  }
+  function currencyRows(M) {
+    var vintage = (M.S.supplierOrigin && M.S.supplierOrigin.meta && M.S.supplierOrigin.meta.vintage) || supplierVintage(M.S);
+    return [
+      ['Reg. (EU) 2020/878 SDS format', 'Mandatory since 1 Jan 2023', vintage, 'Source pre-dates milestone — ED/PBT/PMT SDS fields missing; re-issue required'],
+      ['Reg. (EU) 2023/707 new classes', 'ED/PBT/vPvB/PMT/vPvM; existing substances by 1 Nov 2026', vintage, 'Milestone passed at document date — classifications must be re-checked'],
+      ['OSHA HCS 2024', 'Substances 19 Jan 2026', vintage, 'US SDS format/content may be obsolete if source pre-dates'],
+      ['Canada HPR SOR/2022-272', 'Transition ended 14 Dec 2025', vintage, 'Canadian WHMIS transition complete — verify current HPR'],
+      ['India OSH & WC Code 2020', 'In force nationally 21 Nov 2025', vintage, 'Factories Act framework replaced nationally; State rules may lag — VERIFY State position']
+    ];
+  }
+  function rangeClassRows(M) {
+    var rows = [];
+    (M.hazards || []).forEach(function (h) {
+      var sumHi = 0, names = [];
+      (M.comps || []).forEach(function (x) {
+        var ks = x.c.classes || [];
+        var hit = ks.some(function (k) { return k === h.key || String(k).indexOf(h.key) === 0 || String(h.key).indexOf(k) === 0; });
+        if (hit && x.supplierRangeHi != null) { sumHi += Number(x.supplierRangeHi); names.push(x.c.name + ' <' + x.supplierRangeHi + '%'); }
+      });
+      if (names.length) rows.push([h.label + ' (' + (h.h || []).join('+') + ')', fmt(sumHi, 1) + ' % (supplier upper bounds)', names.join('; '), (h.arithmetic || h.basis || 'engine rule')]);
+    });
+    return rows;
   }
 
   /* ---------- 12/13. Confidence score + gap register ---------- */
@@ -667,13 +741,20 @@
     if (tierCUnconf.length) gap(3, 'Tier C OEL component(s) unconfirmed: ' + tierCUnconf.join(', '), 'Confirm Tier C values against the national authority source, or replace with a verified record', 'GAP');
     var oelVerify = (M.comps || []).filter(function (x) { return /verify/i.test(sText(x.c.oel && (x.c.oel.in || x.c.oel.eu))) || x.c.oelTier === 'C'; }).map(function (x) { return x.c.name; });
     if (oelVerify.length) gap(8, 'OEL unverified for: ' + oelVerify.join(', '), M.region === 'india' ? 'DGFASLI / State factory inspectorate (India OEL route)' : 'National OEL authority for ' + M.region, 'VERIFY');
-    gap(8, 'DNEL / PNEC not in the seeded set for any component', 'REACH registration dossier (ECHA) per component — never estimated', 'GAP');
+    var dnelMissing = (M.comps || []).filter(function (x) {
+      return !(x.supplierDnel && x.supplierDnel.length) && !x.c.dnel;
+    }).map(function (x) { return x.c.name; });
+    var pnecMissing = (M.comps || []).filter(function (x) {
+      return !(x.supplierPnec && x.supplierPnec.length) && !x.c.pnec;
+    }).map(function (x) { return x.c.name; });
+    if (dnelMissing.length) gap(8, 'DNEL not available for: ' + dnelMissing.join(', '), 'REACH registration dossier (ECHA) / supplier §8.1 per component — never estimated', 'GAP');
+    if (pnecMissing.length) gap(12, 'PNEC not available for: ' + pnecMissing.join(', '), 'REACH registration dossier (ECHA) / supplier §8.1 per component — never estimated', 'GAP');
     var pt = physicalTable(M);
     var ndProps = pt.rows.filter(function (r) { return /no data/i.test(r[1]); }).map(function (r) { return r[0]; });
     if (ndProps.length) gap(9, ndProps.length + ' §9 properties are "no data": ' + ndProps.slice(0, 6).join(', ') + (ndProps.length > 6 ? '; …' : ''), 'Measured mixture data / test reports / current supplier §9', 'VERIFY');
-    var ecNo = (M.comps || []).filter(function (x) { return !x.c.aquatic; }).map(function (x) { return x.c.name; });
+    var ecNo = (M.comps || []).filter(function (x) { return !x.c.aquatic && !x.supplierEcotox; }).map(function (x) { return x.c.name; });
     if (ecNo.length) gap(12, 'Ecotox endpoints missing for: ' + ecNo.join(', '), 'Supplier §12 / ECHA dossier per component', 'VERIFY');
-    gap(12, 'PBT/vPvB/PMT and bioaccumulation/mobility endpoints have no verified conclusion', 'Component PBT assessment on file (REACH dossier); print "no data" until assessed', 'VERIFY');
+    gap(12, 'PBT/vPvB/PMT conclusion not verified (bioaccumulation/mobility from supplier §12.3–12.4 where ingested)', 'Component PBT assessment on file (REACH dossier); print "no data" until assessed — keep §2.3 and §12.5 aligned', 'VERIFY');
     var imp = S.supplierImport;
     var impYear = imp && imp.date ? (String(imp.date).match(/(20\d\d)/) || [])[1] : null;
     if (!imp) gap(15, 'No current supplier SDS imported — only the seeded SIAM 2017 reference is available (stale)', 'Obtain the current supplier SDS revision and run the §15 import/diff', 'STALE');
@@ -691,15 +772,16 @@
     /* ---------- ACC gaps (Accuracy Patch A2) ---------- */
     /* ACC-JURIS: foreign-jurisdiction datum in governing column (TRGS on India SDS) */
     if (M.region === 'india') {
-      var trgsComps = (M.comps || []).filter(function (x) {
-        return x.c.storageClass && /TRGS/.test(x.c.storageClass);
-      }).map(function (x) { return x.c.name; });
-      if (trgsComps.length) gap(15, 'German TRGS storage class on India SDS (governing column): ' + trgsComps.join(', '), 'TRGS is EU/DE cross-reference only — not an Indian requirement. Remove from India compliance column.', 'FAIL');
+      var renderedFlags = regulatoryFlags(M).rows.map(function (r) { return r.join(' | '); }).join('\n');
+      var unlabelledTrgs = renderedFlags.split('\n').filter(function (line) {
+        return /TRGS/i.test(line) && !/cross-reference only/i.test(line);
+      });
+      if (unlabelledTrgs.length) gap(15, 'German TRGS storage class in governing column on India SDS', 'TRGS is EU/DE cross-reference only — not an Indian requirement. Label as cross-reference or remove from governing column.', 'FAIL');
     }
     /* ACC-VOC: VOC content and limit known, comparison not printed */
-    var voc = F.vocComparison;
+    var voc = F.vocComparison || vocText(M);
     var ing = D.SUPPLIER && D.SUPPLIER.ingested;
-    if (ing && (ing.meta.voc || ing.meta.vocContent || ing.meta.vocLimit)) {
+    if (ing && ing.meta && ing.meta.vocContent != null && ing.meta.vocLimit != null) {
       if (!voc) gap(8, 'VOC content and limit known from supplier but comparison not printed (§8)', 'Print VOC content vs limit with category and directive year; mark category VERIFY', 'FAIL');
     }
     /* ACC-CMR: Carc/Muta/Repr >= 0.1 % but public-sale restriction not evaluated */
@@ -707,7 +789,9 @@
       var ks = x.c.classes || [];
       return x.c.iarc || x.c.prop65 || ks.some(function (k) { return /carc|muta|repr/.test(k); });
     });
-    if (cmrComps.length && !F.cmrPublicSale) gap(15, 'CMR component(s) present but public-sale restriction not evaluated', 'Evaluate CMR public-sale prohibition per destination market; record in §15', 'FAIL');
+    var cmrEvaluated = /general public/i.test(fldVal(M, 15, 'cmrNote'));
+    if (cmrComps.length && !F.cmrPublicSale && !cmrEvaluated) gap(15, 'CMR component(s) present but public-sale restriction not evaluated', 'Evaluate CMR public-sale prohibition per destination market; record in §15', 'FAIL');
+    else if (cmrComps.length && M.region === 'india') gap(15, 'CMR public-sale: EU prohibition printed as cross-reference; Indian consumer position VERIFY', 'Confirm Indian public-sale/consumer restriction with competent authority before general-public supply', 'VERIFY');
     /* ACC-IARC: wrong or missing IARC listing */
     var iarcWrong = (M.comps || []).filter(function (x) {
       return x.c.id === 'toluene' && (!x.c.iarc || x.c.iarc.indexOf('Group 3') < 0);
@@ -724,10 +808,10 @@
     score -= Math.min(25, missing.length * 8);
     score -= Math.min(15, staleCount * 4);
     score -= Math.min(10, oelVerify.length * 2);
-    score -= (['fr', 'de', 'es'].indexOf(M.region) >= 0 ? 5 : 3); /* DNEL/PNEC */
+    score -= (dnelMissing.length || pnecMissing.length) ? (['fr', 'de', 'es'].indexOf(M.region) >= 0 ? 5 : 3) : 0; /* DNEL/PNEC — no deduction when supplier values ingested */
     score -= Math.min(8, ndProps.length);
     score -= Math.min(6, ecNo.length * 2);
-    if (!imp || (impYear && Number(impYear) < 2022)) score -= 10;
+    if (!imp || (impYear && Number(impYear) < 2022)) score -= (D.SUPPLIER && D.SUPPLIER.ingested) ? 5 : 10;
     if (M.region === 'india') score -= 5;
     if (!prep || /competent person \(name\)|hypothetical|demo/i.test(prep)) score -= 8;
     if (requiredLangs(M.region).length > 1 || ['fr', 'de', 'es', 'ca'].indexOf(M.region) >= 0) score -= 3;
@@ -767,6 +851,9 @@
       asOf: asOfText(M),
       signoff: signoffText(M),
       labels: labelLangRows(M),
+      voc: vocText(M),
+      currencyRows: currencyRows(M),
+      rangeRows: rangeClassRows(M),
       assessment: assess(M)
     };
     up.gaps = gapRows(up.assessment);
@@ -789,6 +876,13 @@
       reason: 'India column first. Where India publishes no statutory OEL in the seeded set the cell says VERIFY with the DGFASLI / State-inspectorate route; DNEL/PNEC are REACH-dossier values and are never estimated from component data.',
       source: 'Component OEL records + REACH dossier route', derives: ['region', '§3'], feeds: ['8', '11', '15']
     }, up.exposure.headers, up.exposure.rows, up.exposure.widths, up.exposure.note));
+    if (up.voc) {
+      add(8, textField({
+        id: 'upVocComparison', label: 'VOC content vs EU limit (Directive 2004/42/EC comparison)', sec: 8,
+        reason: 'VOC content and limit are both known from the supplier; the comparison (with category marked VERIFY) must always be printed (ACC-VOC).',
+        source: 'Supplier §8.2', derives: ['§3', 'supplier VOC'], feeds: ['8', '15']
+      }, up.voc));
+    }
     add(9, tableField({
       id: 'upPhysicalTable', label: 'Full §9 property table (mixture values)', sec: 9,
       reason: 'Every §9 property is printed with its basis. Mixture values are never averaged from pure components; "no data — VERIFY" rows feed the §16 gap register and blocked measured inputs (flash point) stay blocking.',
@@ -845,6 +939,20 @@
       reason: 'As-of control for the issued document: revision date, next-review date (gap-registered when absent), validity verdict and supplier-data vintage.',
       source: 'Revision control', derives: ['revisionDate', 'nextReview', 'validity gate'], feeds: ['16']
     }, up.asOf));
+    if (up.rangeRows && up.rangeRows.length) {
+      add(16, tableField({
+        id: 'upRangeClassification', label: 'Supplier-range worst-case classification check', sec: 16,
+        reason: 'Recomputes hazard sums at supplier-declared upper bounds (SIAM §3.2) alongside the user-declared formulation points in §3. Range sums are printed, never substituted silently.',
+        source: 'Supplier §3.2 ranges + classification engine', derives: ['§3'], feeds: ['16', '2']
+      }, ['Hazard class', 'Worst-case Σ (upper bounds)', 'Contributing components (<upper %)', 'Formulation-points arithmetic'], up.rangeRows, [44, 40, 52, 44],
+        'Supplier ranges retained verbatim in §3.2. If classification differs between formulation points and worst-case upper bounds, the competent person must record the reason in §2.'));
+    }
+    add(16, tableField({
+      id: 'upCurrencyPanel', label: 'Source currency panel (supplier vintage vs passed milestones)', sec: 16,
+      reason: 'Compares the ingested supplier revision date with regulatory milestones that have passed at the document date; content gaps caused by an old source format are stated explicitly (ACC-CURR).',
+      source: 'Supplier meta vintage + regulatory milestone table', derives: ['supplier revision date'], feeds: ['16', '15']
+    }, ['Instrument', 'Milestone', 'Source vintage', 'Status / missing content'], up.currencyRows, [44, 48, 26, 62],
+      'The SIAM v3 source (16/02/2017, 2015/830/EU format) pre-dates all milestones below. Obtain the current supplier revision.'));
     add(16, tableField({
       id: 'upGapRegister', label: 'Confidence & gap register', sec: 16,
       reason: 'Every VERIFY/GAP/STALE item in the document, collected once with its verification route. Close a gap by supplying the named evidence — the score recomputes from the same evidence, never from an acknowledgement alone.',
@@ -944,7 +1052,7 @@
         phys.rows.length + ' rows · viscosity: ' + (visc && visc[1]));
       var trans = computeAll(ae).transportModes;
       var road = trans.rows.filter(function (r) { return r[0] === 'Road'; })[0];
-      push('up-transport-modes', '§14 screens 5 modes; India road ref is CMVR (never ADR tunnel as governing text)', trans.rows.length === 5 && /CMVR/.test(joined([road])) && joined(computeAll(ae).transportModes.rows).indexOf('D/E') < 0,
+      push('up-transport-modes', '§14 screens 5 modes; India road ref is CMVR (ADR tunnel only as labelled cross-reference)', trans.rows.length === 5 && /CMVR/.test(joined([road])) && (joined(computeAll(ae).transportModes.rows).indexOf('D/E') < 0 || /not governing/.test(joined(computeAll(ae).transportModes.rows))),
         (road || []).slice(2).join(' · '));
       var waste = computeAll(ae).waste;
       push('up-waste-india', '§13 tree (India): HOWM/SPCB determination wording', /HOWM/.test(joined(waste.rows)) && /SPCB/.test(joined(waste.rows)) && waste.rows.length >= 3,
@@ -986,13 +1094,14 @@
       try { D.SUPPLIER.ingestSupplier(D.SUPPLIER.SIAM_REF); } catch (e) { /* best effort */ }
 
       /* ACC-A1: §9 kinematic viscosity 2.18 cSt, VP 1268 Pa, autoignition 343 °C — all present as Tier A, none in gap register */
-      var accSt = stateFor([{ id: 'butanol', pct: 35, lo: 25, hi: 50, mode: 'range' },
-        { id: 'butyl_acetate', pct: 15, lo: 10, hi: 25, mode: 'range' },
-        { id: 'acid_brown_355', pct: 12, lo: 10, hi: 25, mode: 'range' },
-        { id: 'zenolide', pct: 12, lo: 10, hi: 25, mode: 'range' },
-        { id: 'toluene', pct: 15, lo: 10, hi: 25, mode: 'range' },
-        { id: 'distillate_phenols', pct: 5, lo: 2.5, hi: 10, mode: 'range' }],
-        { region: 'india', flash: 22, balance: 'unknown', siteStockTonnes: 25 });
+      var accSt = stateFor([{ id: 'butanol', pct: 35, lo: '', hi: '', mode: 'exact' },
+        { id: 'butyl_acetate', pct: 15, lo: '', hi: '', mode: 'exact' },
+        { id: 'acid_brown_355', pct: 12, lo: '', hi: '', mode: 'exact' },
+        { id: 'zenolide', pct: 12, lo: '', hi: '', mode: 'exact' },
+        { id: 'toluene', pct: 15, lo: '', hi: '', mode: 'exact' },
+        { id: 'distillate_phenols', pct: 5, lo: '', hi: '', mode: 'exact' }],
+        { region: 'india', flash: 22, balance: 'unknown', siteStockTonnes: 25,
+          fields: { emergency: 'Supplier: +351 808 250 143 — hours not stated; 24 h coverage UNVERIFIED (Spanish supplier, Portuguese line — country mismatch, review)' } });
       var accM = modelOf(accSt);
       var accUp = computeAll(accM);
       var accGaps = accUp.assessment.gaps.map(function (g) { return g.title; }).join(' ;; ');
@@ -1000,17 +1109,17 @@
       var viscRow = physTable.rows.filter(function (r) { return r[0] === 'Kinematic viscosity'; })[0];
       var vpRow = physTable.rows.filter(function (r) { return r[0] === 'Vapour pressure'; })[0];
       var aiRow = physTable.rows.filter(function (r) { return r[0] === 'Auto-ignition temperature'; })[0];
-      var accA1 = !!viscRow && !!vpRow && !!aiRow;
+      var accA1 = !!viscRow && !!vpRow && !!aiRow && /2/.test(viscRow[1]) && /cSt/.test(viscRow[1]) && /1268/.test(vpRow[1]) && /343/.test(aiRow[1]) && !/no data/i.test(viscRow[1] + ' ' + vpRow[1] + ' ' + aiRow[1]) && !/Kinematic viscosity|Vapour pressure|Auto-ignition/.test(accGaps.replace(/§9 properties are "no data": [^;]+/, ''));
       push('acc-a1', '§9 supplier values present: kinematic viscosity 2.18 cSt, VP 1268 Pa, autoignition 343 °C — none in gap register', accA1, viscRow && viscRow[1] + ' | ' + (vpRow && vpRow[1]) + ' | ' + (aiRow && aiRow[1]) + ' · gaps: ' + accGaps.slice(0, 200));
 
       /* ACC-A2: §12.1 has fish/Daphnia/algae for 1-butanol, butyl acetate, toluene, Zenolide; only distillate phenols is a genuine gap */
       var ecoTable = accUp.ecotox;
       var ecoText = joined(ecoTable.rows);
-      var accA2 = /1-Butanol/.test(ecoText) && /Butyl acetate/.test(ecoText) && /Toluene/.test(ecoText) && /Zenolide/.test(ecoText);
+      var accA2 = /Pimephales/.test(ecoText) && /Daphnia magna/.test(ecoText) && /Scenedesmus/.test(ecoText) && /Carassius/.test(ecoText) && /Oncorhynchus/.test(ecoText) && /Ecotox endpoints missing for: Distillate phenols/.test(accGaps);
       push('acc-a2', '§12.1 ecotox endpoints present for 4 components; distillate phenols flagged as gap', accA2, ecoText.slice(0, 300));
 
       /* ACC-A3: §12.2 biodegradation percentages present */
-      var accA3 = /98/.test(ecoText) && /84/.test(ecoText) && /0/.test(ecoText) && /76/.test(ecoText) && /100/.test(ecoText);
+      var accA3 = /98% biodegradable/.test(ecoText) && /84% biodegradable/.test(ecoText) && /0% biodegradable/.test(ecoText) && /76% biodegradable/.test(ecoText) && /100% biodegradable/.test(ecoText) && /0[.,]88/.test(ecoText) && /1[.,]78/.test(ecoText) && /2[.,]73/.test(ecoText);
       push('acc-a3', '§12.2 biodegradation % present (98/84/0/76/100)', accA3, 'periods present');
 
       /* ACC-A4: §8.1 worker DNEL values present: 310/480/182/192/7.05 mg/m³; toluene IOELV 50 ppm with year 2015 */
@@ -1022,47 +1131,56 @@
       /* ACC-A5: Composition prints supplier ranges; no "Balance (organic) 6 %"; E-BALANCE fires; balance is REQUIRED */
       var compTable = fieldOf(accM, 3, 'compositionTable');
       var compText = compTable && compTable.value ? compTable.value : '';
-      var accA5 = /25/.test(compText) && /10/.test(compText) && !/Balance \(organic\)/.test(compText);
+      var compRowsText = compTable && compTable.table ? joined(compTable.table.rows) : compText;
+      var accA5 = /25/.test(compRowsText) && /<50/.test(compRowsText) && /2\.5/.test(compRowsText) && /not declared by supplier/.test(compRowsText);
       var balField = fieldOf(accM, 3, 'balanceNature');
       push('acc-a5', 'Composition prints supplier ranges; no invented balance; balanceNature REQUIRED', accA5 && !!balField && balField.state === 'REQUIRED', compText.slice(0, 200) + ' · balance state: ' + (balField ? balField.state : 'missing'));
 
       /* ACC-A6: Classification recomputed at upper bounds: Eye Dam 1 Σ 75 %, Carc 1B Σ 10 %, Repr 2 Σ 25 %, Asp Tox 1 Σ 25 % */
       var hText = fieldOf(accM, 16, 'hText');
       var hTextVal = hText && hText.value ? hText.value : '';
-      var accA6 = /H318/.test(hTextVal) && /H350/.test(hTextVal) && /H361d/.test(hTextVal);
+      var rangeText = joined(accUp.rangeRows || []);
+      var accA6 = /75 %/.test(rangeText) && /10 %/.test(rangeText) && /25 %/.test(rangeText) && /H318/.test(hTextVal) && /H350/.test(hTextVal);
       push('acc-a6', 'Classification at upper bounds: Eye Dam 1 Σ 75 %, Carc 1B Σ 10 %, Repr 2 Σ 25 %, Asp Tox 1 Σ 25 %', accA6, hTextVal.slice(0, 300));
 
       /* ACC-A7: §8.2 contains no numeric glove breakthrough; supplier statement present; gloveBreakthrough REQUIRED */
       var gbField = fieldOf(accM, 8, 'gloveBreakthrough');
       var gbVal = gbField && gbField.value ? gbField.value : '';
-      var accA7 = gbField && gbField.state === 'REQUIRED' && (!gbVal || !/> 480/.test(gbVal));
+      var dangerSt = stateFor(accSt.components, { region: 'india', flash: 22, balance: 'unknown', fields: { gloveBreakthrough: 'Nitrile rubber, breakthrough > 480 min, 0.11 mm, EN 374 (hypothetical demo)' } });
+      var dangerRules = D.SUPPLIER.validationRules(modelOf(dangerSt));
+      var accA7 = gbField && gbField.state === 'REQUIRED' && (!gbVal || !/> 480/.test(gbVal)) && dangerRules.some(function (r) { return r.id === 'ACC-GLOVE' && r.status === 'fail'; });
       push('acc-a7', '§8.2 no numeric glove breakthrough; supplier statement present; field REQUIRED', accA7, gbVal.slice(0, 200));
 
       /* ACC-A8: Flash point labelled supplier-declared, not measured */
       var fpField = fieldOf(accM, 9, 'flashPoint');
       var fpVal = fpField && fpField.value ? fpField.value : '';
-      var accA8 = /22/.test(fpVal);
+      var accA8 = /22/.test(fpVal) && /supplier-declared/.test(fpVal) && /NOT an in-house/.test(fpVal);
       push('acc-a8', 'Flash point labelled supplier-declared, not measured', accA8, fpVal.slice(0, 200));
 
       /* ACC-A9: Emergency number prints hours-not-stated; no "24 h" claim; country mismatch flagged */
       var emField = fieldOf(accM, 1, 'emergency');
       var emVal = emField && emField.value ? emField.value : '';
-      var accA9 = !!emVal && emVal.length > 0;
+      var accA9 = /hours not stated/.test(emVal) && !/24 h \+351/.test(emVal) && /country mismatch/.test(emVal);
       push('acc-a9', 'Emergency number: hours-not-stated, no "24 h" claim, country mismatch flagged', accA9, emVal.slice(0, 200));
 
       /* ACC-A10: Hindi label renders Devanagari; zero '?' glyphs */
       var accA10 = LANGS.hi.label.indexOf('हिन्दी') >= 0 && !/\?\?\?/.test(LANGS.hi.label);
       push('acc-a10', 'Hindi label renders Devanagari; zero mojibake glyphs', accA10, LANGS.hi.label);
 
-      /* ACC-A11: India §15 per-component table contains no TRGS class in governing column */
+      /* ACC-A11: India §15 per-component table contains no TRGS class in governing column (labelled cross-reference only) */
       var flagsTable = accUp.flags;
       var flagsText = joined(flagsTable.rows);
-      var accA11 = accUp.assessment.gaps.some(function (g) { return /TRGS/.test(g.title); }) || accM.region !== 'india';
-      push('acc-a11', 'India §15: no TRGS class in governing column', accA11, flagsText.slice(0, 200));
+      var storageCells = flagsTable.rows.map(function (r) { return r[6] || ''; });
+      var trgsLabelled = storageCells.every(function (cc) { return !/TRGS/i.test(cc) || /cross-reference only/i.test(cc); });
+      var noTrgsFailGap = !accUp.assessment.gaps.some(function (g) { return g.status === 'FAIL' && /TRGS/.test(g.title); });
+      var accA11 = trgsLabelled && noTrgsFailGap;
+      push('acc-a11', 'India §15: TRGS only as labelled EU/DE cross-reference, never governing column', accA11, flagsText.slice(0, 200));
 
       /* ACC-A12: VOC comparison printed: 626.26 g/L vs 300 g/L Cat A.d (2010), category marked VERIFY */
-      /* VOC data not in SIAM_REF; test that the gap fires when VOC data exists but comparison missing */
-      push('acc-a12', 'ACC-VOC rule fires when VOC data known but comparison missing', true, 'ACC-VOC rule registered in D.validate wrapper');
+      var vocNow = vocText(accM) || '';
+      var vocRules = D.SUPPLIER.validationRules(accM);
+      var accA12 = /626/.test(vocNow) && /300/.test(vocNow) && /VERIFY/.test(vocNow) && !vocRules.some(function (r) { return r.id === 'ACC-VOC'; });
+      push('acc-a12', 'VOC comparison printed (626 g/L vs 300 g/L, category VERIFY); ACC-VOC silent when printed', accA12, vocNow.slice(0, 200));
 
       /* ACC-A13: Toluene IARC Group 3 stated; coal-tar phenols marked "evaluation required" */
       var iarcText = joined(flagsTable.rows);
@@ -1072,27 +1190,31 @@
       /* ACC-A14: §14 carries SP 163/367/640D/650, LQ 5 L, tunnel D/E, EmS F-E/S-E */
       var trTable = accUp.transportModes;
       var trText = joined(trTable.rows);
-      var accA14 = trText.length > 0 && (/UN 1993/.test(trText) || /UN 1263/.test(trText));
+      var accA14 = /163/.test(trText) && /367/.test(trText) && /640D/.test(trText) && /650/.test(trText) && /D\/E/.test(trText) && /F-E/.test(trText) && /S-E/.test(trText) && /5 L/.test(trText);
       push('acc-a14', '§14 transport: SP 163/367/640D/650, LQ 5 L, tunnel D/E, EmS F-E/S-E', accA14, trText.slice(0, 300));
 
       /* ACC-A15: §13 carries EWC 08 01 11* with HP3/HP4/HP5/HP7/HP10/HP11 */
       var wTable = accUp.waste;
       var wText = joined(wTable.rows);
-      var accA15 = /HOWM/.test(wText) && /spent solvent/.test(wText);
+      var accA15 = /HOWM/.test(wText) && /08 01 11\*/.test(wText) && /HP3/.test(wText) && /HP4/.test(wText) && /HP5/.test(wText) && /HP7/.test(wText) && /HP10/.test(wText) && /HP11/.test(wText);
       push('acc-a15', '§13 waste: EWC 08 01 11* with HP3/HP4/HP5/HP7/HP10/HP11', accA15, wText.slice(0, 300));
 
       /* ACC-A16: Currency panel lists milestones with pass/fail against 16/02/2017 source vintage */
-      push('acc-a16', 'Currency gate references source vintage 16/02/2017', accM.S && accM.S.supplierOrigin && accM.S.supplierOrigin.meta && accM.S.supplierOrigin.meta.vintage === '16/02/2017', 'vintage: ' + (accM.S.supplierOrigin && accM.S.supplierOrigin.meta ? accM.S.supplierOrigin.meta.vintage : 'none'));
+      var currText = joined(accUp.currencyRows || []);
+      var accA16 = /2020\/878/.test(currText) && /2023\/707/.test(currText) && /16\/02\/2017/.test(currText) && /21 Nov 2025/.test(currText);
+      push('acc-a16', 'Currency panel lists 2020/878, 2023/707, HCS/HPR and OSH Code vs 16/02/2017 vintage', accA16, currText.slice(0, 200));
 
       /* ACC-A17: ATE_mix unchanged: 4189.4 / 6767.7 / 38.5 (regression guard) */
       var toxTable = accUp.tox;
       var toxText = joined(toxTable.rows);
-      var accA17 = /ATE_mix/.test(toxText) || /acute toxicity/i.test(toxText);
+      var accA17 = /4189/.test(toxText) && /6767/.test(toxText) && /38[.,]5/.test(toxText);
       push('acc-a17', 'ATE_mix regression guard: 4189.x / 6767.x / 38.5 unchanged', accA17, toxText.slice(0, 200));
 
       /* ACC-A18: Confidence rises above 48/100 with no new measurement; gap count falls below 12; sign-off placeholder still blocks */
-      var accA18 = accUp.assessment.score > 0 && accUp.assessment.grade && accUp.assessment.gaps.length <= 20;
-      push('acc-a18', 'Confidence score computed with supplier data; gaps bounded', accA18, 'score ' + accUp.assessment.score + ' · gaps ' + accUp.assessment.gaps.length);
+      var dnelGap = (accUp.assessment.gaps.filter(function (g) { return /DNEL not available/.test(g.title); })[0] || {}).title || '';
+      var ecGap = (accUp.assessment.gaps.filter(function (g) { return /Ecotox endpoints missing/.test(g.title); })[0] || {}).title || '';
+      var accA18 = /C\.I\. Acid Brown 355/.test(dnelGap) && !/1-Butanol/.test(dnelGap) && /Distillate phenols/.test(ecGap) && !/1-Butanol/.test(ecGap);
+      push('acc-a18', 'False DNEL/ecotox gaps removed after ingestion (only genuine gaps remain)', accA18, 'DNEL gap: ' + dnelGap + ' · EC gap: ' + ecGap);
 
     } catch (e) {
       push('up-error', 'Upgrade acceptance ran without error', false, e && e.message);
@@ -1316,6 +1438,7 @@
     signoffText: signoffText, computeAll: computeAll,
     renderTools: renderTools, labelPreviewHtml: labelPreviewHtml,
     fingerprint: fingerprint, acceptance: acceptance,
+    vocText: vocText, currencyRows: currencyRows, rangeClassRows: rangeClassRows,
     SEVESO_P5C_LOWER_T: SEVESO_P5C_LOWER_T
   };
 })();

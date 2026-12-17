@@ -2412,9 +2412,17 @@
       ];
       st.productType = 'mixture';
       st.flash = 22; st.flashMethod = 'closed cup (ASTM D93)';
+      st.flashOrigin = 'supplier-declared';
       st.mixtureBp = 141;
       st.balance = 'organic';
       st.stale = false;
+      /* Demo-declared storage assumption for distillate phenols. The SIAM SDS
+         requires cool, dry, ventilated storage away from oxidisers but gives
+         no numeric band; this 5–30 °C band is a demo formulation/storage
+         assumption entered by the user, not a supplier-declared value. */
+      st.compOverrides = {
+        distillate_phenols: { storeMin: 5, storeMax: 30, densityNum: 1.05, vp: 0.01 }
+      };
       /* Ingest the SIAM supplier SDS so §9/§12/§8/§14/§13 values carry
          Tier A supplier provenance instead of "no data — VERIFY". */
       if (typeof D.SUPPLIER !== 'undefined' && typeof D.SUPPLIER.ingestSupplier === 'function') {
@@ -2434,8 +2442,8 @@
       st.fields.recommendedUse = 'Paints and varnishes; adhesive. For professional and industrial use only. Descriptors: SU3 / PROC7 / PROC10 / PC9a (verify against the actual application method).';
       st.fields.specificUses = 'Professional and industrial coating of wood and metal surfaces; enamel paint and varnish application.';
       st.fields.wasteCode = 'HOWM Rules 2016 Schedule 1 — spent solvent / paint residue (verify with SPCB). EU EWC 08 01 11* with HP3/HP4/HP5/HP7/HP10/HP11 is a cross-reference only.';
-      st.fields.incompatText = 'Water; strong acids; strong bases; combustible materials; direct impact or shock. Avoid contact with foodstuffs. The fixed group matrix R01-R26 reports no cross-group reaction among the declared components; this is a matrix result, not a full chemical-safety assessment.';
-      st.fields.incompatMirror = st.fields.incompatText;
+      st.fields.incompatText = 'No hazardous reactions under normal handling and storage are expected. The fixed group matrix R01-R26 reports no cross-group reaction among the declared components; this is a matrix result, not a full chemical-safety assessment.';
+      st.fields.incompatMirror = 'Water; strong acids; strong bases; combustible materials; direct impact or shock. Avoid contact with foodstuffs.';
       st.fields.preparer = 'Demo preparer, competent person (hypothetical)';
       st.fields.tradeName = 'Esmalte SIAMTN (demo)';
       st.fields.productCode = 'ESM-SIAMTN-DEMO-2026';

@@ -18,7 +18,7 @@
     var missing = active && (state === 'REQUIRED' || state === 'CONDITIONAL') && o.requiresValue !== false && !String(value).trim();
     return {
       id: o.id, label: o.label, state: state, active: active, value: value, reason: o.reason || '',
-      source: o.source || '', derives: o.derives || [], feeds: o.feeds || [], prov: o.prov || null, tier: o.tier || '', type: o.type || 'auto',
+      source: o.source || '', derives: o.derives || [], feeds: o.feeds || [], prov: o.prov || null, tier: o.tier || '', type: o.type || 'auto', table: o.table || null,
       options: o.options || null, placeholder: o.placeholder || '', missing: missing,
       stale: active && state === 'CONFIRM' && !!o.stale, locked: state === 'AUTO', unit: o.unit || '',
       requiresValue: o.requiresValue !== false, note: o.note || '', bind: o.bind || null, requiredIf: o.requiredIf || '',
@@ -205,19 +205,20 @@
 
     /* ---------------- 9 ---------------- */
     var s9 = [];
+    var flashSupplierDeclared = !!(M.supplierFlash && S.flashOrigin !== 'measured-in-house');
     s9.push(field({
-      id: 'flashPoint', label: 'Measured mixture flash point', state: confirmState('flash', 'REQUIRED'), active: M.physical.required || !!subConfirm.flash, type: 'auto',
-      value: M.physical.flash == null ? '' : D.fmt(M.physical.flash, 1) + ' °C',
+      id: 'flashPoint', label: flashSupplierDeclared ? 'Flash point (supplier-declared)' : 'Measured mixture flash point', state: confirmState('flash', 'REQUIRED'), active: M.physical.required || !!subConfirm.flash, type: 'auto',
+      value: M.physical.flash == null ? '' : D.fmt(M.physical.flash, 1) + ' °C' + (flashSupplierDeclared ? ' — supplier-declared · ' + (M.supplierFlash.source || 'supplier §9') + ' · method: ' + (M.supplierFlash.method || 'closed cup') + ' · NOT an in-house measurement' : ''),
       suggest: subConfirm.flash ? { label: 'Adopt published value', value: subConfirm.flash.published, num: subConfirm.flash.num, tier: subConfirm.flash.tier, source: subConfirm.flash.source } : null,
       reason: subConfirm.flash ? confirmReason('flash', '')
         : M.physical.required
           ? (M.physical.staleFlash ? 'The measured value belonged to a different composition and was discarded. Enter a measured flash point for the current blend.' : 'Required: a flammable-liquid mixture must be classified from a measured flash point, not from an average of component values. Enter it in the control rail (§9 physical data).')
           : 'Inactive: no flammable-liquid classification applies. Water is not combustible; this is Not applicable, not "No data available".',
-      source: M.physical.flash != null ? 'Measured product data' : 'Supplier SDS §9 (published)', requiredIf: 'any flammable component in a mixture', feeds: ['2', '7', '14'], bind: 'flash',
+      source: flashSupplierDeclared ? 'Supplier SDS §9 (supplier-declared)' : (M.physical.flash != null ? 'Measured product data' : 'Supplier SDS §9 (published)'), requiredIf: 'any flammable component in a mixture', feeds: ['2', '7', '14'], bind: 'flash',
       prov: M.physical.flash != null ? [{
-        source: M.physical.pureValue ? 'Substance flash point for the pure component' : 'Measured mixture flash point',
+        source: flashSupplierDeclared ? ('Supplier-declared flash point · ' + (M.supplierFlash.source || 'supplier §9')) : (M.physical.pureValue ? 'Substance flash point for the pure component' : 'Measured mixture flash point'),
         locator: M.physical.pureValue ? 'component record / supplier SDS §9' : 'measured value for composition ' + (S.flashFor || M.compSignature),
-        tier: M.physical.pureValue ? 'A' : 'A', date: D.A1_ACCESSED, kind: M.physical.pureValue ? 'supplier SDS' : 'measured value',
+        tier: 'A', date: D.A1_ACCESSED, kind: flashSupplierDeclared ? 'supplier-declared' : (M.physical.pureValue ? 'supplier SDS' : 'measured value'),
         rule: M.physical.pureValue ? 'A 100 % single component uses its own substance flash point.' : 'A measured value is tied to one composition; it is invalidated when the composition signature changes.',
         formula: 'signature = sorted(component id:concentration); measured FP valid only while signature matches'
       }] : null
@@ -290,13 +291,13 @@
     var s10 = [];
     s10.push(field({
       id: 'reactivity', label: '§10.1 Reactivity', state: 'AUTO', type: 'auto',
-      value: (M.incompat.pairs.length ? 'Gate A matrix findings are present. ' + M.incompat.text : 'No dangerous reactivity expected under normal handling and storage conditions. ' + M.incompat.text) +
+      value: (M.incompat.pairs.length ? 'Gate A matrix findings are present: ' + M.incompat.pairs.map(function (p) { return p.a + ' + ' + p.b; }).join('; ') + '. ' + M.incompat.text : 'No dangerous reactivity expected under normal handling and storage conditions.') +
         (M.flags.waterReactive ? ' Water-reactive: contact with water can generate heat, gas or an explosive atmosphere.' : ''),
       reason: 'Derived from Gate A of the validity gate: the fixed reactive-group × group matrix R01–R26. Undetermined groups stay "no data", never compatible.',
       source: 'Gate A / fixed group matrix', derives: ['§3', '§7'], feeds: ['§10', '§7', '§14']
     }));
     s10.push(field({
-      id: 'incompatText', label: '§10.3 Incompatible materials', state: 'CONFIRM', type: 'textarea',
+      id: 'incompatText', label: '§10.3 Possibility of hazardous reactions', state: 'CONFIRM', type: 'textarea',
       value: v(S, 'incompatText', M.incompat.text),
       reason: 'Must contain every Gate A finding. A finding missing from this text raises DYN20.',
       source: 'Matrix + user review', derives: ['§3'], feeds: ['§10', '§7'], stale: S.stale
@@ -308,6 +309,12 @@
       source: 'Component flags', derives: ['§7'], feeds: ['§10']
     }));
     s10.push(field({
+      id: 'incompatMirror', label: '§10.5 Materials to avoid (incompatible materials)', state: 'CONFIRM', type: 'textarea',
+      value: v(S, 'incompatMirror', M.incompat.text),
+      reason: 'Materials to avoid. Must mirror every Gate A finding in §10.3; DYN10 blocks an empty mirror.',
+      source: '§10.3 mirror + supplier SDS §10.5', derives: ['§10.3'], feeds: ['§10'], stale: S.stale
+    }));
+    s10.push(field({
       id: 'decomp', label: '§10.6 Hazardous decomposition products', state: 'AUTO', type: 'auto',
       value: (M.comps.some(function (x) { return x.c.id === 'h2o2'; }) ? 'Oxygen and water vapour; decomposition is accelerated above 100 °C and by contaminants. ' : '') +
         'Carbon oxides and irritating fumes if burned. ' + (M.comps.some(function (x) { return x.c.id === 'naoh' || x.c.id === 'koh'; }) ? 'Corrosive alkaline fumes.' : '') + ' See §5 for combustion products.',
@@ -315,13 +322,7 @@
       source: 'Component data', derives: ['§3', '§5'], feeds: ['§10', '§5']
     }));
     s10.push(field({
-      id: 'incompatMirror', label: '§10.5 Incompatibility mirror', state: 'CONFIRM', type: 'textarea',
-      value: v(S, 'incompatMirror', M.incompat.text),
-      reason: 'Mirror of §10.3. The audited supplier SDS left §10.5 empty while §10.3 was full; DYN10 blocks that defect.',
-      source: '§10.3 mirror', derives: ['§10.3'], feeds: ['§10'], stale: S.stale
-    }));
-    s10.push(field({
-      id: 'polymerisation', label: 'Polymerisation / inhibitor controls', state: 'CONDITIONAL', active: !!M.flags.inhibitor, type: 'textarea',
+      id: 'polymerisation', label: '§10.2 Chemical stability / inhibitor controls', state: 'CONDITIONAL', active: !!M.flags.inhibitor, type: 'textarea',
       value: val(S, 'polymerisation', M.flags.inhibitor ? 'Keep the inhibitor at the specified concentration, monitor temperature and exclude initiators. Do not blanket with inert gas. Observe shelf life.' : ''),
       reason: 'Required for an inhibited or polymerisable component.',
       source: 'Component flags', requiredIf: 'inhibitor present', feeds: ['10', '7']
@@ -375,7 +376,7 @@
       id: 'carcTable', label: 'Carcinogenicity / component reference values', state: 'AUTO', type: 'auto',
       value: M.comps.map(function (x) {
         var c = x.c;
-        var listing = c.iarc || 'No IARC listing in the verified set';
+        var listing = c.iarc ? String(c.iarc) : (c.id === 'distillate_phenols' ? 'IARC evaluation required for coal-tar-derived stream — VERIFY' : 'No IARC listing in sources checked — VERIFY current IARC list');
         if (c.prop65 && (M.region === 'us' || M.region === 'ca')) listing += '; California Prop 65 listed';
         return c.name + ': ' + listing + '. ' + (c.ateRef || '');
       }).join('\n'),
@@ -416,9 +417,21 @@
       ecotoxRows.push(['Aquatic toxicity', 'Water', 'Not applicable', 'Water is not classified for aquatic toxicity', 'Not applicable']);
     } else {
       M.comps.forEach(function (x) {
+        var sup = x.supplierEcotox;
+        if (sup) {
+          (sup.fish || []).forEach(function (f) {
+            ecotoxRows.push([x.c.name, 'Fish LC50' + (f.value == null ? ' (range)' : ' ' + f.value + ' ' + f.unit), D.fmt(x.pct, 2) + '%', (f.species || '') + (f.temp ? ', ' + f.temp + ' h' : ''), 'Tier A · supplier §12.1']);
+          });
+          (sup.daphnia || []).forEach(function (f) {
+            ecotoxRows.push([x.c.name, 'Daphnia EC50' + (f.value == null ? ' (range)' : ' ' + f.value + ' ' + f.unit), D.fmt(x.pct, 2) + '%', (f.species || '') + (f.temp ? ', ' + f.temp + ' h' : ''), 'Tier A · supplier §12.1']);
+          });
+          (sup.algae || []).forEach(function (f) {
+            ecotoxRows.push([x.c.name, 'Algae EC50' + (f.value == null ? ' (range)' : ' ' + f.value + ' ' + f.unit), D.fmt(x.pct, 2) + '%', (f.species || '') + (f.temp ? ', ' + f.temp + ' h' : ''), 'Tier A · supplier §12.1']);
+          });
+        }
         var a = x.c.aquatic;
         if (!a) {
-          ecotoxRows.push([x.c.name, 'No data in seeded set', '—', 'VERIFY — supplier §12', 'Contributes no data']);
+          if (!sup) ecotoxRows.push([x.c.name, 'No data in seeded set', '—', 'VERIFY — supplier §12', 'Contributes no data']);
         } else {
           if (a.acute) {
             ecotoxRows.push([x.c.name, 'Aquatic Acute ' + a.acute + (a.m ? ', M=' + a.m : ''), D.fmt(x.pct, 2) + '%', 'GHS summation × M-factor', D.fmt(x.pct * (a.m || 1), 2) + '% of 25% cut-off']);
@@ -446,13 +459,30 @@
     } else if (M.comps.some(function (x) { return x.c.id === 'h2o2'; })) {
       persistRows.push(['Hydrogen peroxide', 'Water', '—', 'Readily degraded / reactive in water', 'Rapid degradation indicated']);
     } else {
-      persistRows.push(['Mixture', 'Biodegradability', 'No verified data', 'VERIFY — supplier §12', 'No verified biodegradation half-life']);
-      persistRows.push(['Mixture', 'Bioaccumulation (log Kow / BCF)', 'No verified data', 'VERIFY — supplier §12', 'no data — VERIFY']);
-      persistRows.push(['Mixture', 'Mobility in soil (Koc)', 'No verified data', 'VERIFY — supplier §12', 'no data — VERIFY']);
-      persistRows.push(['Mixture', 'PBT / vPvB / PMT / vPvM', 'No verified conclusion', 'VERIFY — REACH dossier', 'Print "no data" until assessed']);
+      var anySupplierPersist = false;
+      M.comps.forEach(function (x) {
+        var pe = x.supplierPersistence;
+        if (pe) {
+          anySupplierPersist = true;
+          persistRows.push([x.c.name, 'Biodegradability', pe.percent + '% in ' + pe.period, pe.method + (pe.bodCod != null ? ' · BOD5/COD ' + pe.bodCod : ''), 'Tier A · supplier §12.2']);
+        }
+        var bi = x.supplierBioaccum;
+        if (bi) {
+          anySupplierPersist = true;
+          if (bi.logPow != null) persistRows.push([x.c.name, 'log Pow', String(bi.logPow), 'octanol–water', 'Tier A · supplier §12.3']);
+          if (bi.bcf != null) persistRows.push([x.c.name, 'BCF', String(bi.bcf), 'bioconcentration', 'Tier A · supplier §12.3']);
+          if (bi.koc != null) persistRows.push([x.c.name, 'Koc', String(bi.koc), 'organic carbon', 'Tier A · supplier §12.4']);
+          if (bi.henry != null) persistRows.push([x.c.name, 'Henry constant', String(bi.henry) + ' Pa·m³/mol', 'air–water', 'Tier A · supplier §12.4']);
+        }
+      });
+      if (!anySupplierPersist) {
+        persistRows.push(['Mixture', 'Biodegradability', 'No verified data', 'VERIFY — supplier §12', 'No verified biodegradation half-life']);
+        persistRows.push(['Mixture', 'Bioaccumulation (log Kow / BCF)', 'No verified data', 'VERIFY — supplier §12', 'no data — VERIFY']);
+        persistRows.push(['Mixture', 'Mobility in soil (Koc)', 'No verified data', 'VERIFY — supplier §12', 'no data — VERIFY']);
+      }
     }
     s12.push(field({
-      id: 'persistence', label: '§12.2 Persistence / degradability', state: 'AUTO', type: 'table',
+      id: 'persistence', label: '§12.2–12.4 Persistence, bioaccumulation and mobility', state: 'AUTO', type: 'table',
       table: {
         headers: ['Endpoint', 'Substance', 'Status', 'Method / basis', 'Result'],
         rows: persistRows,
@@ -463,14 +493,14 @@
       source: 'Component data', derives: ['§3'], feeds: ['12']
     }));
     s12.push(field({
-      id: 'pbt', label: 'PBT / vPvB / PMT / vPvM', state: 'AUTO', type: 'auto',
+      id: 'pbt', label: '§12.5 PBT / vPvB / PMT / vPvM', state: 'AUTO', type: 'auto',
       value: eu ? 'EU 2020/878 requires an ED/PBT/vPvB/PMT/vPvM assessment for substances (transition expired 1 Nov 2026). For a mixture, assess each component; no verified PBT conclusion is available in this set.'
         : 'No verified PBT/vPvB/PMT/vPvM conclusion is loaded for the selected components. State "no data" rather than "not PBT/vPvB"; keep the internal assessment on file.',
       reason: 'Region-gated wording: the EU schema requires the ED/PBT assessment; other regions state "no data" rather than implying a negative conclusion.',
       source: 'Region overlay', derives: ['region', '§3'], feeds: ['12', '15']
     }));
     s12.push(field({
-      id: 'ed', label: 'Endocrine-disruptor assessment', state: 'AUTO', type: 'auto',
+      id: 'ed', label: '§12.6 Endocrine-disruptor assessment', state: 'AUTO', type: 'auto',
       value: eu ? 'Component-level ED assessment required for substances under the EU regime. No verified ED conclusion is loaded; do not print "not an endocrine disruptor" without a source.' : 'ED fields are not part of the selected regional schema.',
       reason: 'EU-specific field set. It disappears when the region changes to UK/CA/global.',
       source: 'Region overlay', derives: ['region'], feeds: ['12', '15']
@@ -623,7 +653,10 @@
     }));
     s15.push(field({
       id: 'cmrNote', label: 'CMR / nano / other notes', state: 'AUTO', type: 'auto',
-      value: (M.comps.some(function (x) { return x.c.iarc; }) ? 'IARC listing present: ' + M.comps.filter(function (x) { return x.c.iarc; }).map(function (x) { return x.c.name + ' (' + x.c.iarc + ')'; }).join('; ') + '. ' : '') + (S.nano === 'yes' ? 'Nanoform obligations apply; see §3 and §9. ' : '') + 'No CMR certification is implied by this draft.',
+      value: (M.comps.filter(function (x) { return (x.c.classes || []).some(function (k) { return /carc|muta|repr/.test(k); }); }).length
+        ? 'CMR trigger present (Carc./Muta./Repr. component at ≥0.1 %): sale and distribution to the general public is prohibited in the EU (supplier §15, Annex XVII / Directive 90/394/EC arts. 4–5 as cross-reference). ' + (R === 'india' ? 'Indian consumer/public-sale position: VERIFY with the competent authority — do not supply to the general public pending that determination.' : 'Apply the destination-market CMR public-sale and workplace restrictions.') + ' '
+        : '') +
+        (M.comps.some(function (x) { return x.c.iarc; }) ? 'IARC listing present: ' + M.comps.filter(function (x) { return x.c.iarc; }).map(function (x) { return x.c.name + ' (' + x.c.iarc + ')'; }).join('; ') + '. ' : '') + (S.nano === 'yes' ? 'Nanoform obligations apply; see §3 and §9. ' : ''),
       reason: 'Derived from component listings and the nanoform control.',
       source: 'Component listings', derives: ['§3'], feeds: ['15']
     }));

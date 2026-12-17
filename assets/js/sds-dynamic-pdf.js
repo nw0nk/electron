@@ -25,7 +25,9 @@
     };
     s = s.replace(/[\u2080-\u2089]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0x2080 + 48); });
     s = s.replace(/[₁₂₃₄₅₆₇₈₉₀⁰¹²³⁴⁵⁶₇₈₉–—−≥≤×≈≠→←·•●○…’‘“”µΣ∑Δ€™®©✓✔✗✘½¼¾\u00A0]/g, function (c) { return map[c] || c; });
-    return s.replace(/[^\u0000-\u00FF\n\u0900-\u097F]/g, '?');
+    /* Helvetica carries no Devanagari glyphs: Devanagari is rendered to canvas
+       images on the label page; body text stays Latin-1 to avoid mojibake. */
+    return s.replace(/[^\u0000-\u00FF\n]/g, '?');
   }
   function slug(s) {
     return String(s || 'SDS').replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 64) || 'SDS';
@@ -357,7 +359,9 @@
   /* ---------- clean SDS ---------- */
   var CLEAN_SKIP = {
     sumCheck: 1, tierNote: 1, labelRationale: 1, reducedLabel: 1, concentrationBasis: 1,
-    balanceNature: 1, classificationOverride: 1, overrideReason: 1
+    balanceNature: 1, classificationOverride: 1, overrideReason: 1,
+    /* De-duplicate: the systematic table for the subsection is printed once. */
+    mixtureComponents: 1, upExposureTable: 1, upToxTable: 1, upEcotoxTable: 1
   };
   Doc.prototype.cleanValue = function (f) {
     if (typeof f.value === 'boolean') return f.value ? 'Yes' : 'No';
@@ -455,22 +459,33 @@
       this.ensure(22);
       this.sectionTitle(sec.no, sec.title);
       if (sec.no === 2) this.pictoRow();
+      var hasUpPhys = sec.fields.some(function (x) { return x.id === 'upPhysicalTable'; });
+      var hasClassProc = sec.fields.some(function (x) { return x.id === 'classProcTable' && x.table && x.table.rows && x.table.rows.length; });
       var printed = 0;
       sec.fields.forEach(function (f) {
         if (!f.active) return;
         if (CLEAN_SKIP[f.id]) return;
+        /* §9: the full property table already prints every input row. */
+        if (sec.no === 9 && hasUpPhys && ['flashPoint', 'flashMethod', 'formFields', 'appearance', 'ph', 'density', 'boilingBehaviour', 'naProperties'].indexOf(f.id) >= 0) return;
+        /* §16: the procedure table already prints per-class arithmetic. */
+        if (sec.no === 16 && hasClassProc && f.id === 'classificationMethod') return;
+        /* Region-inactive listing blocks add saturation, not information. */
+        if (typeof f.value === 'string' && /block inactive for the selected region/i.test(f.value)) return;
+        /* Tables render even when their summary value is empty. */
+        if (f.type === 'table' && f.table) {
+          this.renderTableField(f);
+          if (f.id === 'ppeTable') this.ppePictograms();
+          printed++;
+          return;
+        }
         if (f.type === 'checkbox' && !f.value) return;
         if ((f.value === '' || f.value == null) && f.state === 'OPTIONAL') return;
         if ((f.value === '' || f.value == null) && f.type !== 'auto' && f.state !== 'REQUIRED' && f.state !== 'CONDITIONAL') return;
         var missing = f.missing && (f.state === 'REQUIRED' || f.state === 'CONDITIONAL') && !String(f.value).trim();
-        if (f.type === 'table' && f.table) {
-          this.renderTableField(f);
-        } else if (f.state === 'AUTO' || f.type === 'auto') {
-          this.fieldRow(f.label, this.cleanValue(f), missing);
-        } else if (missing) {
-          this.fieldRow(f.label, 'MISSING - DO NOT ISSUE', true);
+        if (missing) {
+          this.subsectionRow(f.label, 'MISSING - DO NOT ISSUE', true);
         } else {
-          this.fieldRow(f.label, this.cleanValue(f), false);
+          this.subsectionRow(f.label, this.cleanValue(f), missing);
         }
         printed++;
       }, this);
@@ -485,7 +500,10 @@
     this.para('Revision date: ' + (S.fields.revisionDate || today()) + '  ·  Document status: draft for competent-person review. The engine is a drafting aid, not the signatory.', { size: 7.6, color: C.grey });
     this.para('This SDS was generated from the selected composition, measured physical data and seeded component records. Unverified values are printed as “no data — VERIFY” and are registered in Section 16 with their verification route.', { size: 7.2, color: C.grey, lh: 3.6 });
 
-    /* ---------- end page ---------- */
+    /* ---------- label preview page (before the closing page) ---------- */
+    try { this.labelPage(); } catch (e) { /* label page is additive */ }
+
+    /* ---------- closing page ---------- */
     this.newPage();
     d.setFont('helvetica', 'bold'); d.setFontSize(9.5); d.setTextColor(C.navy[0], C.navy[1], C.navy[2]);
     d.text(pdfSafe(this.product), this.ML, this.y + 4);
@@ -497,16 +515,14 @@
     this.y += 6;
     this.para('The information contained in this safety data sheet is based on sources, technical knowledge and current legislation at the date of revision, without being able to guarantee its accuracy. This information cannot be considered a guarantee of the properties of the product, it is simply a description of the safety requirements. The occupational methodology and conditions of use are not within our awareness or control, and it is ultimately the responsibility of the user to take the necessary measures to obtain the legal requirements concerning the manipulation, storage, use and disposal of chemical products. The information on this safety data sheet only refers to this product, which should not be used for needs other than those specified.', { size: 7.2, color: C.body, lh: 3.8 });
     this.y += 8;
+    var latestRev = (S.revisionHistory && S.revisionHistory[0] && (S.revisionHistory[0].rev || S.revisionHistory[0].version)) || 'Draft';
     d.setFont('helvetica', 'normal'); d.setFontSize(7); d.setTextColor(C.grey[0], C.grey[1], C.grey[2]);
     d.text('Date of compilation: ' + (S.fields.revisionDate || today()), this.ML, this.y);
     d.text('Revised: ' + (S.fields.revisionDate || today()), this.ML + 55, this.y);
-    d.text('Version: 3 (Replaced 2)', this.ML + 110, this.y);
+    d.text('Version: ' + latestRev, this.ML + 110, this.y);
     this.y += 7;
     d.setFont('helvetica', 'bold'); d.setFontSize(7.5); d.setTextColor(C.ink[0], C.ink[1], C.ink[2]);
     d.text('- END OF SAFETY DATA SHEET -', this.ML, this.y + 4);
-
-    /* ---------- label preview page ---------- */
-    try { this.labelPage(); } catch (e) { /* label page is additive */ }
 
     /* ---------- insert front-matter page (page 1): TOC + emergency quick card ---------- */
     var inserted = false;
@@ -641,21 +657,36 @@
     var d = this.d, self = this;
     var total = widths.reduce(function (a, b) { return a + b; }, 0);
     function head() {
-      self.ensure(6.5);
+      self.ensure(10);
       var top = self.y;
+      d.setFont('helvetica', 'bold'); d.setFontSize(6.2);
+      var headLines = headers.map(function (h, i) {
+        return d.splitTextToSize(pdfSafe(h), Math.max(6, widths[i] - 2.4));
+      });
+      var headMax = 1;
+      headLines.forEach(function (l) { if (l.length > headMax) headMax = l.length; });
+      var headH = Math.max(6, headMax * 3.1 + 2.6);
       d.setFillColor(C.navy[0], C.navy[1], C.navy[2]);
-      d.rect(self.ML, top, total, 6, 'F');
-      d.setFont('helvetica', 'bold'); d.setFontSize(6.2); d.setTextColor(255, 255, 255);
+      d.rect(self.ML, top, total, headH, 'F');
+      d.setTextColor(255, 255, 255);
       var x = self.ML;
-      headers.forEach(function (h, i) { d.text(pdfSafe(h), x + 1.2, top + 3.9); x += widths[i]; });
+      headLines.forEach(function (lines, i) {
+        lines.forEach(function (line, j) { d.text(line, x + 1.2, top + 3.6 + j * 3.1); });
+        x += widths[i];
+      });
       d.setDrawColor(C.line[0], C.line[1], C.line[2]); d.setLineWidth(0.2);
-      d.line(self.ML, top + 6, self.ML + total, top + 6);
-      self.y = top + 6;
+      d.line(self.ML, top + headH, self.ML + total, top + headH);
+      self.y = top + headH;
     }
     head();
     rows.forEach(function (row, ri) {
       var cellLines = row.map(function (cell, i) {
-        return d.splitTextToSize(pdfSafe(cell == null ? '' : cell), Math.max(6, widths[i] - 2.4));
+        var out = [];
+        String(cell == null ? '' : cell).split(/\r?\n/).forEach(function (seg) {
+          if (seg === '') { out.push(''); return; }
+          d.splitTextToSize(pdfSafe(seg), Math.max(6, widths[i] - 2.4)).forEach(function (l) { out.push(l); });
+        });
+        return out.length ? out : [''];
       });
       var maxLines = 1;
       cellLines.forEach(function (l) { if (l.length > maxLines) maxLines = l.length; });
@@ -683,19 +714,63 @@
     var f = this.CW / total;
     return (widths || []).map(function (w) { return Math.max(10, Number(w || 0) * f); });
   };
+  /* SIAM-style subsection: bold heading on its own line, value as full-width
+     paragraphs beneath. Avoids the cramped two-column rows that caused the
+     overlapping/truncated appearance in §4 and §10 screenshots. */
+  Doc.prototype.subsectionRow = function (label, value, warnMissing) {
+    this.ensure(30);
+    this.para(label, { bold: true, size: 8.6, color: C.navy, lh: 4.2 });
+    var txt = String(value == null || value === '' ? '—' : value);
+    this.para(txt, { size: 8.2, color: warnMissing ? C.red : C.body, lh: 4.0 });
+    this.y += 1.8;
+  };
+  Doc.prototype.ppePictograms = function () {
+    this.ensure(34);
+    var d = this.d;
+    var items = ['HAND', 'EYE', 'BODY', 'RESPIRATOR'];
+    var bw = (this.CW - 9) / 4, bh = 27, top = this.y;
+    items.forEach(function (label, idx) {
+      var x = this.ML + idx * (bw + 3), cx = x + bw / 2;
+      d.setDrawColor(C.navy[0], C.navy[1], C.navy[2]); d.setLineWidth(0.3);
+      d.roundedRect(x, top, bw, bh, 1, 1, 'S');
+      d.setLineWidth(0.45);
+      if (idx === 0) { /* glove: cuff + palm + fingers */
+        d.rect(cx - 5, top + 14, 10, 4, 'S');
+        d.roundedRect(cx - 4.5, top + 4, 9, 10, 2, 2, 'S');
+        d.line(cx - 2, top + 4, cx - 2, top + 8); d.line(cx, top + 4, cx, top + 8); d.line(cx + 2, top + 4, cx + 2, top + 8);
+      } else if (idx === 1) { /* goggles: two lenses + bridge + strap */
+        d.roundedRect(cx - 10, top + 7, 8, 6, 1.5, 1.5, 'S');
+        d.roundedRect(cx + 2, top + 7, 8, 6, 1.5, 1.5, 'S');
+        d.line(cx - 2, top + 9, cx + 2, top + 9);
+        d.line(x + 3, top + 8, cx - 10, top + 9); d.line(cx + 10, top + 9, x + bw - 3, top + 8);
+      } else if (idx === 2) { /* apron/body: neck strap + trapezoid */
+        var pts = [
+          { op: 'm', c: [cx - 6, top + 5] }, { op: 'l', c: [cx - 8, top + 18] },
+          { op: 'l', c: [cx + 8, top + 18] }, { op: 'l', c: [cx + 6, top + 5] }
+        ];
+        d.path(pts); d.stroke();
+        d.line(cx - 6, top + 5, cx - 2, top + 2); d.line(cx + 6, top + 5, cx + 2, top + 2);
+      } else { /* respirator: mask body + straps + two round filters */
+        var mx = cx - 9, my = top + 5, mw = 18, mh = 10;
+        d.roundedRect(mx, my, mw, mh, 3, 3, 'S');
+        d.line(mx + 3, my + 2, mx + 8, my + 2); d.line(mx + 10, my + 2, mx + 15, my + 2);
+        d.circle(cx - 4.5, top + 12.5, 2.4, 'S');
+        d.circle(cx + 4.5, top + 12.5, 2.4, 'S');
+        d.line(mx, my + 4, x + 4, top + 3); d.line(mx + mw, my + 4, x + bw - 4, top + 3);
+        d.line(mx, my + mh - 2, x + 5, top + 16); d.line(mx + mw, my + mh - 2, x + bw - 5, top + 16);
+      }
+      d.setFont('helvetica', 'bold'); d.setFontSize(6.8); d.setTextColor(C.navy[0], C.navy[1], C.navy[2]);
+      d.text(label, cx, top + bh - 2.2, { align: 'center' });
+    }, this);
+    this.y = top + bh + 3;
+  };
   Doc.prototype.renderTableField = function (f) {
     var t = f.table;
-    if (!t) { this.fieldRow(f.label, this.cleanValue(f), false); return; }
-    /* Estimate space needed: label line + value line(s) + table header + at least one row.
-       If we cannot fit label + header + first row, push to a new page so the table
-       never starts orphaned at the bottom of a page (cause of visual overlap/glitch). */
-    var estLabelH = 8;
-    var estValH = (f.value && String(f.value).trim()) ? 8 : 0;
-    var estTableHeadH = 8;
-    var estFirstRowH = 8;
-    this.ensure(estLabelH + estValH + estTableHeadH + estFirstRowH + 6);
-    this.para(f.label, { bold: true, size: 8, color: C.ink, lh: 3.9 });
-    if (f.value && String(f.value).trim()) this.para(String(f.value), { size: 7.6, color: C.grey, lh: 3.5 });
+    if (!t) { this.subsectionRow(f.label, this.cleanValue(f), false); return; }
+    /* Ensure label + table header + first row fit together; otherwise push to
+       a new page so a table never starts orphaned at a page bottom. */
+    this.ensure(30);
+    this.para(f.label, { bold: true, size: 8.8, color: C.navy, lh: 4.2 });
     this.table(t.headers || [], t.rows || [], this.scaledWidths(t.widths));
     if (t.note) this.para(t.note, { size: 6.7, color: C.grey, lh: 3.2 });
     this.y += 1.2;
@@ -743,6 +818,7 @@
     var d = this.d, M = this.M, S = this.S;
     var self = this;
     this.ensure(60);
+    this.y += 6; /* clear the company header block (large title glyphs rise above baseline) */
     this.para('Contents, document control and emergency quick card', { bold: true, size: 12.5, color: C.ink, lh: 5.4 });
     this.para(this.product + '  ·  ' + (M.regionMeta.label || '') + '  ·  Revision ' + (S.fields.revisionDate || today()) +
       (this.fingerprint ? '  ·  Document fingerprint ' + this.fingerprint : ''), { size: 8.2, color: C.body, lh: 4 });
@@ -769,29 +845,45 @@
       'Flash point: ' + (M.physical && M.physical.flash != null ? D.fmt(M.physical.flash, 1) + ' C (' + (S.flashMethod || 'method not stated') + ')' : 'not applicable / no measured value') + '  ·  UN entry: ' + (M.transport && M.transport.un && M.transport.un.no ? ('UN ' + M.transport.un.no + ' ' + M.transport.un.name) : 'not regulated for transport (derived)')
     ], 'warn');
     this.ensure(8);
-    this.para('Document fingerprint: ' + (this.fingerprint || 'not computed') + '  ·  Scan not available on this page (fingerprint printed above for manual verification).', { size: 7.2, color: C.grey, lh: 3.5 });
+    this.para('Document fingerprint: ' + (this.fingerprint || 'not computed') + '  ·  Verify this copy against the issuing system record (product, region, revision, composition signature).', { size: 7.2, color: C.grey, lh: 3.5 });
   };
   Doc.prototype.hindiLabelImage = function (lines) {
     try {
       if (typeof document === 'undefined' || !document.createElement) return null;
       var cv = document.createElement('canvas');
-      cv.width = 1100; cv.height = 620;
+      var lh = 46;
+      cv.width = 1100;
       var ctx = cv.getContext && cv.getContext('2d');
       if (!ctx) return null;
+      /* Word-wrap long lines to the canvas width (no horizontal truncation). */
+      ctx.font = '400 31px "Noto Sans Devanagari", sans-serif';
+      var maxW = cv.width - 72, display = [];
+      lines.slice(1).forEach(function (raw) {
+        var words = String(raw || '').split(/\s+/).filter(Boolean), cur = '';
+        if (!words.length) { display.push(''); return; }
+        words.forEach(function (wd) {
+          var trial = cur ? cur + ' ' + wd : wd;
+          if (ctx.measureText(trial).width > maxW && cur) { display.push(cur); cur = wd; } else cur = trial;
+        });
+        if (cur) display.push(cur);
+      });
+      cv.height = 120 + Math.max(1, display.length) * lh + 48;
+      ctx = cv.getContext('2d');
       ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, cv.width, cv.height);
       ctx.strokeStyle = '#111'; ctx.lineWidth = 6; ctx.strokeRect(10, 10, cv.width - 20, cv.height - 20);
       ctx.fillStyle = '#111';
-      ctx.font = '700 44px "Noto Sans Devanagari", sans-serif';
-      ctx.fillText(lines[0] || '', 36, 72);
-      ctx.font = '400 34px "Noto Sans Devanagari", sans-serif';
-      lines.slice(1).forEach(function (l, i) { ctx.fillText(String(l).slice(0, 64), 36, 140 + i * 52); });
-      return cv.toDataURL('image/png');
+      ctx.font = '700 42px "Noto Sans Devanagari", sans-serif';
+      ctx.fillText(lines[0] || '', 36, 70);
+      ctx.font = '400 31px "Noto Sans Devanagari", sans-serif';
+      display.forEach(function (l, i) { ctx.fillText(l, 36, 128 + i * lh); });
+      return { src: cv.toDataURL('image/png'), width: cv.width, height: cv.height };
     } catch (e) { return null; }
   };
   Doc.prototype.labelPage = function () {
     var M = this.M, S = this.S;
     this.newPage();
     this.labelPageNo = this.d.getNumberOfPages();
+    this.y += 5; /* clear the company header block */
     this.para('Label preview (not the label artwork)', { bold: true, size: 12, color: C.ink, lh: 5.2 });
     this.para('Rendered from the current classification for competent-person proofing. It is not a print-ready label: pack size, precautionary-statement selection and language proof must be confirmed on the physical label artwork.', { size: 7.8, color: C.grey, lh: 3.9 });
     this.rule();
@@ -810,14 +902,14 @@
         var lines = [product, sigText + (signal ? ' (' + signal + ')' : ''), 'Pictograms: ' + ((M.pictos || []).join(', ') || 'none')];
         hText.forEach(function (h) { lines.push(h); });
         lines.push('P: ' + pText);
-        lines.push(String(self.fieldVal(1, 'supplier') || '').slice(0, 64));
-        lines.push(String(self.fieldVal(1, 'emergency') || '').slice(0, 64));
-        var img = self.hindiLabelImage(lines);
-        if (img) {
-          var w = self.CW - 16, h = w * 620 / 1100;
+        lines.push(String(self.fieldVal(1, 'supplier') || ''));
+        lines.push(String(self.fieldVal(1, 'emergency') || ''));
+        var imgObj = self.hindiLabelImage(lines);
+        if (imgObj && imgObj.src) {
+          var w = self.CW - 16, h = w * imgObj.height / imgObj.width;
           self.ensure(h + 6);
-          try { self.d.addImage(img, 'PNG', self.ML + 8, self.y, w, h); } catch (e) { img = null; }
-          if (img) { self.y += h + 4; return; }
+          try { self.d.addImage(imgObj.src, 'PNG', self.ML + 8, self.y, w, h); } catch (e) { imgObj = null; }
+          if (imgObj) { self.y += h + 4; return; }
         }
         self.para(latinLabelLines(product, sigText, signal, M, hText, pText, self), { size: 8.2, color: C.body, lh: 4 });
         return;

@@ -16,7 +16,7 @@
     return {
       id: o.id, label: o.label, state: state, active: active, value: value,
       reason: o.reason || '', source: o.source || '', derives: o.derives || [],
-      feeds: o.feeds || [], type: o.type || 'auto', options: o.options || null,
+      feeds: o.feeds || [], type: o.type || 'auto', table: o.table || null, options: o.options || null,
       placeholder: o.placeholder || '', missing: missing, stale: stale,
       locked: state === 'AUTO', unit: o.unit || '', rows: o.rows || null,
       requiresValue: o.requiresValue !== false, note: o.note || '', bind: o.bind || null,
@@ -317,18 +317,28 @@
         c.ec || '—',
         c.index || '—',
         D.pctLabel(x.row, M.region),
+        x.supplierRange || '—',
         'Tier ' + c.tier
       ];
     });
+    if (Math.abs(M.balance) > 0.005) {
+      compTableRows.push([
+        'Balance — ' + S.balance,
+        '—', '—', '—',
+        D.fmt(M.balance, 2) + ' %',
+        'not declared by supplier — VERIFY',
+        'user-declared formulation'
+      ]);
+    }
     var compTableSummary = compTableRows.length ? compTable(M) : 'No components selected.';
     s3.push(field({
       id: 'compositionTable', label: '§3.2 Components of the mixture', state: 'AUTO', type: 'table',
       value: compTableSummary,
       table: {
-        headers: ['Component', 'CAS', 'EC', 'Index No.', 'Concentration', 'Data Tier'],
+        headers: ['Component', 'CAS', 'EC', 'Index No.', 'Formulation %', 'Supplier range (SIAM §3.2)', 'Data Tier'],
         rows: compTableRows,
-        widths: [46, 28, 24, 24, 30, 22],
-        note: compTableSummary
+        widths: [38, 24, 22, 22, 26, 34, 18],
+        note: 'Supplier ranges are printed verbatim from SIAM SDS v3 §3.2 and are retained alongside the user-declared formulation percentages used for classification. The supplier declares no balance — the formulation balance above is user-declared and must be verified. Worst-case range arithmetic is in §16.'
       },
       reason: 'Computed from the selected components, concentration mode and worst-case upper bound. Trade-secret bands are region-gated.',
       source: 'Composition engine', derives: ['component picker'], feeds: ['2', '8', '11', '12', '15']
@@ -471,7 +481,7 @@
     }));
     s7.push(field({
       id: 'incompatStorage', label: 'Incompatibilities / materials to avoid', state: 'AUTO', type: 'auto',
-      value: v(S, 'incompatText', M.incompat.text) + (M.packaging.issues.length ? '\nPackaging: ' + M.packaging.issues.map(function (x) { return x.text; }).join(' ') : ''),
+      value: v(S, 'incompatMirror', v(S, 'incompatText', M.incompat.text)) + (M.packaging.issues.length ? '\nPackaging: ' + M.packaging.issues.map(function (x) { return x.text; }).join(' ') : ''),
       reason: 'Mirrors §10.3 and packaging compatibility. An undeclared reactive group reads "no data", never "compatible".',
       source: 'Fixed group × group matrix', derives: ['§3', '§10'], feeds: ['7', '10']
     }));
@@ -518,11 +528,29 @@
     var s8 = [];
     var oelRows = M.comps.map(function (x) {
       var val = D.oelFor(x.c, R);
+      var indiaOel = /verify|no Indian|NON-STATUTORY/i.test(val)
+        ? val + ' [VERIFY — DGFASLI / State factory inspectorate]'
+        : val;
+      var euOel = x.supplierOel
+        ? (x.supplierOel.value || '') + ' (' + (x.supplierOel.authority || 'supplier') + (x.supplierOel.year ? ' ' + x.supplierOel.year : '') + ')'
+        : D.oelFor(x.c, 'eu');
+      var dnel = x.supplierDnel && x.supplierDnel.length
+        ? x.supplierDnel.map(function (d) { return d.route + ' ' + d.type + ': ' + d.value + ' ' + d.unit; }).join('; ')
+        : (x.c.dnel ? String(x.c.dnel) : 'no data — VERIFY (REACH dossier)');
+      var pnec = x.supplierPnec && x.supplierPnec.length
+        ? x.supplierPnec.map(function (p) { return p.medium + ': ' + p.value + ' ' + p.unit; }).join('; ')
+        : (x.c.pnec ? String(x.c.pnec) : 'no data — VERIFY (REACH dossier)');
+      var status = x.supplierDnel && x.supplierDnel.length
+        ? 'Supplier §8.1'
+        : (x.c.oelTier === 'C' ? 'Tier C — confirm' : (/verify/i.test(val) ? 'VERIFY' : 'Loaded'));
       return [
         x.c.name,
         D.pctLabel(x.row, R),
-        val,
-        val.indexOf('Verify') >= 0 || val.indexOf('no Indian') >= 0 ? 'VERIFY' : 'Loaded'
+        indiaOel,
+        euOel,
+        dnel,
+        pnec,
+        status
       ];
     });
     var oelTableSummary = oelTable(M);
@@ -530,10 +558,10 @@
       id: 'oelTable', label: '§8.1 Component OEL table (region overlay)', state: 'AUTO', type: 'table',
       value: oelTableSummary,
       table: {
-        headers: ['Component', 'Concentration', 'OEL value', 'Status'],
+        headers: ['Component', 'Conc.', 'India OEL', 'EU IOELV / supplier OEL', 'DNEL (worker)', 'PNEC', 'Status'],
         rows: oelRows,
-        widths: [46, 28, 72, 34],
-        note: oelTableSummary
+        widths: [28, 13, 36, 34, 30, 24, 15],
+        note: 'DNEL/PNEC values are supplier §8.1 values where ingested; otherwise “no data — VERIFY” (REACH dossier) and never estimated. India has no statutory OEL in the seeded set — verify with DGFASLI / State factory inspectorate.'
       },
       reason: 'Per-component values from the selected region. Where the region publishes no statutory value, the text says NON-STATUTORY; it is never rendered as an authority. MEK OELs are Tier C and quarantined; water has no OEL and the table says Not applicable, not "No data".',
       source: RM.oelAuthority, derives: ['region', '§3'], feeds: ['8', '11', '15'],
@@ -559,23 +587,6 @@
       reason: 'Union of component PPE. A glove is only a candidate until breakthrough data for the actual mixture is available.',
       source: 'Component PPE', derives: ['§3', '§6'], feeds: ['8']
     }));
-    var ppeRows = [
-      ['Hand protection', 'Nitrile / butyl-rubber gloves', 'EN 374-1, EN 374-3, EN 420', 'Gloves'],
-      ['Eye / face protection', 'Chemical splash goggles; face shield for corrosive handling', 'EN 166, EN 167, EN 168', 'Goggles'],
-      ['Body protection', 'Disposable chemical protective clothing', 'EN 13034, EN ISO 13982', 'Apron'],
-      ['Respiratory protection', M.flags.dust ? 'P2/P3 particulate filter' : 'A-type organic-vapour / combined filter', 'EN 143 / EN 14387', 'Respirator']
-    ];
-    s8.push(field({
-      id: 'ppeTable', label: '§8.4 Personal protective equipment (PPE) with pictograms', state: 'AUTO', type: 'table',
-      table: {
-        headers: ['Protection', 'PPE item', 'Standard', 'Pictogram'],
-        rows: ppeRows,
-        widths: [40, 60, 40, 34],
-        note: 'Pictograms shown are indicative; final PPE selection must be confirmed by the site exposure assessment and glove manufacturer breakthrough data.'
-      },
-      reason: 'PPE selection table with relevant EN standards. Glove breakthrough time must be recorded separately in §8.2 — candidate materials are not a substitute for measured data.',
-      source: 'Component PPE + EN standards', derives: ['§3', '§6'], feeds: ['8']
-    }));
     /* PART 6 STEP 1 — single substance: supplier-published glove data applies.
        Mixture mode is unchanged: REQUIRED, manual, never auto-filled. */
     var subGlove = null;
@@ -598,6 +609,24 @@
         : 'The component PPE table only lists candidate glove materials. A breakthrough time for the actual mixture must be measured or obtained from the glove supplier; the engine must not auto-fill it. Gate D blocks authoring until this is recorded.',
       source: subGlove ? 'Supplier SDS §8.2 (published glove record)' : 'Measured permeation data / glove supplier',
       requiredIf: subGlove ? 'confirm before export (Gate D)' : 'always (Gate D)', feeds: ['8']
+    }));
+    var ppeRows = [
+      ['Hand protection', 'Butyl-rubber / PVA gloves (candidates only — toluene degrades nitrile rapidly)', 'EN 374-1, EN 374-3, EN 420', 'Gloves'],
+      ['Eye / face protection', 'Chemical splash goggles; face shield for corrosive or high-volume handling', 'EN 166, EN 167, EN 168', 'Goggles'],
+      ['Body protection', 'Disposable chemical protective clothing', 'EN 13034, EN ISO 13982', 'Apron'],
+      ['Respiratory protection', M.flags.dust ? 'P2/P3 particulate filter' : 'A-type organic-vapour / combined filter', 'EN 143 / EN 14387', 'Respirator']
+    ];
+    s8.push(field({
+      id: 'ppeTable', label: '§8.4 Personal protective equipment (PPE) with pictograms', state: 'AUTO', type: 'table',
+      value: '4 PPE groups — see table and pictogram strip.',
+      table: {
+        headers: ['Protection', 'PPE item', 'Standard', 'Pictogram'],
+        rows: ppeRows,
+        widths: [40, 60, 40, 34],
+        note: 'Candidate glove materials from component records — not a validated selection for this mixture. Glove resistance cannot be calculated in advance; breakthrough must be confirmed by the glove supplier (SIAM §8.2). Pictogram strip follows the table in the PDF.'
+      },
+      reason: 'PPE selection table with relevant EN standards. Glove breakthrough time must be recorded separately in §8.2 — candidate materials are not a substitute for measured data.',
+      source: 'Component PPE + EN standards', derives: ['§3', '§6'], feeds: ['8']
     }));
     s8.push(field({
       id: 'filterClass', label: 'Respiratory filter class', state: 'AUTO', type: 'auto',
