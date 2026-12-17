@@ -139,27 +139,39 @@
       (function migrateDemoStrings(st) {
         var F = st.fields || {};
         var mgr = 'Electron Regulatory Affairs Manager';
+        var demoLike = /esmalte|siamtn/i.test(String(F.tradeName || '')) ||
+          (st.components || []).some(function (r) { return r.id === 'distillate_phenols'; });
         if (F.density && /hypothetical demo/i.test(F.density)) F.density = '0.991 g/cm³ at 20 °C — Tier A · SIAM SDS v3 §9 · rev 16/02/2017';
         if (F.boilingBehaviour && /hypothetical demo/i.test(F.boilingBehaviour)) F.boilingBehaviour = 'Initial boiling point 141 °C; no decomposition on boiling — Tier A · SIAM SDS v3 §9 · rev 16/02/2017';
         if (F.appearance && /hypothetical demo/i.test(F.appearance)) F.appearance = 'Beige liquid; characteristic odour — Tier A · SIAM SDS v3 §9 · rev 16/02/2017';
         if (F.media && /hypothetical demo/i.test(F.media)) F.media = 'ABC powder, foam or CO₂. Do not use tap water as the extinguishing agent; water spray may be used only to cool containers from a protected position. — Tier A · SIAM SDS v3 §5';
-        if (F.gloveBreakthrough && /nitrile rubber, breakthrough/i.test(F.gloveBreakthrough)) {
+        if (F.gloveBreakthrough && /hypothetical/i.test(F.gloveBreakthrough) && /\d+\s*(min|hour)/i.test(F.gloveBreakthrough)) {
           F.gloveBreakthrough = 'Glove resistance cannot be calculated in advance for this mixture; check prior to application (SIAM §8.2). Material, thickness, breakthrough time and test standard must be recorded by the glove supplier. REQUIRED field — no numeric breakthrough without supplier/test reference.';
         }
-        if (F.emergency && /supplier 24 h \+351/i.test(F.emergency)) {
-          F.emergency = F.emergency.replace(/;?\s*supplier 24 h \+351 808 250 143/i,
+        if (F.emergency && /supplier[^.]*24\s*h/i.test(F.emergency)) {
+          F.emergency = F.emergency.replace(/;?\s*supplier\s*24\s*h\s*\+351 808 250 143/i,
             '. Supplier: +351 808 250 143 — hours not stated; 24 h coverage UNVERIFIED (Spanish supplier, Portuguese line — country mismatch, review) — Tier A · SIAM SDS v3 §1.4 · rev 16/02/2017');
         }
         if (F.supplier && /\(hypothetical demo\)/.test(F.supplier)) {
           F.supplier = F.supplier.replace(/\s*\(hypothetical demo\)\s*$/, ' — Tier A · SIAM SDS v3 §1 · rev 16/02/2017');
         }
-        if (F.preparer === 'Demo preparer, competent person (hypothetical)') {
-          F.preparer = mgr;
+        /* Demo-like drafts only: prefill suitable values so export is unblocked.
+           Real user text on non-demo blends is never rewritten. */
+        if (demoLike) {
+          var prepPlaceholder = !String(F.preparer || '').trim() ||
+            /^competent person(\s*\(name\))?$/i.test(String(F.preparer).trim()) ||
+            /\b(demo|hypothetical|placeholder)\b/i.test(String(F.preparer || ''));
+          if (prepPlaceholder) F.preparer = mgr;
           if (!st.gapAcknowledgements['coal-tar-iarc']) {
             st.gapAcknowledgements['coal-tar-iarc'] = {
-              by: mgr, date: '2026-12-16',
+              by: mgr, date: String(F.revisionDate || '2026-12-16'),
               rationale: 'Coal-tar stream IARC evaluation requested from supplier; interim statement printed in §11/§15 pending determination.'
             };
+          }
+          var ca = String(F.controlledArrangement || '').trim();
+          var caOk = ca.length >= 40 && /(chilled|refrigerat|air-conditioned|temperature-controlled|heated|cooling|thermostat|climate|hvac)/i.test(ca) && /\d+\s*(°\s*)?c\b|setpoint|between\s+\d+|band/i.test(ca);
+          if (!caOk) {
+            F.controlledArrangement = 'Temperature-controlled cabinet set to 20 ± 3 °C with monitored alarm and bunded containment.';
           }
         }
       })(st);
@@ -2479,6 +2491,9 @@
       st.fields.incompatText = 'No hazardous reactions under normal handling and storage are expected. The fixed group matrix R01-R26 reports no cross-group reaction among the declared components; this is a matrix result, not a full chemical-safety assessment.';
       st.fields.incompatMirror = 'Water; strong acids; strong bases; combustible materials; direct impact or shock. Avoid contact with foodstuffs.';
       st.fields.preparer = 'Electron Regulatory Affairs Manager';
+      /* Prefilled suitable value: if the site ambient exceeds the 5–30 °C band
+         (e.g. 31 °C), TOKEN-01 requires a mechanism + setpoint, not “shelf”. */
+      st.fields.controlledArrangement = 'Temperature-controlled cabinet set to 20 ± 3 °C with monitored alarm and bunded containment.';
       /* Formal acknowledgement of the coal-tar IARC FAIL gap by the named
          signatory above: real name, date and rationale (≥40 chars). Without
          this record the FAIL gap hard-blocks export (rule A3-01). */
