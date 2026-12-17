@@ -71,7 +71,8 @@
         vocCategory: m.vocCategory || '',
         vocDirective: m.vocDirective || '',
         vocYear: m.vocYear || '',
-        csaStatement: m.csaStatement || ''
+        csaStatement: m.csaStatement || '',
+        pbtStatement: m.pbtStatement || ''
       };
       var phys = p.physical || {};
       out.physical = {
@@ -247,6 +248,12 @@
       M.supplierEmergency = ing.meta.emergency;
       M.supplierEmergencyIs24h = !!ing.meta.emergencyIs24h;
       M.supplierEmergencySource = ing.meta.supplier + ' §1.4';
+    }
+
+    /* ---------- §12.5 PBT statement ---------- */
+    if (ing.meta.pbtStatement) {
+      M.supplierPbtStatement = ing.meta.pbtStatement;
+      M.supplierPbtStatementSource = ing.meta.supplier + ' §12.5';
     }
 
     return M;

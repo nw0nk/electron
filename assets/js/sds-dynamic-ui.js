@@ -160,11 +160,19 @@
         if (demoLike) {
           if (F.tradeName) F.tradeName = String(F.tradeName).replace(/\s*\(demo\)\s*$/i, '').trim();
           if (F.productCode) F.productCode = String(F.productCode).replace(/-DEMO-/i, '-').replace(/DEMO/i, '');
-          F.revisionNote = String(F.revisionNote || '').replace(/\s*Hypothetical demo values[^.]*\.?/gi, '');
+          if (Object.prototype.hasOwnProperty.call(F, 'revisionNote')) {
+            F.revisionNote = String(F.revisionNote || '').replace(/\s*Hypothetical demo values[^.]*\.?/gi, '').trim();
+            if (!F.revisionNote) delete F.revisionNote;
+          }
         }
         /* Demo-like drafts only: prefill suitable values so export is unblocked.
            Real user text on non-demo blends is never rewritten. */
         if (demoLike) {
+          var hist0 = (st.revisionHistory && st.revisionHistory[0]) || null;
+          var latestRev = hist0 && (hist0.rev || hist0.version);
+          if (latestRev && (!String(F.revisionNote || '').trim() || String(F.revisionNote || '').indexOf(String(latestRev)) < 0)) {
+            F.revisionNote = 'Rev. ' + latestRev + (hist0.change ? ' — ' + hist0.change : ' — Revision update.');
+          }
           var prepPlaceholder = !String(F.preparer || '').trim() ||
             /^competent person(\s*\(name\))?$/i.test(String(F.preparer).trim()) ||
             /\b(demo|hypothetical|placeholder)\b/i.test(String(F.preparer || ''));
@@ -1554,6 +1562,13 @@
         }
         if (r.id === 'DYN21' && (r.status === 'fail' || r.status === 'warn')) {
           fix = '<div class="val-fix"><button class="btn btn-sm" type="button" data-blendgoto="1">Open validity gate</button></div>';
+        }
+        if (r.id === 'FIX-NOTE' && r.status === 'fail') {
+          var h0 = (S.revisionHistory || [])[0];
+          var rev0 = h0 && (h0.rev || h0.version);
+          if (rev0) {
+            fix = '<div class="val-fix"><button class="btn btn-sm" type="button" data-bindrev="1">Bind §16 note to Rev. ' + esc(rev0) + '</button></div>';
+          }
         }
         return '<div class="val-item"><span class="val-id">' + esc(r.id) + '</span>' +
           '<div class="val-main"><b>' + esc(r.title) + '</b><span>' + esc(r.evidence) + '</span><span class="remedy">' + esc(r.remedy) + '</span>' + ack + fix + '</div>' +
@@ -3075,6 +3090,23 @@
       setView('validation');
       var card = document.getElementById('validityCard');
       if (card && card.scrollIntoView) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+    var bindRev = t.closest ? t.closest('[data-bindrev]') : null;
+    if (bindRev) {
+      var h0 = (S.revisionHistory || [])[0];
+      var rev0 = h0 && (h0.rev || h0.version);
+      if (rev0) {
+        var cur = String(S.fields.revisionNote || '').trim();
+        var def = 'Rev. ' + rev0 + (h0.change ? ' — ' + h0.change : ' — Revision update.');
+        var before = cur;
+        S.fields.revisionNote = cur ? ('Rev. ' + rev0 + ' — ' + cur) : def;
+        S.confirmed = S.confirmed || {};
+        S.confirmed.revisionNote = true;
+        logAudit('field-edit', { section: 16, field: 'revisionNote', before: before, after: S.fields.revisionNote, note: 'Bound §16 revision note to Rev. ' + rev0 });
+        recompute({});
+        toast('§16 revision note bound to Rev. ' + rev0, 'ok');
+      }
       return;
     }
     var insp = t.closest ? t.closest('[data-inspect]') : null;

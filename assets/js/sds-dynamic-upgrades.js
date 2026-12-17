@@ -354,30 +354,48 @@
       rows.push(['Persistence / degradability', '—', 'Not applicable — water is inorganic and not PBT/vPvB.', 'not applicable']);
     } else {
       var anyAq = false;
+      var aquaticAcute1NoChronic = [];
       (M.comps || []).forEach(function (x) {
         /* Supplier ecotox data takes precedence over seeded data */
         var sup = x.supplierEcotox;
         if (sup) {
           (sup.fish || []).forEach(function (f) {
-            rows.push(['Aquatic acute (fish) — ' + x.c.name, 'LC50 ' + f.value + ' ' + f.unit + ' ' + f.temp + ' h', f.species, 'Supplier §12.1', 'Tier A · supplier']);
+            rows.push(['Aquatic acute (fish) — ' + x.c.name, 'LC50 ' + f.value + ' ' + f.unit, 'Test concentration: ' + f.value + ' ' + f.unit + ' | Species: ' + f.species + ' | Duration: ' + f.temp + ' h | % in formulation: ' + fmt(x.pct, 2) + ' %', 'Supplier §12.1', 'Tier A · supplier']);
           });
           (sup.daphnia || []).forEach(function (f) {
-            rows.push(['Aquatic acute (daphnia) — ' + x.c.name, 'EC50 ' + f.value + ' ' + f.unit + ' ' + f.temp + ' h', f.species, 'Supplier §12.1', 'Tier A · supplier']);
+            rows.push(['Aquatic acute (daphnia) — ' + x.c.name, 'EC50 ' + f.value + ' ' + f.unit, 'Test concentration: ' + f.value + ' ' + f.unit + ' | Species: ' + f.species + ' | Duration: ' + f.temp + ' h | % in formulation: ' + fmt(x.pct, 2) + ' %', 'Supplier §12.1', 'Tier A · supplier']);
           });
           (sup.algae || []).forEach(function (f) {
-            rows.push(['Aquatic chronic (algae) — ' + x.c.name, 'EC50 ' + f.value + ' ' + f.unit + ' ' + f.temp + ' h', f.species, 'Supplier §12.1', 'Tier A · supplier']);
+            rows.push(['Aquatic chronic (algae) — ' + x.c.name, 'EC50 ' + f.value + ' ' + f.unit, 'Test concentration: ' + f.value + ' ' + f.unit + ' | Species: ' + f.species + ' | Duration: ' + f.temp + ' h | % in formulation: ' + fmt(x.pct, 2) + ' %', 'Supplier §12.1', 'Tier A · supplier']);
           });
           anyAq = true;
         } else {
           var a = x.c.aquatic;
           if (!a) return;
           anyAq = true;
-          if (a.acute) rows.push(['Aquatic acute — ' + x.c.name, 'GHS summation (× M)', 'Aquatic Acute ' + a.acute + (a.m ? ', M=' + a.m : '') + ' at ' + fmt(x.pct, 2) + ' % → ' + fmt(x.pct * (a.m || 1), 2) + ' % of the 25 % mixture cut-off', 'summation', 'seeded']);
-          if (a.chronic) rows.push(['Aquatic chronic — ' + x.c.name, 'GHS summation', 'Aquatic Chronic ' + a.chronic + ' at ' + fmt(x.pct, 2) + ' % → ' + fmt(x.pct, 2) + ' % of the 25 % mixture cut-off' + (M.aquatic && M.aquatic.chronicCandidate ? ' — chronic candidate needs §12 confirmation' : ''), 'summation', 'seeded']);
+          if (a.acute) rows.push(['Aquatic acute — ' + x.c.name, 'GHS summation (× M)', 'Aquatic Acute ' + a.acute + (a.m ? ', M=' + a.m : '') + ' at ' + fmt(x.pct, 2) + ' % → ' + fmt(x.pct * (a.m || 1), 2) + ' % of the 25 % mixture cut-off | % in formulation: ' + fmt(x.pct, 2) + ' %', 'summation', 'seeded']);
+          if (a.chronic) rows.push(['Aquatic chronic — ' + x.c.name, 'GHS summation', 'Aquatic Chronic ' + a.chronic + ' at ' + fmt(x.pct, 2) + ' % → ' + fmt(x.pct, 2) + ' % of the 25 % mixture cut-off' + (M.aquatic && M.aquatic.chronicCandidate ? ' — chronic candidate needs §12 confirmation' : '') + ' | % in formulation: ' + fmt(x.pct, 2) + ' %', 'summation', 'seeded']);
+          /* Track Acute 1 components with no chronic class for bridge rule */
+          if (a.acute === 1 && !a.chronic) {
+            aquaticAcute1NoChronic.push({ comp: x, m: a.m || 1 });
+          }
         }
       });
       var noDataComps = (M.comps || []).filter(function (x) { return !x.c.aquatic && !x.supplierEcotox; }).map(function (x) { return x.c.name; });
       if (noDataComps.length) rows.push(['Aquatic toxicity — components without data', '—', noDataComps.join(', ') + ': no ecotoxicological endpoint in the seeded set (contributes no data, not a zero hazard)', 'VERIFY — supplier §12', '']);
+
+      /* CLP Chronic summation with bridge rule */
+      var chronicSummation = computeChronicSummation(M, aquaticAcute1NoChronic);
+      if (chronicSummation.rows.length > 0) {
+        rows.push(['—', '—', '—', '—', '—']); // separator
+        rows.push(['CLP Chronic summation (bridge rule applied)', '', '', '', '']);
+        chronicSummation.rows.forEach(function (r) {
+          rows.push(r);
+        });
+        if (chronicSummation.unresolved) {
+          rows.push(['Rapid-degradability determination', 'UNRESOLVED', chronicSummation.unresolvedDetail, 'GAP — competent person to determine', '']);
+        }
+      }
 
       /* Persistence / degradability from supplier */
       (M.comps || []).forEach(function (x) {
@@ -406,11 +424,83 @@
     rows.push(['PBT / vPvB / PMT / vPvM', 'assessment', 'no verified conclusion loaded — printed as "no data", never "not PBT/vPvB"', 'VERIFY — keep internal assessment on file', '']);
     rows.push(['Endocrine-disrupting properties', 'region schema', ['fr', 'de', 'es'].indexOf(M.region) >= 0 ? 'EU assessment required; no verified ED conclusion in seeded set' : 'not part of the ' + M.region + ' schema', 'VERIFY (EU)', '']);
     return {
-      headers: ['Endpoint', 'Result / value', 'Species / medium', 'Source', 'Tier'],
-      rows: rows, widths: [46, 40, 34, 30, 20],
-      note: 'Supplier §12 data used when available. Unknown components contribute no data, not a zero hazard. Every "no data" endpoint is gap-registered in §16 with its verification route.',
+      headers: ['Endpoint', 'Result / value', 'Test concentration / Species / % in formulation', 'Source', 'Tier'],
+      rows: rows, widths: [46, 40, 40, 30, 20],
+      note: 'Supplier §12 data used when available. Unknown components contribute no data, not a zero hazard. Every "no data" endpoint is gap-registered in §16 with its verification route. Chronic summation uses CLP bridge rule: Acute 1 with no chronic class and not rapidly degradable → Chronic 1 with its M-factor. Rapid-degradability determination is a blocking GAP until resolved by a competent person.',
       value: rows.length + ' endpoints.'
     };
+  }
+
+  function computeChronicSummation(M, acute1NoChronic) {
+    var rows = [];
+    var unresolved = false;
+    var unresolvedDetail = [];
+    var hasChronic1 = false, hasChronic2 = false, hasChronic3 = false, hasChronic4 = false;
+    var chronic1Sum = 0, chronic2Sum = 0, chronic3Sum = 0, chronic4Sum = 0;
+
+    (M.comps || []).forEach(function (x) {
+      var a = x.c.aquatic;
+      if (!a) return;
+      var pct = x.pct || 0;
+      var m = a.m || 1;
+
+      if (a.chronic === 1) {
+        hasChronic1 = true;
+        chronic1Sum += m * pct;
+        rows.push(['Chronic 1: ' + x.c.name, 'M × C = ' + m + ' × ' + fmt(pct, 2) + ' = ' + fmt(m * pct, 2) + ' %', 'Contributes to Σ(M × C_Chronic1) = ' + fmt(chronic1Sum, 2) + ' %', 'CLP 4.1.3.5.2', 'seeded']);
+      }
+      if (a.chronic === 2) {
+        hasChronic2 = true;
+        chronic2Sum += pct;
+        rows.push(['Chronic 2: ' + x.c.name, 'C = ' + fmt(pct, 2) + ' %', 'Contributes to Σ(C_Chronic2) = ' + fmt(chronic2Sum, 2) + ' %', 'CLP 4.1.3.5.3', 'seeded']);
+      }
+      if (a.chronic === 3) {
+        hasChronic3 = true;
+        chronic3Sum += pct;
+        rows.push(['Chronic 3: ' + x.c.name, 'C = ' + fmt(pct, 2) + ' %', 'Contributes to Σ(C_Chronic3) = ' + fmt(chronic3Sum, 2) + ' %', 'CLP 4.1.3.5.4', 'seeded']);
+      }
+      if (a.chronic === 4) {
+        hasChronic4 = true;
+        chronic4Sum += pct;
+        rows.push(['Chronic 4: ' + x.c.name, 'C = ' + fmt(pct, 2) + ' %', 'Contributes to Σ(C_Chronic4) = ' + fmt(chronic4Sum, 2) + ' %', 'CLP 4.1.3.5.5', 'seeded']);
+      }
+    });
+
+    /* Bridge rule: Acute 1 with no chronic class and not rapidly degradable → Chronic 1 with M-factor */
+    acute1NoChronic.forEach(function (item) {
+      var x = item.comp;
+      var m = item.m;
+      var pct = x.pct || 0;
+      var isRapidDeg = x.c.rapidDegradable === true || (x.supplierPersistence && x.supplierPersistence.percent != null && x.supplierPersistence.percent >= 70 && /10\s*day|10-d|window/i.test(String(x.supplierPersistence.method || '')));
+      if (!isRapidDeg) {
+        hasChronic1 = true;
+        chronic1Sum += m * pct;
+        rows.push(['Chronic 1 (bridge): ' + x.c.name, 'Acute 1, M=' + m + ', not rapidly degradable → Chronic 1, M × C = ' + m + ' × ' + fmt(pct, 2) + ' = ' + fmt(m * pct, 2) + ' %', 'Contributes to Σ(M × C_Chronic1) = ' + fmt(chronic1Sum, 2) + ' %', 'CLP 4.1.3.5.2 (bridge rule)', 'seeded']);
+      } else {
+        rows.push(['Chronic (bridge): ' + x.c.name, 'Acute 1, M=' + m + ', rapidly degradable → no chronic contribution', '—', 'CLP 4.1.3.5.2 (bridge rule)', 'seeded']);
+      }
+      if (!isRapidDeg && x.c.rapidDegradable !== true) {
+        unresolved = true;
+        unresolvedDetail.push(x.c.name + ' (' + (x.c.cas || x.c.id) + '): biodegradation ' + (x.supplierPersistence && x.supplierPersistence.percent != null ? x.supplierPersistence.percent + '%/' + (x.supplierPersistence.period || '?') : 'not stated') + ' — no OECD 10-day window method in source');
+      }
+    });
+
+    /* Evaluate summation tests */
+    var testResults = [];
+    if (chronic1Sum >= 25) { testResults.push('Chronic 1: Σ(M × C) = ' + fmt(chronic1Sum, 2) + ' % ≥ 25 % → Aquatic Chronic 1 (H410)'); }
+    if (10 * chronic1Sum + chronic2Sum >= 25) { testResults.push('Chronic 2: 10 × Σ(M × C_Chr1) + Σ(C_Chr2) = ' + fmt(10 * chronic1Sum + chronic2Sum, 2) + ' % ≥ 25 % → Aquatic Chronic 2 (H411)'); }
+    if (100 * chronic1Sum + 10 * chronic2Sum + chronic3Sum >= 25) { testResults.push('Chronic 3: 100 × Σ(M × C_Chr1) + 10 × Σ(C_Chr2) + Σ(C_Chr3) = ' + fmt(100 * chronic1Sum + 10 * chronic2Sum + chronic3Sum, 2) + ' % ≥ 25 % → Aquatic Chronic 3 (H412)'); }
+    if (100 * chronic1Sum + 10 * chronic2Sum + chronic3Sum + chronic4Sum >= 25) { testResults.push('Chronic 4 (safety net): Σ = ' + fmt(100 * chronic1Sum + 10 * chronic2Sum + chronic3Sum + chronic4Sum, 2) + ' % ≥ 25 % → Aquatic Chronic 4 (H413)'); }
+
+    testResults.forEach(function (t) {
+      rows.push(['Summation result', t, '—', 'CLP 4.1.3.5', 'computed']);
+    });
+
+    if (testResults.length === 0 && !unresolved) {
+      rows.push(['Summation result', 'All chronic tests < 25 % → no aquatic chronic classification', '—', 'CLP 4.1.3.5', 'computed']);
+    }
+
+    return { rows: rows, unresolved: unresolved, unresolvedDetail: unresolvedDetail.join('; ') };
   }
 
   /* ---------- 7. Multi-modal transport (§14) ---------- */
@@ -427,7 +517,33 @@
     else if (M.region === 'us') roadRef = '49 CFR' + (T.limitedQty ? ' · limited quantity ' + T.limitedQty + ' (VERIFY)' : ' (VERIFY)');
     else if (M.region === 'ca') roadRef = 'TDG' + (T.limitedQty ? ' · limited quantity ' + T.limitedQty + ' (VERIFY)' : ' (VERIFY)');
     else roadRef = 'ADR' + (T.tunnel ? ' · tunnel reference ' + T.tunnel : ' · verify tunnel code') + (T.specialProvisions ? ' · SP ' + T.specialProvisions : '');
-    var env = M.a1 === 'water' ? 'not applicable' : (T.envHazard || NO_DATA);
+    
+    /* Check for aquatic determination status */
+    var aquaticUnresolved = false;
+    var missingEcotox = false;
+    var aquaticUnresolvedDetail = [];
+    if (M.upgrades && M.upgrades.assessment && M.upgrades.assessment.gaps) {
+      aquaticUnresolved = M.upgrades.assessment.gaps.some(function (g) {
+        return /AQ-01|AQ-02|AQ-03|rapid-degradability|chronic.*sum/i.test(g.title);
+      });
+      aquaticUnresolvedDetail = M.upgrades.assessment.gaps.filter(function (g) {
+        return /AQ-01|AQ-02|AQ-03|rapid-degradability|chronic.*sum/i.test(g.title);
+      }).map(function (g) { return g.title; });
+    }
+    missingEcotox = (M.comps || []).some(function (x) { return !x.c.aquatic && !x.supplierEcotox; });
+    
+    var env;
+    if (M.a1 === 'water') {
+      env = 'not applicable';
+    } else if (aquaticUnresolved || missingEcotox) {
+      var issues = [];
+      if (missingEcotox) issues.push('ecotox endpoints missing for ' + (M.comps || []).filter(function (x) { return !x.c.aquatic && !x.supplierEcotox; }).map(function (x) { return x.c.name; }).join(', '));
+      if (aquaticUnresolved) issues.push('aquatic determination unresolved (' + aquaticUnresolvedDetail.join('; ') + ')');
+      env = 'PROVISIONAL — environmental transport hazard derived from incomplete component dataset. Missing: ' + issues.join('; ') + '. Confirm with a DGSA before shipment.';
+    } else {
+      env = T.envHazard || NO_DATA;
+    }
+    
     var supT = M.supplierTransport || {};
     var supSP = (supT.sp && supT.sp.length) ? supT.sp.join(', ') : '';
     var supXref = supSP || supT.tunnel || supT.lq
@@ -451,7 +567,7 @@
     return {
       headers: ['Mode', 'UN entry (derived once, all modes)', 'Class / PG', 'Mode reference / status'],
       rows: rows, widths: [30, 62, 26, 62],
-      note: 'One derived UN entry is screened against every mode. Mode-specific references (ADR tunnel/SP, IMDG EmS, IATA packing instruction, ADN) are printed only where the region governs them — ADR references never appear as the governing regime on an India (CMVR), US (49 CFR) or Canada (TDG) SDS. DGSA confirmation: ' + (T.needConfirm ? 'REQUIRED for the specific entry (§14.3).' : T.paint ? 'recommended for the paint entry.' : 'confirm before dispatch.'),
+      note: 'One derived UN entry is screened against every mode. Mode-specific references (ADR tunnel/SP, IMDG EmS, IATA packing instruction, ADN) are printed only where the region governs them — ADR references never appear as the governing regime on an India (CMVR), US (49 CFR) or Canada (TDG) SDS. DGSA confirmation: ' + (T.needConfirm ? 'REQUIRED for the specific entry (§14.3).' : T.paint ? 'recommended for the paint entry.' : 'confirm before dispatch.') + (aquaticUnresolved || missingEcotox ? ' ENVIRONMENTAL HAZARD IS PROVISIONAL.' : ''),
       value: '5 modes · ' + name + '.'
     };
   }
@@ -509,9 +625,18 @@
   }
 
   /* ---------- 9. Revision history / sign-off / as-of (§16) ---------- */
+  function revisionNote(M) {
+    var S = M.S;
+    var hist = (M.S && M.S.revisionHistory || []).slice()
+      .sort(function (a, b) { return String(b.rev || '').localeCompare(String(a.rev || ''), undefined, { numeric: true }); });
+    var latest = hist[0];
+    if (!latest) return '';
+    return 'Rev ' + latest.rev + ' (' + (latest.date || '—') + '): ' + (latest.change || '');
+  }
   function revisionRows(M) {
     var S = M.S;
-    var hist = (S.revisionHistory || []).filter(function (r) { return r && (r.date || r.rev || r.change); });
+    var hist = (M.S && M.S.revisionHistory || []).slice()
+      .sort(function (a, b) { return String(b.rev || '').localeCompare(String(a.rev || ''), undefined, { numeric: true }); });
     if (hist.length) {
       return hist.map(function (r, i) {
         return [sText(r.rev || ('Rev. ' + (i + 1))), sText(r.date || '—'), sText(r.author || '—'), sText(r.change || '—')];
@@ -519,7 +644,7 @@
     }
     return [[
       '1.0 (draft)',
-      fldVal(M, 16, 'revisionDate') || sText(S.fields && S.fields.revisionDate) || '—',
+      fldVal(M, 16, 'revisionDate') || sText(M.S && M.S.fields && M.S.fields.revisionDate) || '—',
       fldVal(M, 16, 'preparer') || 'Competent person (name)',
       'Current draft generation. Structured revision history not recorded — VERIFY (gap register).'
     ]];
@@ -528,9 +653,14 @@
     var S = M.S, F = S.fields || {};
     var rev = F.revisionDate || fldVal(M, 16, 'revisionDate') || (D.today ? D.today() : '—');
     var next = F.nextReview || '';
+    var status = issueStatus(M);
+    var statusLine = status === 'issued' ? 'Issued ' + rev + ' · Rev ' + (F.revision || '2.0') + ' · signatory ' + (F.preparer || 'named')
+      : status === 'demo' ? 'DEMO — NOT FOR ISSUE'
+      : 'Draft for competent-person review';
     return 'As-of (revision date): ' + rev + ' · Next review due: ' + (next ? next : 'not entered — GAP (§16 gap register; competent person to set a review date)') +
       ' · Validity gate: ' + (M.validity ? M.validity.label : 'not computed') +
-      ' · Supplier data vintage: ' + supplierVintage(S) + '.';
+      ' · Supplier data vintage: ' + supplierVintage(S) +
+      ' · Document status: ' + statusLine + '.';
   }
   function signoffText(M) {
     var F = M.S.fields || {};
@@ -538,6 +668,16 @@
     var placeholder = /competent person \(name\)|hypothetical|demo/i.test(prep);
     return 'Prepared / approved by: ' + prep + (placeholder ? ' — PLACEHOLDER: a named competent person must sign before issue (gap-registered).' : ' (named signatory recorded).') +
       ' The engine is a drafting aid, not the signatory; DGSA / poisons-centre / SPCB confirmations remain the issuer\u2019s responsibility.';
+  }
+  function issueStatus(M) {
+    var assessment = M.upgrades && M.upgrades.assessment;
+    var hasNamedSignatory = M.S && M.S.fields && M.S.fields.preparer && !/competent person \(name\)|hypothetical|demo/i.test(M.S.fields.preparer);
+    var exportAllowed = M.validity && M.validity.allowed === true;
+    var noBlockingGaps = assessment && assessment.blockingGaps === 0;
+    var isDemo = (M.S && M.S.issueMode) === 'demo';
+    if (isDemo) return 'demo';
+    if (hasNamedSignatory && exportAllowed && noBlockingGaps) return 'issued';
+    return 'draft';
   }
 
   /* ---------- 10. Supplier SDS import / diff (§15) ---------- */
@@ -710,10 +850,13 @@
   function rangeClassRows(M) {
     var rows = [];
     (M.hazards || []).forEach(function (h) {
+      var hCodes = (h.h || []).map(function (c) { return String(c).toUpperCase(); });
       var sumHi = 0, names = [];
       (M.comps || []).forEach(function (x) {
-        var ks = x.c.classes || [];
-        var hit = ks.some(function (k) { return k === h.key || String(k).indexOf(h.key) === 0 || String(h.key).indexOf(k) === 0; });
+        var compClasses = x.c.classes || [];
+        var compHCodes = compClasses.map(function (k) { return (D.HAZ && D.HAZ[k] && D.HAZ[k].h) || ''; }).filter(Boolean);
+        compHCodes = compHCodes.map(function (c) { return String(c).toUpperCase(); });
+        var hit = compHCodes.some(function (c) { return hCodes.indexOf(c) >= 0; });
         if (hit && x.supplierRangeHi != null) { sumHi += Number(x.supplierRangeHi); names.push(x.c.name + ' <' + x.supplierRangeHi + '%'); }
       });
       if (names.length) rows.push([h.label + ' (' + (h.h || []).join('+') + ')', fmt(sumHi, 1) + ' % (supplier upper bounds)', names.join('; '), (h.arithmetic || h.basis || 'engine rule')]);
@@ -734,18 +877,18 @@
     (M.sections || []).forEach(function (s) { (s.fields || []).forEach(function (f) { if (f.missing) missing.push('§' + s.no + ' ' + f.label); }); });
     var staleCount = 0;
     (M.sections || []).forEach(function (s) { staleCount += (s.fields || []).filter(function (f) { return f.stale; }).length; });
-    if (missing.length) gap(0, missing.length + ' required field(s) empty: ' + missing.slice(0, 4).join('; ') + (missing.length > 4 ? '; …' : ''), 'Complete the named fields in the Sections view', 'GAP');
+    if (missing.length) gap(0, missing.length + ' required field(s) empty: ' + missing.slice(0, 4).join('; ') + (missing.length > 4 ? '; …' : ''), 'Complete the named fields in the Sections view', 'GAP', 'fields-empty');
     var prep = F.preparer || '';
     var signoffPlaceholder = isPlaceholderName(prep);
     if (signoffPlaceholder) gap(16, 'Sign-off is a placeholder ("' + (prep || 'not entered') + '") — no named competent person', 'Named competent person (real name + role) to prepare/approve and sign §16; placeholder text cannot issue the document', 'FAIL', 'signoff');
-    if (!F.nextReview) gap(16, 'Next review date not entered', 'Competent person to set the §16 review date (as-of control)', 'VERIFY');
-    if (!(S.revisionHistory || []).length) gap(16, 'No structured revision history recorded', 'Record rev/date/author/change in §16 revision table', 'VERIFY');
+    if (!F.nextReview) gap(16, 'Next review date not entered', 'Competent person to set the §16 review date (as-of control)', 'VERIFY', 'next-review-missing');
+    if (!(S.revisionHistory || []).length) gap(16, 'No structured revision history recorded', 'Record rev/date/author/change in §16 revision table', 'VERIFY', 'rev-history-missing');
     var tierCUnconf = (M.comps || []).filter(function (x) {
       return x.c.oelTier === 'C' && !((S.tierCConfirmed || {})[x.c.id]);
     }).map(function (x) { return x.c.name; });
-    if (tierCUnconf.length) gap(3, 'Tier C OEL component(s) unconfirmed: ' + tierCUnconf.join(', '), 'Confirm Tier C values against the national authority source, or replace with a verified record', 'GAP');
+    if (tierCUnconf.length) gap(3, 'Tier C OEL component(s) unconfirmed: ' + tierCUnconf.join(', '), 'Confirm Tier C values against the national authority source, or replace with a verified record', 'GAP', 'tierc-oel-unconfirmed');
     var oelVerify = (M.comps || []).filter(function (x) { return /verify/i.test(sText(x.c.oel && (x.c.oel.in || x.c.oel.eu))) || x.c.oelTier === 'C'; }).map(function (x) { return x.c.name; });
-    if (oelVerify.length) gap(8, 'OEL unverified for: ' + oelVerify.join(', '), M.region === 'india' ? 'DGFASLI / State factory inspectorate (India OEL route)' : 'National OEL authority for ' + M.region, 'VERIFY');
+    if (oelVerify.length) gap(8, 'OEL unverified for: ' + oelVerify.join(', '), M.region === 'india' ? 'DGFASLI / State factory inspectorate (India OEL route)' : 'National OEL authority for ' + M.region, 'VERIFY', 'oel-unverified');
     var dnelMissing = (M.comps || []).filter(function (x) {
       return !(x.supplierDnel && x.supplierDnel.length) && !x.c.dnel;
     }).map(function (x) { return x.c.name; });
@@ -756,27 +899,27 @@
     if (pnecMissing.length) gap(12, 'PNEC not available for: ' + pnecMissing.join(', '), 'REACH registration dossier (ECHA) / supplier §8.1 per component — never estimated', 'GAP', 'pnec-missing');
     var pt = physicalTable(M);
     var ndProps = pt.rows.filter(function (r) { return /no data/i.test(r[1]); }).map(function (r) { return r[0]; });
-    if (ndProps.length) gap(9, ndProps.length + ' §9 properties are "no data": ' + ndProps.slice(0, 6).join(', ') + (ndProps.length > 6 ? '; …' : ''), 'Measured mixture data / test reports / current supplier §9', 'VERIFY');
+    if (ndProps.length) gap(9, ndProps.length + ' §9 properties are "no data": ' + ndProps.slice(0, 6).join(', ') + (ndProps.length > 6 ? '; …' : ''), 'Measured mixture data / test reports / current supplier §9', 'VERIFY', 'phys-nodata');
     var ecNo = (M.comps || []).filter(function (x) { return !x.c.aquatic && !x.supplierEcotox; }).map(function (x) { return x.c.name; });
-    if (ecNo.length) gap(12, 'Ecotox endpoints missing for: ' + ecNo.join(', '), 'Supplier §12 / ECHA dossier per component', 'VERIFY');
-    gap(12, 'PBT/vPvB/PMT conclusion not verified (bioaccumulation/mobility from supplier §12.3–12.4 where ingested)', 'Component PBT assessment on file (REACH dossier); print "no data" until assessed — keep §2.3 and §12.5 aligned', 'VERIFY');
+    if (ecNo.length) gap(12, 'Ecotox endpoints missing for: ' + ecNo.join(', '), 'Supplier §12 / ECHA dossier per component', 'VERIFY', 'ecotox-missing');
+    gap(12, 'PBT/vPvB/PMT conclusion not verified (bioaccumulation/mobility from supplier §12.3–12.4 where ingested)', 'Component PBT assessment on file (REACH dossier); print "no data" until assessed — keep §2.3 and §12.5 aligned', 'VERIFY', 'pbt-unverified');
     var imp = S.supplierImport;
     var impYear = imp && imp.date ? (String(imp.date).match(/(20\d\d)/) || [])[1] : null;
-    if (!imp) gap(15, 'No current supplier SDS imported — only the seeded SIAM 2017 reference is available (stale)', 'Obtain the current supplier SDS revision and run the §15 import/diff', 'STALE');
-    else if (impYear && Number(impYear) < 2022) gap(15, 'Imported supplier SDS is dated ' + imp.date + ' — stale (>3 years)', 'Obtain the current supplier revision and re-diff', 'STALE');
+    if (!imp) gap(15, 'No current supplier SDS imported — only the seeded SIAM 2017 reference is available (stale)', 'Obtain the current supplier SDS revision and run the §15 import/diff', 'STALE', 'supplier-import-missing');
+    else if (impYear && Number(impYear) < 2022) gap(15, 'Imported supplier SDS is dated ' + imp.date + ' — stale (>3 years)', 'Obtain the current supplier revision and re-diff', 'STALE', 'supplier-import-stale');
     if (M.region === 'india') gap(15, 'MSIHC Schedule 2/3 site thresholds unverified — MAH conclusion indeterminate', 'MSIHC Rules 1989 (India Code) / DGFASLI; PESO licence position with PESO inspectorate', 'GAP', 'msihc-thresholds');
-    if (M.region === 'india') gap(13, 'HOWM Schedule 1 waste category is a suggestion, not a determination', 'Generator determination with SPCB authorisation', 'VERIFY');
+    if (M.region === 'india') gap(13, 'HOWM Schedule 1 waste category is a suggestion, not a determination', 'Generator determination with SPCB authorisation', 'VERIFY', 'howm-determination');
     var T = M.transport || {};
-    if (T.pending) gap(14, 'Transport entry PENDING — measured mixture flash point missing', 'Enter measured flash point + method (§9) before any transport statement', 'GAP');
+    if (T.pending) gap(14, 'Transport entry PENDING — measured mixture flash point missing', 'Enter measured flash point + method (§9) before any transport statement', 'GAP', 'transport-pending');
     else if (T.needConfirm || T.paint) {
       var supEmS = M.supplierTransport && M.supplierTransport.ems;
-      gap(14, 'Transport entry needs DGSA confirmation' + (T.paint ? ' (UN 1263 PAINT entry)' : ' (specific entry ≥90 % rule)') + (supEmS ? ' — EmS/SP/tunnel/LQ from supplier §14 printed; IATA packing instruction not loaded' : ' and mode references (EmS/IATA/ADN not loaded)'), 'DGSA / modal regulation current edition per mode in §14 table', 'VERIFY');
+      gap(14, 'Transport entry needs DGSA confirmation' + (T.paint ? ' (UN 1263 PAINT entry)' : ' (specific entry ≥90 % rule)') + (supEmS ? ' — EmS/SP/tunnel/LQ from supplier §14 printed; IATA packing instruction not loaded' : ' and mode references (EmS/IATA/ADN not loaded)'), 'DGSA / modal regulation current edition per mode in §14 table', 'VERIFY', 'transport-dgsa-confirm');
     }
     if (['india', 'fr', 'de', 'es', 'ca'].indexOf(M.region) >= 0) {
-      gap(2, 'Local-language label proof unverified (' + requiredLangs(M.region).join(', ') + ')', 'Competent translation proof of the §2 label (Hindi: Devanagari reviewer)', 'VERIFY');
+      gap(2, 'Local-language label proof unverified (' + requiredLangs(M.region).join(', ') + ')', 'Competent translation proof of the §2 label (Hindi: Devanagari reviewer)', 'VERIFY', 'label-lang-unverified');
     }
-    if (staleCount) gap(16, staleCount + ' stale confirmation(s) after upstream changes', 'Re-review amber CONFIRM fields in the Sections view', 'VERIFY');
-    if (M.validity && M.validity.verdict !== 'viable') gap(16, 'Validity gate is ' + (M.validity.label || M.validity.verdict) + ' — authoring/export ' + (D.validityExportAllowed && D.validityExportAllowed(M).allowed ? 'allowed' : 'BLOCKED') + '.', 'Resolve the blocking gate findings; UNDETERMINED always hard-blocks', 'VERIFY');
+    if (staleCount) gap(16, staleCount + ' stale confirmation(s) after upstream changes', 'Re-review amber CONFIRM fields in the Sections view', 'VERIFY', 'stale-confirmations');
+    if (M.validity && M.validity.verdict !== 'viable') gap(16, 'Validity gate is ' + (M.validity.label || M.validity.verdict) + ' — authoring/export ' + (D.validityExportAllowed && D.validityExportAllowed(M).allowed ? 'allowed' : 'BLOCKED') + '.', 'Resolve the blocking gate findings; UNDETERMINED always hard-blocks', 'VERIFY', 'validity-gate');
     /* ---------- ACC gaps (Accuracy Patch A2) ---------- */
     /* ACC-JURIS: foreign-jurisdiction datum in governing column (TRGS on India SDS) */
     if (M.region === 'india') {
@@ -784,13 +927,13 @@
       var unlabelledTrgs = renderedFlags.split('\n').filter(function (line) {
         return /TRGS/i.test(line) && !/cross-reference only/i.test(line);
       });
-      if (unlabelledTrgs.length) gap(15, 'German TRGS storage class in governing column on India SDS', 'TRGS is EU/DE cross-reference only — not an Indian requirement. Label as cross-reference or remove from governing column.', 'FAIL');
+      if (unlabelledTrgs.length) gap(15, 'German TRGS storage class in governing column on India SDS', 'TRGS is EU/DE cross-reference only — not an Indian requirement. Label as cross-reference or remove from governing column.', 'FAIL', 'acc-juris-trgs');
     }
     /* ACC-VOC: VOC content and limit known, comparison not printed */
     var voc = F.vocComparison || vocText(M);
     var ing = D.SUPPLIER && D.SUPPLIER.ingested;
     if (ing && ing.meta && ing.meta.vocContent != null && ing.meta.vocLimit != null) {
-      if (!voc) gap(8, 'VOC content and limit known from supplier but comparison not printed (§8)', 'Print VOC content vs limit with category and directive year; mark category VERIFY', 'FAIL');
+      if (!voc) gap(8, 'VOC content and limit known from supplier but comparison not printed (§8)', 'Print VOC content vs limit with category and directive year; mark category VERIFY', 'FAIL', 'acc-voc-comparison');
     }
     /* ACC-CMR: Carc/Muta/Repr >= 0.1 % but public-sale restriction not evaluated */
     var cmrComps = (M.comps || []).filter(function (x) {
@@ -798,13 +941,13 @@
       return x.c.iarc || x.c.prop65 || ks.some(function (k) { return /carc|muta|repr/.test(k); });
     });
     var cmrEvaluated = /general public/i.test(fldVal(M, 15, 'cmrNote'));
-    if (cmrComps.length && !F.cmrPublicSale && !cmrEvaluated) gap(15, 'CMR component(s) present but public-sale restriction not evaluated', 'Evaluate CMR public-sale prohibition per destination market; record in §15', 'FAIL');
-    else if (cmrComps.length && M.region === 'india') gap(15, 'CMR public-sale: EU prohibition printed as cross-reference; Indian consumer position VERIFY', 'Confirm Indian public-sale/consumer restriction with competent authority before general-public supply', 'VERIFY');
+    if (cmrComps.length && !F.cmrPublicSale && !cmrEvaluated) gap(15, 'CMR component(s) present but public-sale restriction not evaluated', 'Evaluate CMR public-sale prohibition per destination market; record in §15', 'FAIL', 'acc-cmr-public-sale');
+    else if (cmrComps.length && M.region === 'india') gap(15, 'CMR public-sale: EU prohibition printed as cross-reference; Indian consumer position VERIFY', 'Confirm Indian public-sale/consumer restriction with competent authority before general-public supply', 'VERIFY', 'acc-cmr-india-verify');
     /* ACC-IARC: wrong or missing IARC listing */
     var iarcWrong = (M.comps || []).filter(function (x) {
       return x.c.id === 'toluene' && (!x.c.iarc || x.c.iarc.indexOf('Group 3') < 0);
     }).length > 0;
-    if (iarcWrong) gap(16, 'Toluene IARC listing incorrect (should be Group 3, not blank)', 'State IARC Group 3 for toluene (CAS 108-88-3); distinguish "not evaluated" from "not listed"', 'FAIL');
+    if (iarcWrong) gap(16, 'Toluene IARC listing incorrect (should be Group 3, not blank)', 'State IARC Group 3 for toluene (CAS 108-88-3); distinguish "not evaluated" from "not listed"', 'FAIL', 'acc-iarc-toluene');
     var coalTarNoIarc = (M.comps || []).some(function (x) {
       return x.c.id === 'distillate_phenols' && !x.c.iarc;
     });
@@ -871,15 +1014,25 @@
     score = Math.max(5, Math.min(95, Math.round(score)));
     var grade = score >= 85 ? 'A' : score >= 70 ? 'B' : score >= 50 ? 'C' : 'D';
     var blockingGaps = (byStatus.GAP || 0) + (byStatus.FAIL || 0);
+    /* Field provenance tiers: count rendered fields by tier */
+    var fieldTiers = { A: 0, B: 0, C: 0 };
+    (M.sections || []).forEach(function (s) {
+      (s.fields || []).forEach(function (f) {
+        if (f.active && f.tier) fieldTiers[f.tier] = (fieldTiers[f.tier] || 0) + 1;
+      });
+    });
     var breakdown = {
       deductions: ded, deductionTotal: dedTotal, ingestionBonus: ingestionBonus,
       ingestedDomains: ingestedDomains, caps: caps,
       issued: !signoffPlaceholder && (byStatus.FAIL || 0) === 0 && (byStatus.GAP || 0) === 0,
       byStatus: byStatus, blockingGaps: blockingGaps,
-      text: 'Score breakdown: 100 − gaps ' + ded.gaps + ' (GAP×3 + VERIFY×1 + STALE×3 + FAIL×12) − missing ' + ded.missingFields +
-        ' − TierC ' + ded.tierC + ' − stale ' + ded.staleConfirmations + ' − sign-off ' + ded.placeholderSignoff +
-        ' − verdict ' + ded.verdict + (ingestionBonus ? ' + ingestion ' + ingestionBonus : '') +
-        (caps.length ? ' · CAP: ' + caps.join('; ') : '') + ' = ' + score + '/100 (grade ' + grade + ')' +
+      text: 'Base 100\n' +
+        '  GAP    ' + (byStatus.GAP || 0) + ' × w3  = ' + ((byStatus.GAP || 0) * 3) + '\n' +
+        '  VERIFY ' + (byStatus.VERIFY || 0) + ' × w1 = ' + ((byStatus.VERIFY || 0) * 1) + '\n' +
+        '  STALE  ' + (byStatus.STALE || 0) + ' × w3  = ' + ((byStatus.STALE || 0) * 3) + '\n' +
+        '  FAIL   ' + (byStatus.FAIL || 0) + ' × w12 = ' + ((byStatus.FAIL || 0) * 12) + '\n' +
+        '  missing ' + ded.missingFields + ' − TierC ' + ded.tierC + ' − stale ' + ded.staleConfirmations + ' − sign-off ' + ded.placeholderSignoff + ' − verdict ' + ded.verdict + (ingestionBonus ? ' + ingestion ' + ingestionBonus : '') + '\n' +
+        '= ' + score + '/100 (grade ' + grade + ')' +
         (signoffPlaceholder ? ' · NOT ISSUABLE: placeholder sign-off' : ' · issuable subject to named sign-off in §16') + '.'
     };
     gaps.forEach(function (g, i) { g.id = 'GAP-' + ('0' + (i + 1)).slice(-2); });
@@ -887,8 +1040,9 @@
       score: score, grade: grade, gaps: gaps, breakdown: breakdown,
       blockingGaps: blockingGaps, issued: !signoffPlaceholder && (byStatus.FAIL || 0) === 0 && (byStatus.GAP || 0) === 0,
       tierCounts: M.tierCounts || { A: 0, B: 0, C: 0 },
+      fieldTiers: fieldTiers,
       missing: missing.length, stale: staleCount,
-      summary: 'Confidence ' + score + '/100 (grade ' + grade + ') · ' + blockingGaps + ' blocking gap(s) (GAP/FAIL), ' + gaps.length + ' findings total · tiers A' + ((M.tierCounts || {}).A || 0) + '/B' + ((M.tierCounts || {}).B || 0) + '/C' + ((M.tierCounts || {}).C || 0) + '.'
+      summary: 'Confidence ' + score + '/100 (grade ' + grade + ') · ' + blockingGaps + ' blocking gap(s) (GAP/FAIL), ' + gaps.length + ' findings total · component tiers A' + ((M.tierCounts || {}).A || 0) + '/B' + ((M.tierCounts || {}).B || 0) + '/C' + ((M.tierCounts || {}).C || 0) + ' · field provenance A' + (fieldTiers.A || 0) + '/B' + (fieldTiers.B || 0) + '/C' + (fieldTiers.C || 0) + '.'
     };
   }
   function gapRows(assessment) {
@@ -923,6 +1077,7 @@
       assessment: assess(M)
     };
     up.gaps = gapRows(up.assessment);
+    up.revisionNote = revisionNote(M);
     M.upgrades = up;
     return up;
   }
@@ -1005,6 +1160,12 @@
       reason: 'As-of control for the issued document: revision date, next-review date (gap-registered when absent), validity verdict and supplier-data vintage.',
       source: 'Revision control', derives: ['revisionDate', 'nextReview', 'validity gate'], feeds: ['16']
     }, up.asOf));
+    add(16, textField({
+      id: 'upRevisionNote', label: 'Revision note', sec: 16,
+      reason: 'Derived from the latest entry in the revision history table. A manual override is permitted but logs a WARN. Never empty when a history row exists.',
+      source: 'Revision history', derives: ['revisionHistory'], feeds: ['16'],
+      value: up.revisionNote
+    }, up.revisionNote));
     if (up.rangeRows && up.rangeRows.length) {
       add(16, tableField({
         id: 'upRangeClassification', label: 'Supplier-range worst-case classification check', sec: 16,
@@ -1095,31 +1256,128 @@
         failGaps.map(function (g) { return g.id + ' §' + g.sec + ' [' + g.status + '] ' + g.title; }).join(' ;; '),
         'Resolve each blocking gap, or record a named-person acknowledgement (real name, date, rationale ≥40 chars) in gapAcknowledgements / the cockpit gap form.');
     }
-    /* FIX-DOWNGRADE: a downgraded gap without a logged transition is a FAIL */
+    /* FIX-DOWNGRADE / BLOCK-03: a downgraded gap without a logged transition is a FAIL */
     if (assessment) {
       var badDown = (assessment.gaps || []).filter(function (g) {
         return g.acknowledged && !(g.transition && g.transition.from && g.transition.to && g.transition.by && g.transition.when && g.transition.reason);
       });
       if (badDown.length) {
-        fail('FIX-DOWNGRADE', 'Gap status downgraded without a logged transition', 16,
-          badDown.map(function (g) { return g.id + ' ' + g.title; }).join(' ;; '),
+        fail('BLOCK-03', 'Gap status downgraded without a logged transition', 16,
+          badDown.map(function (g) { return (g.key || g.id) + ' ' + g.title; }).join(' ;; '),
           'Record from/to/by/when/reason for every downgrade.');
       }
     }
-    /* FIX-DEMO: demo identity with a real signatory is mixed messaging */
-    var demoIdentity = a3Val(M, 1, 'tradeName') + ' ' + a3Val(M, 1, 'productCode');
-    if (/\bdemo\b/i.test(demoIdentity) && !a3Placeholder(a3Val(M, 16, 'preparer'))) {
-      fail('FIX-DEMO', 'Demo identity with a real signatory — mark DEMO — NOT FOR ISSUE or strip demo tokens', 1,
-        'Identity "' + demoIdentity.trim() + '" still carries a demo token while §16 names signatory "' + a3Val(M, 16, 'preparer') + '".',
-        'Strip demo tokens from identity fields/revision note, or mark the document DEMO — NOT FOR ISSUE and disable authoritative export.');
+
+    /* BLOCK-01: "issuable" printed while unacknowledged blocking gaps exist */
+    if (assessment) {
+      var unackedBlocking = (assessment.gaps || []).filter(function (g) {
+        return (g.status === 'FAIL' || g.status === 'GAP') && !g.acknowledged;
+      });
+      var asOfText = a3Val(M, 16, 'asOfReview') || a3Val(M, 16, 'upAsOfReview') || '';
+      if (unackedBlocking.length && /issuable/i.test(asOfText)) {
+        fail('BLOCK-01', 'Document claims "issuable" while unacknowledged blocking gaps exist', 16,
+          'As-of/review text says issuable but ' + unackedBlocking.length + ' unacknowledged GAP/FAIL gap(s): ' + unackedBlocking.map(function (g) { return (g.key || g.id) + '[' + g.status + ']'; }).join(', ') + '.',
+          'The word "issuable" may only appear when validityExportAllowed=true AND no unacknowledged GAP/FAIL remains.');
+      }
     }
-    /* FIX-NOTE: revision note must bind to the latest revision number */
-    var hist0 = (M.S && M.S.revisionHistory && M.S.revisionHistory[0]) || null;
-    var latestRev = hist0 && (hist0.rev || hist0.version);
-    if (latestRev && a3Val(M, 16, 'revisionNote').indexOf(String(latestRev)) < 0) {
-      fail('FIX-NOTE', 'Revision note not bound to the latest revision', 16,
-        'Latest revision is ' + latestRev + ' but §16 note reads: "' + a3Val(M, 16, 'revisionNote').slice(0, 120) + '".',
-        'Bind the §16 revision note to Rev. ' + latestRev + ' (or its recorded change text).');
+
+    /* BLOCK-02: gap referenced by sequence number only, no stable key */
+    if (assessment) {
+      var noKey = (assessment.gaps || []).filter(function (g) { return !g.key || !g.key.trim(); });
+      if (noKey.length) {
+        fail('BLOCK-02', 'Gap(s) missing stable key (referenced by sequence number only)', 16,
+          noKey.map(function (g) { return g.id + ' ' + g.title; }).join(' ;; ') + ' have no stable key.',
+          'Assign a stable slug key (e.g. oel-unverified, dnel-missing, msihc-thresholds) to every gap for cross-revision traceability.');
+      }
+    }
+    /* DEMO-01/02: issueMode mutex — document is either demo OR authoritative, never both */
+    var issueMode = (M.S && M.S.issueMode) || 'authoritative';
+    var demoTokens = /demo|hypothetical|placeholder|example|sample/i;
+    var tradeName = a3Val(M, 1, 'tradeName') || '';
+    var productCode = a3Val(M, 1, 'productCode') || '';
+    var revChange = a3Val(M, 16, 'revisionNote') || '';
+    var preparer = a3Val(M, 16, 'preparer') || '';
+    var hasDemoToken = demoTokens.test(tradeName) || demoTokens.test(productCode) || demoTokens.test(revChange) || demoTokens.test(preparer);
+    var hasNamedSignatory = preparer && !a3Placeholder(preparer);
+    if (issueMode === 'authoritative' && hasDemoToken) {
+      fail('DEMO-01', 'Authoritative document contains demo tokens', 1,
+        'issueMode="authoritative" but demo token found in tradeName/productCode/revisionNote/preparer: "' + (tradeName + ' ' + productCode + ' ' + revChange + ' ' + preparer).trim() + '".',
+        'Strip all demo tokens or set issueMode="demo". Authoritative export blocked.');
+    }
+    if (issueMode === 'demo' && (M.validity && M.validity.allowed === true)) {
+      fail('DEMO-02', 'Demo document has authoritative export enabled', 1,
+        'issueMode="demo" but validityExportAllowed returned allowed=true.',
+        'Set issueMode="authoritative" and remove demo tokens, or keep demo mode (watermark every page, export disabled).');
+    }
+    /* NOTE-01/02: revision note must bind to the latest revision number */
+    var hist = (M.S && M.S.revisionHistory || []).slice()
+      .sort(function (a, b) { return String(b.rev || '').localeCompare(String(a.rev || ''), undefined, { numeric: true }); });
+    var latest = hist[0];
+    if (latest && latest.rev) {
+      var revStr = String(latest.rev);
+      var note16 = a3Val(M, 16, 'revisionNote') || '';
+      if (!note16) {
+        fail('NOTE-02', 'Revision note empty while history exists', 16,
+          'Revision history has ' + hist.length + ' row(s); latest is Rev ' + revStr + ' but §16 note is empty.',
+          'The note is derived automatically from the latest history row. Provide a history row or allow auto-generation.');
+      } else if (note16.indexOf(revStr) < 0) {
+        fail('NOTE-01', 'Revision note not bound to the latest revision', 16,
+          'Latest revision is ' + revStr + ' but §16 note reads: "' + note16.slice(0, 120) + '".',
+          'Bind the §16 revision note to Rev ' + revStr + ' (or its recorded change text).');
+      }
+    }
+    /* VER-01/02: version identity - single source of truth (highest history rev) */
+    var footerVer = a3Val(M, 16, 'version') || a3Val(M, 1, 'productVersion') || '';
+    if (latest && latest.rev && footerVer && String(footerVer).indexOf(String(latest.rev)) < 0) {
+      fail('VER-01', 'Footer version differs from highest history revision', 16,
+        'Footer says "Version: ' + footerVer + '" but history max is Rev ' + latest.rev + '.',
+        'Footer version must derive from the highest revisionHistory.rev. Remove independent version field.');
+    }
+    if (latest && latest.date) {
+      var revDate16 = a3Val(M, 16, 'revisionDate') || '';
+      if (revDate16 && String(revDate16).indexOf(String(latest.date)) < 0) {
+        fail('VER-02', '§16 revision date differs from latest history date', 16,
+          '§16 revision date is "' + revDate16 + '" but latest history row has date "' + latest.date + '".',
+          '§16 revision date must derive from latest revisionHistory.date.');
+      }
+    }
+
+    /* SCORE-01: score breakdown notation ambiguous (weights vs counts) */
+    var assessment2 = M.upgrades && M.upgrades.assessment;
+    if (assessment2 && assessment2.breakdown && assessment2.breakdown.text) {
+      var txt = assessment2.breakdown.text;
+      if (/GAP[×x]\d/.test(txt) && !/×\d\s*=/.test(txt)) {
+        fail('SCORE-01', 'Score breakdown notation ambiguous — weights not shown as arithmetic', 16,
+          'Breakdown text: "' + txt.slice(0, 200) + '" — uses "GAP×3" notation without count×weight=subtotal arithmetic.',
+          'Render as: "GAP    3 × w3  =  9" on separate lines so the arithmetic is visible.');
+      }
+    }
+
+    /* SCORE-02: component-tier counter presented as field provenance */
+    if (assessment2 && assessment2.tierCounts) {
+      var tierA = assessment2.tierCounts.A || 0;
+      var summary = assessment2.summary || '';
+      if (tierA > 0 && /tiers A\d/.test(summary) && /field provenance|section citations/.test(summary)) {
+        fail('SCORE-02', 'Component-tier counter mislabelled as field provenance', 16,
+          'Summary says "' + summary + '" but component tiers (A/B/C) count components, not field citations.',
+          'Label separately: "component tiers A' + tierA + '/B' + (assessment2.tierCounts.B || 0) + '/C' + (assessment2.tierCounts.C || 0) + '" vs "field citations: N Tier A, M Tier B, …".');
+      }
+    }
+
+    /* STATUS-01/02: single derived issueStatus drives all status displays */
+    var status = issueStatus(M);
+    var asOf = a3Val(M, 16, 'asOfReview') || a3Val(M, 16, 'upAsOfReview') || '';
+    var signoff = a3Val(M, 16, 'preparer') || '';
+    var hasNamedSignatory = signoff && !/competent person \(name\)|hypothetical|demo/i.test(signoff);
+    if (status === 'issued' && /draft/i.test(asOf)) {
+      fail('STATUS-02', 'Footer says draft while document is issued', 16,
+        'issueStatus="issued" but as-of/review text contains "draft": "' + asOf.slice(0, 160) + '".',
+        'Footer must read "Issued <date> · Rev <n> · signatory <name>" when issued.');
+    }
+    if (hasNamedSignatory && /issuable subject to/i.test(asOf)) {
+      fail('STATUS-01', '§16 says "issuable subject to sign-off" but named signatory recorded', 16,
+        'Signatory is "' + signoff + '" but as-of text says issuable subject to sign-off.',
+        'When a named signatory exists and export is allowed and no blocking gaps, status must be "issued".');
     }
 
     /* TOKEN-01: gate-clearing free text must pass the substance test */
@@ -1328,6 +1586,167 @@
           'Note claims ' + m7[1] + ' no-data properties; the table contains ' + actualNoData + '.',
           'Recompute the note from the rendered rows.');
       }
+    }
+
+    /* PROV-01: flash point labelled "measured" but origin is not measured-in-house */
+    var fpField2 = ((M.sections || []).filter(function (s) { return s.no === 9; })[0] || {}).fields;
+    var fp2 = ((fpField2 || []).filter(function (f) { return f.id === 'flashPoint'; })[0] || {});
+    var fpValue = String(fp2.value || '');
+    if (fpValue && /measured/i.test(fpValue) && M.supplierFlash && M.S.flashOrigin !== 'measured-in-house') {
+      fail('PROV-01', 'Flash point printed as "measured" but origin is supplier-declared', 9,
+        '§9 value: "' + fpValue.slice(0, 160) + '" — contains "measured" while flashOrigin=' + (M.S.flashOrigin || 'absent') + ' and supplierFlash.origin=supplier-declared.',
+        'Render: "Flash point: 22 °C · supplier-declared · SIAM SDS v3 §9 · rev 16/02/2017". Never "measured" for supplier values.');
+    }
+
+    /* METHOD-01: test method printed without source stating it */
+    var fpMethod = ((fpField2 || []).filter(function (f) { return f.id === 'flashMethod'; })[0] || {});
+    var methodVal = String(fpMethod.value || '');
+    var hasMethodSource = M.supplierFlash && M.supplierFlash.method && M.supplierFlash.method.trim();
+    if (methodVal && !hasMethodSource && M.S.flashOrigin !== 'measured-in-house') {
+      fail('METHOD-01', 'Flash-point test method printed without a source stating it', 9,
+        '§9 prints method: "' + methodVal.slice(0, 160) + '" but supplier SDS §9 states no method and origin is not measured-in-house.',
+        'Render "Method: not stated by supplier — VERIFY" and gap-register. Never infer ASTM D93 or any method from a value/product class.');
+    }
+
+    /* ACC-PBT: supplier PBT statement present in source but printed as "no data" */
+    var pbtField = ((M.sections || []).filter(function (s) { return s.no === 12; })[0] || {}).fields;
+    var pbt = ((pbtField || []).filter(function (f) { return f.id === 'pbt'; })[0] || {});
+    var pbtVal = String(pbt.value || '');
+    if (M.supplierPbtStatement && /no verified|no data/i.test(pbtVal) && !/Supplier states/.test(pbtVal)) {
+      fail('ACC-PBT', 'Supplier PBT statement present but printed as "no data"', 12,
+        'Supplier §12.5 states: "' + M.supplierPbtStatement + '" but §12.5 prints: "' + pbtVal.slice(0, 160) + '".',
+        'Print the supplier PBT statement with its §12.5 citation. Keep §2.3 and §12.5 aligned.');
+    }
+
+    /* CALC-01/02: worst-case contributor lists must be per H-code, not per category */
+    var rangeUp = (D.upgrades && typeof D.upgrades.rangeClassRows === 'function') ? D.upgrades.rangeClassRows(M) : null;
+    if (rangeUp) {
+      rangeUp.forEach(function (row) {
+        var label = String(row[0] || '');
+        var hCodeMatch = label.match(/\(([^)]+)\)/);
+        var hCodes = hCodeMatch ? hCodeMatch[1].split('+').map(function (c) { return c.trim().toUpperCase(); }) : [];
+        var contributors = String(row[2] || '').split(';').map(function (c) { return c.trim(); });
+        contributors.forEach(function (contrib) {
+          var compName = contrib.replace(/ <\d+%$/, '');
+          var comp = (M.comps || []).find(function (x) { return x.c.name === compName; });
+          if (comp) {
+            var compClasses = comp.c.classes || [];
+            var compHCodes = compClasses.map(function (k) { return (D.HAZ && D.HAZ[k] && D.HAZ[k].h) || ''; }).filter(Boolean);
+            compHCodes = compHCodes.map(function (c) { return String(c).toUpperCase(); });
+            var hasAny = hCodes.some(function (hc) { return compHCodes.indexOf(hc) >= 0; });
+            if (!hasAny) {
+              fail('CALC-01', 'Worst-case row includes component without the H-code', 16,
+                'Row "' + label + '" lists "' + compName + '" but component does not carry any of ' + hCodes.join(', ') + '.',
+                'Build contributor lists per H-code from component hCodes, not by hazard category prefix.');
+            }
+          }
+        });
+      });
+      /* CALC-02: worst-case vs formulation-points column disagreement */
+      var fpField = ((M.sections || []).filter(function (s) { return s.no === 3; })[0] || {}).fields;
+      var fpTable = ((fpField || []).filter(function (f) { return f.id === 'compositionTable'; })[0] || {});
+      if (fpTable && fpTable.table && fpTable.table.rows) {
+        rangeUp.forEach(function (row) {
+          var label = String(row[0] || '');
+          var hCodeMatch = label.match(/\(([^)]+)\)/);
+          var hCodes = hCodeMatch ? hCodeMatch[1].split('+').map(function (c) { return c.trim().toUpperCase(); }) : [];
+          var wcContribs = String(row[2] || '').split(';').map(function (c) { return c.trim().replace(/ <\d+%$/, ''); });
+          var fpRow = fpTable.table.rows.find(function (r) { return String(r[0] || '').indexOf(label.split(' (')[0]) >= 0; });
+          if (fpRow) {
+            var fpContribs = String(fpRow[2] || '').split(';').map(function (c) { return c.trim().replace(/ <\d+%$/, ''); });
+            var wcSet = new Set(wcContribs);
+            var fpSet = new Set(fpContribs);
+            var diff = [...wcSet].filter(function (x) { return !fpSet.has(x); }).concat([...fpSet].filter(function (x) { return !wcSet.has(x); }));
+            if (diff.length) {
+              fail('CALC-02', 'Worst-case and formulation-points columns disagree on contributors', 16,
+                'Row "' + label + '": worst-case=[' + wcContribs.join(', ') + '] vs formulation=[' + fpContribs.join(', ') + '].',
+                'Both columns must derive from the same per-H-code contributor logic.');
+            }
+          }
+        });
+      }
+    }
+
+    /* AQ-01: Aquatic Acute 1 component with no chronic classification and no rapid-degradability determination */
+    var aquaticAcute1Comps = (M.comps || []).filter(function (x) {
+      var classes = x.c.classes || [];
+      var hasAcute1 = classes.some(function (k) {
+        return (D.HAZ && D.HAZ[k] && D.HAZ[k].h === 'H400');
+      });
+      var hasChronic = classes.some(function (k) {
+        var h = (D.HAZ && D.HAZ[k] && D.HAZ[k].h) || '';
+        return h === 'H410' || h === 'H411' || h === 'H412' || h === 'H413';
+      });
+      var hasRapidDeg = x.c.rapidDegradable === true || (x.supplierPersistence && x.supplierPersistence.percent != null && x.supplierPersistence.percent >= 70 && /10\s*day|10-d|window/i.test(String(x.supplierPersistence.method || '')));
+      return hasAcute1 && !hasChronic && !hasRapidDeg;
+    });
+    if (aquaticAcute1Comps.length) {
+      aquaticAcute1Comps.forEach(function (x) {
+        fail('AQ-01', 'Aquatic Acute 1 component with no chronic classification and unresolved rapid-degradability', 12,
+          x.c.name + ' (' + (x.c.cas || x.c.id) + ') is Aquatic Acute 1 (M=' + (x.c.aquatic && x.c.aquatic.m || '?') + ') at ' + (x.pct || x.supplierRangeHi || '?') + ' % but has no chronic classification and no OECD 10-day window rapid-degradability determination in source.',
+          'Record a competent-person determination: "rapidly degradable" (with OECD method/basis) or "not rapidly degradable" with rationale. Until resolved, chronic summation assumes not rapidly degradable and Chronic 2 = 10 × M × C% is evaluated. Export blocked.');
+      });
+    }
+
+    /* AQ-02: chronic summation not evaluated when any aquatic class is present */
+    var hasAnyAquatic = (M.comps || []).some(function (x) {
+      var classes = x.c.classes || [];
+      return classes.some(function (k) {
+        var h = (D.HAZ && D.HAZ[k] && D.HAZ[k].h) || '';
+        return h === 'H410' || h === 'H411' || h === 'H412' || h === 'H413';
+      });
+    });
+    var ecotoxTable = ((M.sections || []).filter(function (s) { return s.no === 12; })[0] || {}).fields;
+    var aquaticSumField = ((ecotoxTable || []).filter(function (f) { return f.id === 'aquaticSum' || f.id === 'upAquaticSum' || f.id === 'upEcotoxTable'; })[0] || {});
+    var aquaticSumText = String(aquaticSumField.value || aquaticSumField.table ? JSON.stringify(aquaticSumField.table || {}) : '');
+    if (hasAnyAquatic && !/chronic.*sum|Chronic [1-4]|Aquatic Chronic/i.test(aquaticSumText)) {
+      fail('AQ-02', 'Chronic aquatic summation not evaluated while aquatic class present', 12,
+        'Mixture has aquatic hazard component(s) but §12.1 does not show chronic summation (Chronic 1–4 tests).',
+        'Run full CLP chronic summation: Chronic 1 Σ(M×C), Chronic 2 Σ(10×M×C_Chr1)+Σ(C_Chr2), Chronic 3 Σ(100×M×C_Chr1)+Σ(10×C_Chr2)+Σ(C_Chr3), Chronic 4 safety net. Bridge rule: Acute 1 with no chronic class and not rapidly degradable → Chronic 1 with its M-factor.');
+    }
+
+    /* AQ-03: §2 aquatic class and §14 environmental hazard disagree */
+    var sec2Class = a3Val(M, 2, 'classification') || a3Val(M, 2, 'upClassification') || '';
+    var sec14Text = a3Val(M, 14, 'transportClassification') || a3Val(M, 14, 'upTransportModes') || '';
+    var sec2HasAquatic = /H400|H410|H411|H412|H413|Aquatic|environmental/i.test(sec2Class);
+    var sec14SaysNotEnv = /not environmentally hazardous|not marine pollutant|no environmental/i.test(sec14Text);
+    var sec14SaysEnv = /environmentally hazardous|marine pollutant|UN 3077|UN 3082/i.test(sec14Text);
+    if (sec2HasAquatic && sec14SaysNotEnv) {
+      fail('AQ-03', '§2 aquatic class contradicts §14 "not environmentally hazardous"', 14,
+        '§2 carries aquatic class (' + sec2Class.slice(0, 120) + ') but §14 states: "' + sec14Text.slice(0, 160) + '".',
+        '§14 environmental hazard must be derived from §2 classification. If §2 has H410/H411, §14 must show environmentally hazardous / marine pollutant.');
+    }
+
+    /* COL-01: §12.1 formulation percentage rendered under test-concentration header */
+    var ecotoxSection = ((M.sections || []).filter(function (s) { return s.no === 12; })[0] || {});
+    if (ecotoxSection.fields) {
+      ecotoxSection.fields.forEach(function (f) {
+        if (f.table && f.table.rows) {
+          f.table.rows.forEach(function (row) {
+            var rowText = row.join(' | ');
+            if (/Concentration|% in formulation/.test(rowText)) {
+              var cell1 = String(row[1] || '');
+              var cell2 = String(row[2] || '');
+              if (/^\d+(\.\d+)?\s*%$/.test(cell1.trim()) && !/mg\/L|µg\/L|ppm/.test(cell1)) {
+                fail('COL-01', 'Formulation percentage in test-concentration column in §12.1', 12,
+                  'Row "' + rowText + '" has formulation share "' + cell1 + '" where test concentration (mg/L) is expected.',
+                  'Separate columns: "Test concentration (mg/L)" and "% in formulation". The endpoint string (e.g. "Fish LC50 1740 mg/L") carries the test concentration; formulation % goes in its own column.');
+              }
+            }
+          });
+        }
+      });
+    }
+
+    /* PROV-01 (new): §14 unqualified "not environmentally hazardous" while ecotox missing or aquatic determination unresolved */
+    var missingEcotox = (M.comps || []).some(function (x) { return !x.c.aquatic && !x.supplierEcotox; });
+    var aquaticUnresolved = (M.upgrades && M.upgrades.assessment && M.upgrades.assessment.gaps || []).some(function (g) {
+      return /AQ-01|AQ-02|AQ-03|rapid-degradability|chronic.*sum/i.test(g.title);
+    });
+    if ((missingEcotox || aquaticUnresolved) && sec14SaysNotEnv) {
+      fail('PROV-01', '§14 states unqualified "not environmentally hazardous" while ecotox data missing or aquatic determination unresolved', 14,
+        '§14: "' + sec14Text.slice(0, 160) + '" but ' + (missingEcotox ? 'ecotox endpoints missing for ' + (M.comps || []).filter(function (x) { return !x.c.aquatic && !x.supplierEcotox; }).map(function (x) { return x.c.name; }).join(', ') : '') + (aquaticUnresolved ? (missingEcotox ? '; ' : '') + 'aquatic determination unresolved (AQ gaps)' : '') + '.',
+        '§14 must read: "Environmental transport hazard: PROVISIONAL — derived from an incomplete component dataset. Missing: <list>. Unresolved: <determination>. Confirm with a DGSA before shipment."');
     }
 
     /* RENDER-03: mojibake glyphs anywhere in field values */

@@ -494,10 +494,10 @@
     }));
     s12.push(field({
       id: 'pbt', label: '§12.5 PBT / vPvB / PMT / vPvM', state: 'AUTO', type: 'auto',
-      value: eu ? 'EU 2020/878 requires an ED/PBT/vPvB/PMT/vPvM assessment for substances (transition expired 1 Nov 2026). For a mixture, assess each component; no verified PBT conclusion is available in this set.'
-        : 'No verified PBT/vPvB/PMT/vPvM conclusion is loaded for the selected components. State "no data" rather than "not PBT/vPvB"; keep the internal assessment on file.',
-      reason: 'Region-gated wording: the EU schema requires the ED/PBT assessment; other regions state "no data" rather than implying a negative conclusion.',
-      source: 'Region overlay', derives: ['region', '§3'], feeds: ['12', '15']
+      value: (M.supplierPbtStatement ? 'Supplier states: ' + M.supplierPbtStatement + ' (' + (M.supplierPbtStatementSource || 'supplier §12.5') + ')' : (eu ? 'EU 2020/878 requires an ED/PBT/vPvB/PMT/vPvM assessment for substances (transition expired 1 Nov 2026). For a mixture, assess each component; no verified PBT conclusion is available in this set.'
+        : 'No verified PBT/vPvB/PMT/vPvM conclusion is loaded for the selected components. State "no data" rather than "not PBT/vPvB"; keep the internal assessment on file.')),
+      reason: 'Region-gated wording: the EU schema requires the ED/PBT assessment; other regions state "no data" rather than implying a negative conclusion. Supplier §12.5 statement takes precedence when ingested.',
+      source: 'Region overlay + supplier §12.5', derives: ['region', '§3', 'supplier §12.5'], feeds: ['12', '15']
     }));
     s12.push(field({
       id: 'ed', label: '§12.6 Endocrine-disruptor assessment', state: 'AUTO', type: 'auto',
@@ -728,7 +728,7 @@
     }));
     s16.push(field({
       id: 'revisionNote', label: 'Revision note / changes', state: 'CONFIRM', type: 'textarea',
-      value: v(S, 'revisionNote', (function () {
+      value: (String(v(S, 'revisionNote', '') || '').trim() ? S.fields.revisionNote : (function () {
         var h = (S.revisionHistory || [])[0];
         var rev = h && (h.rev || h.version);
         if (rev && h.change) return 'Rev. ' + rev + ' — ' + h.change;
