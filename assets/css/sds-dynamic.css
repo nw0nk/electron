@@ -797,5 +797,9 @@ table.up-table{width:100%;border-collapse:collapse;font-size:11px}
 .up-label-pictos,.up-label-h,.up-label-p,.up-label-sup{font-size:12px;margin:5px 0;line-height:1.5}
 dialog.dlg-wide{width:min(920px,96vw)}
 #upSupplierDialog label,#upMahDialog label{display:flex;flex-direction:column;gap:4px;margin-top:8px;font-weight:600}
+.up-ack{border:1px solid var(--border-strong);border-radius:6px;padding:10px 12px;margin-top:12px;background:var(--surface-sunken)}
+.up-ack label{display:flex;flex-direction:column;gap:4px;margin-top:8px;font-weight:600}
+.up-ack input,.up-ack textarea{border:1px solid var(--border-strong);border-radius:4px;padding:6px 8px;background:var(--surface);color:var(--text-primary);font:inherit}
+.up-ack .btn{margin-top:10px}
 #upSupplierDialog input,#upMahDialog input{border:1px solid var(--border-strong);border-radius:4px;padding:6px 8px;background:var(--surface);color:var(--text-primary);font:inherit}
 @media (max-width:680px){.up-table{font-size:10px}.up-label-signal{font-size:18px}}

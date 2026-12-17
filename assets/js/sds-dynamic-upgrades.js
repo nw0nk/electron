@@ -824,7 +824,8 @@
       return (byOk && ratOk && dateOk) ? a : null;
     }
     gaps.forEach(function (g) {
-      if (g.status === 'FAIL' && g.key) {
+      /* Sign-off can never be acknowledged away: a real named preparer is required. */
+      if (g.status === 'FAIL' && g.key && g.key !== 'signoff') {
         var ack = ackFor(g.key);
         if (ack) {
           g.status = 'VERIFY';
@@ -1698,7 +1699,34 @@
     var host = document.getElementById('upGapBody'); if (!host) return;
     var M = curM(); if (!M) { host.innerHTML = '<p class="small muted">No model loaded.</p>'; return; }
     var up = computeAll(M), a = up.assessment;
-    host.innerHTML = '<div class="up-cockpit-score"><b>' + a.score + '/100</b> <span class="pill">grade ' + esc(a.grade) + '</span> <span class="small muted">' + esc(a.summary) + '</span></div>' + tableHtml({ headers: ['Gap', '§', 'Finding', 'Verification route', 'Status'], rows: up.gaps, note: '' });
+    var failGaps = (a.gaps || []).filter(function (g) { return g.status === 'FAIL' && g.key && g.key !== 'signoff'; });
+    var ackHtml = failGaps.map(function (g) {
+      var k = g.key;
+      return '<div class="up-ack"><b>Acknowledge FAIL gap ' + esc(g.id) + '</b> <span class="small muted">(' + esc(g.title) + ') — a named competent person, date and rationale (≥40 chars) downgrade it to VERIFY (acknowledged). Export stays blocked until then.</span>' +
+        '<label class="small">Your name &amp; role<input id="upAckBy-' + esc(k) + '" type="text" placeholder="e.g. J. Patel — Regulatory Affairs Manager"></label>' +
+        '<label class="small">Date<input id="upAckDate-' + esc(k) + '" type="text" placeholder="2026-12-17"></label>' +
+        '<label class="small">Rationale<textarea id="upAckWhy-' + esc(k) + '" rows="3" placeholder="Why is it safe to proceed with this finding printed? (≥40 characters)"></textarea></label>' +
+        '<button class="btn btn-sm" type="button" data-up-ack="' + esc(k) + '">Record acknowledgement</button></div>';
+    }).join('');
+    host.innerHTML = '<div class="up-cockpit-score"><b>' + a.score + '/100</b> <span class="pill">grade ' + esc(a.grade) + '</span> <span class="small muted">' + esc(a.summary) + '</span></div>' +
+      (a.breakdown ? '<p class="small muted">' + esc(a.breakdown.text) + '</p>' : '') +
+      tableHtml({ headers: ['Gap', '§', 'Finding', 'Verification route', 'Status'], rows: up.gaps, note: '' }) + ackHtml;
+  }
+  function applyAck(key) {
+    var S = curS(), u = uiApi(); if (!S || !key) return;
+    var byEl = document.getElementById('upAckBy-' + key);
+    var dtEl = document.getElementById('upAckDate-' + key);
+    var whyEl = document.getElementById('upAckWhy-' + key);
+    var by = byEl ? byEl.value.trim() : '', date = dtEl ? dtEl.value.trim() : '', why = whyEl ? whyEl.value.trim() : '';
+    if (!by || a3Placeholder(by)) { if (u && u.toast) u.toast('Enter your real name and role (placeholder names cannot acknowledge a FAIL gap).', 'bad'); return; }
+    if (why.length < 40) { if (u && u.toast) u.toast('Rationale must be at least 40 characters.', 'bad'); return; }
+    if (!date) { if (u && u.toast) u.toast('Enter the acknowledgement date.', 'bad'); return; }
+    S.gapAcknowledgements = S.gapAcknowledgements || {};
+    S.gapAcknowledgements[key] = { by: by, date: date, rationale: why, at: new Date().toISOString() };
+    if (u && u.logAudit) u.logAudit('gap-acknowledge', { field: key, after: by, note: why.slice(0, 120) });
+    if (u && u.recompute) u.recompute({ upstream: true, control: 'gapAck', impact: 1, note: 'FAIL gap acknowledged: ' + key });
+    fillGaps();
+    if (u && u.toast) u.toast('Acknowledgement recorded — gap downgraded to VERIFY (acknowledged). Export re-check in §16/validation.', 'ok');
   }
   function labelPreviewHtml(M, code) {
     code = code && LANGS[code] ? code : (requiredLangs(M.region)[0] || 'en');
@@ -1784,6 +1812,8 @@
         else if (apply.getAttribute('data-up-apply') === 'mah') applyMah();
         return;
       }
+      var ackBtn = t.closest ? t.closest('[data-up-ack]') : null;
+      if (ackBtn) { applyAck(ackBtn.getAttribute('data-up-ack')); return; }
       var lang = t.closest ? t.closest('[data-up-lang]') : null;
       if (lang) { fillLabels(lang.getAttribute('data-up-lang')); return; }
       var closer = t.closest ? t.closest('[data-close]') : null;

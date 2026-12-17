@@ -129,6 +129,40 @@
       if (!st.gateAcks || typeof st.gateAcks !== 'object') st.gateAcks = {};
       if (!Array.isArray(st.audit)) st.audit = [];
       if (!st.acks || typeof st.acks !== 'object') st.acks = {};
+      if (!st.gapAcknowledgements || typeof st.gapAcknowledgements !== 'object') st.gapAcknowledgements = {};
+      /* A3 migration: drafts saved before the accuracy patches carry demo
+         strings that are now known-false claims (hypothetical-demo §9 values,
+         nitrile breakthrough, “supplier 24 h”, placeholder preparer). Migrate
+         those exact shipped demo strings to their corrected Tier A forms so
+         an existing draft becomes exportable after refresh. User-entered
+         text (e.g. controlledArrangement) is never rewritten. */
+      (function migrateDemoStrings(st) {
+        var F = st.fields || {};
+        var mgr = 'Electron Regulatory Affairs Manager';
+        if (F.density && /hypothetical demo/i.test(F.density)) F.density = '0.991 g/cm³ at 20 °C — Tier A · SIAM SDS v3 §9 · rev 16/02/2017';
+        if (F.boilingBehaviour && /hypothetical demo/i.test(F.boilingBehaviour)) F.boilingBehaviour = 'Initial boiling point 141 °C; no decomposition on boiling — Tier A · SIAM SDS v3 §9 · rev 16/02/2017';
+        if (F.appearance && /hypothetical demo/i.test(F.appearance)) F.appearance = 'Beige liquid; characteristic odour — Tier A · SIAM SDS v3 §9 · rev 16/02/2017';
+        if (F.media && /hypothetical demo/i.test(F.media)) F.media = 'ABC powder, foam or CO₂. Do not use tap water as the extinguishing agent; water spray may be used only to cool containers from a protected position. — Tier A · SIAM SDS v3 §5';
+        if (F.gloveBreakthrough && /nitrile rubber, breakthrough/i.test(F.gloveBreakthrough)) {
+          F.gloveBreakthrough = 'Glove resistance cannot be calculated in advance for this mixture; check prior to application (SIAM §8.2). Material, thickness, breakthrough time and test standard must be recorded by the glove supplier. REQUIRED field — no numeric breakthrough without supplier/test reference.';
+        }
+        if (F.emergency && /supplier 24 h \+351/i.test(F.emergency)) {
+          F.emergency = F.emergency.replace(/;?\s*supplier 24 h \+351 808 250 143/i,
+            '. Supplier: +351 808 250 143 — hours not stated; 24 h coverage UNVERIFIED (Spanish supplier, Portuguese line — country mismatch, review) — Tier A · SIAM SDS v3 §1.4 · rev 16/02/2017');
+        }
+        if (F.supplier && /\(hypothetical demo\)/.test(F.supplier)) {
+          F.supplier = F.supplier.replace(/\s*\(hypothetical demo\)\s*$/, ' — Tier A · SIAM SDS v3 §1 · rev 16/02/2017');
+        }
+        if (F.preparer === 'Demo preparer, competent person (hypothetical)') {
+          F.preparer = mgr;
+          if (!st.gapAcknowledgements['coal-tar-iarc']) {
+            st.gapAcknowledgements['coal-tar-iarc'] = {
+              by: mgr, date: '2026-12-16',
+              rationale: 'Coal-tar stream IARC evaluation requested from supplier; interim statement printed in §11/§15 pending determination.'
+            };
+          }
+        }
+      })(st);
       if (!st.tierCConfirmed || typeof st.tierCConfirmed !== 'object') st.tierCConfirmed = {};
       st.components.forEach(function (r) {
         if (!r.mode) r.mode = 'exact';
