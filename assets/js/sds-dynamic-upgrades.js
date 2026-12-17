@@ -1623,8 +1623,10 @@
     if (rangeUp) {
       rangeUp.forEach(function (row) {
         var label = String(row[0] || '');
-        var hCodeMatch = label.match(/\(([^)]+)\)/);
-        var hCodes = hCodeMatch ? hCodeMatch[1].split('+').map(function (c) { return c.trim().toUpperCase(); }) : [];
+        /* Extract H-codes from the LAST parenthesized group in the label (format: "Label (H335)" or "Label (H318+H319)") */
+        var hCodeMatches = label.match(/\(([^)]+)\)/g);
+        var hCodeStr = hCodeMatches ? hCodeMatches[hCodeMatches.length - 1].replace(/[()]/g, '') : '';
+        var hCodes = hCodeStr ? hCodeStr.split('+').map(function (c) { return c.trim().toUpperCase(); }) : [];
         var contributors = String(row[2] || '').split(';').map(function (c) { return c.trim(); });
         contributors.forEach(function (contrib) {
           var compName = contrib.replace(/ <\d+%$/, '');
@@ -1648,8 +1650,10 @@
       if (fpTable && fpTable.table && fpTable.table.rows) {
         rangeUp.forEach(function (row) {
           var label = String(row[0] || '');
-          var hCodeMatch = label.match(/\(([^)]+)\)/);
-          var hCodes = hCodeMatch ? hCodeMatch[1].split('+').map(function (c) { return c.trim().toUpperCase(); }) : [];
+          /* Extract H-codes from the LAST parenthesized group in the label */
+          var hCodeMatches = label.match(/\(([^)]+)\)/g);
+          var hCodeStr = hCodeMatches ? hCodeMatches[hCodeMatches.length - 1].replace(/[()]/g, '') : '';
+          var hCodes = hCodeStr ? hCodeStr.split('+').map(function (c) { return c.trim().toUpperCase(); }) : [];
           var wcContribs = String(row[2] || '').split(';').map(function (c) { return c.trim().replace(/ <\d+%$/, ''); });
           var fpRow = fpTable.table.rows.find(function (r) { return String(r[0] || '').indexOf(label.split(' (')[0]) >= 0; });
           if (fpRow) {
