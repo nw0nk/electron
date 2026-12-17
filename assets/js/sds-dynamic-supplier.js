@@ -70,7 +70,8 @@
         vocLimit: m.vocLimit != null ? toNum(m.vocLimit) : null,
         vocCategory: m.vocCategory || '',
         vocDirective: m.vocDirective || '',
-        vocYear: m.vocYear || ''
+        vocYear: m.vocYear || '',
+        csaStatement: m.csaStatement || ''
       };
       var phys = p.physical || {};
       out.physical = {
@@ -158,7 +159,7 @@
     if (phys.flashPoint != null) {
       M.supplierFlash = M.supplierFlash || {};
       M.supplierFlash.value = phys.flashPoint;
-      M.supplierFlash.method = phys.flashMethod || 'not stated';
+      M.supplierFlash.method = phys.flashMethod || 'not stated by supplier — VERIFY';
       M.supplierFlash.origin = 'supplier-declared';
       M.supplierFlash.source = ing.meta.supplier + ' §9 · rev ' + ing.meta.revision;
     }
@@ -340,11 +341,12 @@
       emergency: '+351 808 250 143',
       emergencyIs24h: false,
       vocContent: 626.26, vocUnit: 'g/L', vocSupplyPct: 63.2,
-      vocLimit: 300, vocCategory: 'A.d', vocDirective: '2004/42/EC', vocYear: '2010'
+      vocLimit: 300, vocCategory: 'A.d', vocDirective: '2004/42/EC', vocYear: '2010',
+      csaStatement: 'The supplier has not carried out evaluation of chemical safety (SIAM §15.2)'
     },
     physical: {
       flashPoint: 22,
-      flashMethod: 'closed cup',
+      flashMethod: '',
       autoignition: 343,
       density: 0.991,
       boilingPoint: 141,
@@ -379,26 +381,51 @@
         '71-36-3': {
           worker: [{ route: 'inhalation', type: 'long-term', value: 310, unit: 'mg/m³', time: '8 h' }],
           population: [{ route: 'inhalation', type: 'long-term', value: 55, unit: 'mg/m³', time: '8 h' }, { route: 'oral', type: 'long-term', value: 3.125, unit: 'mg/kg', time: '' }],
-          pnec: [{ medium: 'freshwater', value: 0.082, unit: 'mg/L' }]
+          pnec: [
+            { medium: 'freshwater', value: 0.082, unit: 'mg/L' }, { medium: 'marine water', value: 0.0082, unit: 'mg/L' },
+            { medium: 'STP', value: 2476, unit: 'mg/L' }, { medium: 'intermittent', value: 2.25, unit: 'mg/L' },
+            { medium: 'sediment freshwater', value: 0.178, unit: 'mg/kg' }, { medium: 'sediment marine', value: 0.0178, unit: 'mg/kg' },
+            { medium: 'soil', value: 0.015, unit: 'mg/kg' }
+          ]
         },
         '123-86-4': {
-          worker: [{ route: 'inhalation', type: 'long-term', value: 480, unit: 'mg/m³', time: '8 h' }],
+          worker: [{ route: 'inhalation', type: 'long-term', value: 480, unit: 'mg/m³', time: '8 h' }, { route: 'inhalation', type: 'short-term', value: 960, unit: 'mg/m³', time: '15 min' }],
           population: [{ route: 'inhalation', type: 'long-term', value: 102.34, unit: 'mg/m³', time: '8 h' }],
-          pnec: [{ medium: 'freshwater', value: 0.18, unit: 'mg/L' }]
+          pnec: [
+            { medium: 'freshwater', value: 0.18, unit: 'mg/L' }, { medium: 'marine water', value: 0.018, unit: 'mg/L' },
+            { medium: 'STP', value: 35.6, unit: 'mg/L' }, { medium: 'intermittent', value: 0.36, unit: 'mg/L' },
+            { medium: 'sediment freshwater', value: 0.981, unit: 'mg/kg' }, { medium: 'sediment marine', value: 0.0981, unit: 'mg/kg' },
+            { medium: 'soil', value: 0.0903, unit: 'mg/kg' }
+          ]
         },
         '54982-83-1': {
           worker: [{ route: 'inhalation', type: 'long-term', value: 182, unit: 'mg/m³', time: '8 h' }, { route: 'dermal', type: 'long-term', value: 25.8, unit: 'mg/kg', time: '' }],
           population: [{ route: 'inhalation', type: 'long-term', value: 53.9, unit: 'mg/m³', time: '8 h' }, { route: 'dermal', type: 'long-term', value: 15.5, unit: 'mg/kg', time: '' }, { route: 'oral', type: 'long-term', value: 15.5, unit: 'mg/kg', time: '' }],
-          pnec: [{ medium: 'freshwater', value: 0.00088, unit: 'mg/L' }]
+          pnec: [
+            { medium: 'freshwater', value: 0.00088, unit: 'mg/L' }, { medium: 'marine water', value: 0.000088, unit: 'mg/L' },
+            { medium: 'STP', value: 1.8, unit: 'mg/L' }, { medium: 'intermittent', value: 0.0088, unit: 'mg/L' },
+            { medium: 'sediment freshwater', value: 0.162, unit: 'mg/kg' }, { medium: 'sediment marine', value: 0.0162, unit: 'mg/kg' },
+            { medium: 'soil', value: 0.0318, unit: 'mg/kg' }, { medium: 'oral', value: 138, unit: 'g/kg' }
+          ]
         },
         '108-88-3': {
-          worker: [{ route: 'inhalation', type: 'long-term', value: 192, unit: 'mg/m³', time: '8 h' }, { route: 'dermal', type: 'long-term', value: 384, unit: 'mg/kg', time: '' }],
+          worker: [{ route: 'inhalation', type: 'long-term', value: 192, unit: 'mg/m³', time: '8 h' }, { route: 'inhalation', type: 'short-term', value: 384, unit: 'mg/m³', time: '15 min' }, { route: 'dermal', type: 'long-term', value: 384, unit: 'mg/kg', time: '' }],
           population: [{ route: 'inhalation', type: 'long-term', value: 56.5, unit: 'mg/m³', time: '8 h' }, { route: 'oral', type: 'long-term', value: 8.13, unit: 'mg/kg', time: '' }],
-          pnec: [{ medium: 'freshwater', value: 0.68, unit: 'mg/L' }]
+          pnec: [
+            { medium: 'freshwater', value: 0.68, unit: 'mg/L' }, { medium: 'marine water', value: 0.68, unit: 'mg/L' },
+            { medium: 'STP', value: 13.61, unit: 'mg/L' }, { medium: 'intermittent', value: 0.68, unit: 'mg/L' },
+            { medium: 'sediment freshwater', value: 16.39, unit: 'mg/kg' }, { medium: 'sediment marine', value: 16.39, unit: 'mg/kg' },
+            { medium: 'soil', value: 2.89, unit: 'mg/kg' }
+          ]
         },
         '84989-06-0': {
-          worker: [{ route: 'inhalation', type: 'long-term', value: 7.05, unit: 'mg/m³', time: '8 h' }, { route: 'dermal', type: 'long-term', value: 1, unit: 'mg/kg', time: '' }],
-          pnec: [{ medium: 'freshwater', value: 0.1, unit: 'mg/L' }]
+          worker: [{ route: 'inhalation', type: 'long-term', value: 7.05, unit: 'mg/m³', time: '8 h' }, { route: 'inhalation', type: 'short-term', value: 12.34, unit: 'mg/m³', time: '15 min' }, { route: 'dermal', type: 'long-term', value: 1, unit: 'mg/kg', time: '' }, { route: 'dermal', type: 'short-term', value: 1.75, unit: 'mg/kg', time: '' }],
+          pnec: [
+            { medium: 'freshwater', value: 0.1, unit: 'mg/L' }, { medium: 'marine water', value: 0.03, unit: 'mg/L' },
+            { medium: 'STP', value: 1.14, unit: 'mg/L' }, { medium: 'intermittent', value: 0.044, unit: 'mg/L' },
+            { medium: 'sediment freshwater', value: 0.532, unit: 'mg/kg' }, { medium: 'sediment marine', value: 0.16, unit: 'mg/kg' },
+            { medium: 'soil', value: 0.38, unit: 'mg/kg' }, { medium: 'oral', value: 19.4, unit: 'g/kg' }
+          ]
         }
       }
     },

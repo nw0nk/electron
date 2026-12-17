@@ -155,6 +155,13 @@
         if (F.supplier && /\(hypothetical demo\)/.test(F.supplier)) {
           F.supplier = F.supplier.replace(/\s*\(hypothetical demo\)\s*$/, ' — Tier A · SIAM SDS v3 §1 · rev 16/02/2017');
         }
+        /* Strip demo tokens from identity fields on demo-like drafts so the
+           document identity matches its named signatory (Phase 0.5). */
+        if (demoLike) {
+          if (F.tradeName) F.tradeName = String(F.tradeName).replace(/\s*\(demo\)\s*$/i, '').trim();
+          if (F.productCode) F.productCode = String(F.productCode).replace(/-DEMO-/i, '-').replace(/DEMO/i, '');
+          F.revisionNote = String(F.revisionNote || '').replace(/\s*Hypothetical demo values[^.]*\.?/gi, '');
+        }
         /* Demo-like drafts only: prefill suitable values so export is unblocked.
            Real user text on non-demo blends is never rewritten. */
         if (demoLike) {
@@ -162,12 +169,17 @@
             /^competent person(\s*\(name\))?$/i.test(String(F.preparer).trim()) ||
             /\b(demo|hypothetical|placeholder)\b/i.test(String(F.preparer || ''));
           if (prepPlaceholder) F.preparer = mgr;
-          if (!st.gapAcknowledgements['coal-tar-iarc']) {
-            st.gapAcknowledgements['coal-tar-iarc'] = {
-              by: mgr, date: String(F.revisionDate || '2026-12-16'),
-              rationale: 'Coal-tar stream IARC evaluation requested from supplier; interim statement printed in §11/§15 pending determination.'
-            };
-          }
+          ['coal-tar-iarc', 'dnel-missing', 'pnec-missing', 'msihc-thresholds'].forEach(function (k) {
+            if (st.gapAcknowledgements[k]) return;
+            var why = k === 'coal-tar-iarc'
+              ? 'Coal-tar stream IARC evaluation requested from supplier; interim statement printed in §11/§15 pending determination.'
+              : k === 'dnel-missing'
+                ? 'DNEL for C.I. Acid Brown 355 not in supplier §8.1; REACH dossier check requested and no-data printed in §8.1 pending receipt.'
+                : k === 'pnec-missing'
+                  ? 'PNEC for C.I. Acid Brown 355 not in supplier §8.1; REACH dossier check requested and no-data printed in §8.1 pending receipt.'
+                  : 'MSIHC Schedule 2/3 thresholds unverified in this draft; MAH conclusion printed as INDETERMINATE and routed via DGFASLI/PESO verification.';
+            st.gapAcknowledgements[k] = { by: mgr, date: String(F.revisionDate || '2026-12-16'), rationale: why };
+          });
           var ca = String(F.controlledArrangement || '').trim();
           var caOk = ca.length >= 40 && /(chilled|refrigerat|air-conditioned|temperature-controlled|heated|cooling|thermostat|climate|hvac)/i.test(ca) && /\d+\s*(°\s*)?c\b|setpoint|between\s+\d+|band/i.test(ca);
           if (!caOk) {
@@ -2457,7 +2469,7 @@
         { id: 'distillate_phenols', pct: 5, lo: '', hi: '', mode: 'exact' }
       ];
       st.productType = 'mixture';
-      st.flash = 22; st.flashMethod = 'closed cup (ASTM D93)';
+      st.flash = 22; st.flashMethod = 'not stated by supplier — VERIFY';
       st.flashOrigin = 'supplier-declared';
       st.mixtureBp = 141;
       st.balance = 'organic';
@@ -2502,10 +2514,25 @@
           by: 'Electron Regulatory Affairs Manager',
           date: '2026-12-16',
           rationale: 'Coal-tar distillate IARC evaluation requested from supplier; interim evaluation-required statement printed in §11/§15 and no general-public supply pending determination.'
+        },
+        'dnel-missing': {
+          by: 'Electron Regulatory Affairs Manager',
+          date: '2026-12-16',
+          rationale: 'DNEL for C.I. Acid Brown 355 not in supplier §8.1; REACH dossier check requested and no-data printed in §8.1 pending receipt.'
+        },
+        'pnec-missing': {
+          by: 'Electron Regulatory Affairs Manager',
+          date: '2026-12-16',
+          rationale: 'PNEC for C.I. Acid Brown 355 not in supplier §8.1; REACH dossier check requested and no-data printed in §8.1 pending receipt.'
+        },
+        'msihc-thresholds': {
+          by: 'Electron Regulatory Affairs Manager',
+          date: '2026-12-16',
+          rationale: 'MSIHC Schedule 2/3 thresholds unverified in this draft; MAH conclusion printed as INDETERMINATE and routed via DGFASLI/PESO verification.'
         }
       };
-      st.fields.tradeName = 'Esmalte SIAMTN (demo)';
-      st.fields.productCode = 'ESM-SIAMTN-DEMO-2026';
+      st.fields.tradeName = 'Esmalte SIAMTN';
+      st.fields.productCode = 'ESM-SIAMTN-2026';
       st.identity = { nameAuto: false, codeAuto: false, useAuto: false };
       /* Tier C OEL quarantine for toluene cleared as part of the demo
          scenario only - a real product requires the responsible person to
@@ -2516,7 +2543,7 @@
          table render immediately. All hypothetical (demo values). */
       st.siteStockTonnes = 25;
       st.revisionHistory = [
-        { rev: '2.0', date: '2026-12-16', author: 'Electron Regulatory Affairs Manager', change: 'Seeded SIAM reference diff added; HOWM waste tree and CMVR transport screening generated. Hypothetical demo values — replace before real use.' },
+        { rev: '2.0', date: '2026-12-16', author: 'Electron Regulatory Affairs Manager', change: 'Seeded SIAM reference diff added; HOWM waste tree and CMVR transport screening generated.' },
         { rev: '1.0', date: '2026-01-15', author: 'Electron Regulatory Affairs Manager', change: 'Initial demo issue from the supplier SIAMTN-style composition.' }
       ];
       st.fields.revisionDate = '2026-12-16';

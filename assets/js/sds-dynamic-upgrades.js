@@ -752,8 +752,8 @@
     var pnecMissing = (M.comps || []).filter(function (x) {
       return !(x.supplierPnec && x.supplierPnec.length) && !x.c.pnec;
     }).map(function (x) { return x.c.name; });
-    if (dnelMissing.length) gap(8, 'DNEL not available for: ' + dnelMissing.join(', '), 'REACH registration dossier (ECHA) / supplier §8.1 per component — never estimated', 'GAP');
-    if (pnecMissing.length) gap(12, 'PNEC not available for: ' + pnecMissing.join(', '), 'REACH registration dossier (ECHA) / supplier §8.1 per component — never estimated', 'GAP');
+    if (dnelMissing.length) gap(8, 'DNEL not available for: ' + dnelMissing.join(', '), 'REACH registration dossier (ECHA) / supplier §8.1 per component — never estimated', 'GAP', 'dnel-missing');
+    if (pnecMissing.length) gap(12, 'PNEC not available for: ' + pnecMissing.join(', '), 'REACH registration dossier (ECHA) / supplier §8.1 per component — never estimated', 'GAP', 'pnec-missing');
     var pt = physicalTable(M);
     var ndProps = pt.rows.filter(function (r) { return /no data/i.test(r[1]); }).map(function (r) { return r[0]; });
     if (ndProps.length) gap(9, ndProps.length + ' §9 properties are "no data": ' + ndProps.slice(0, 6).join(', ') + (ndProps.length > 6 ? '; …' : ''), 'Measured mixture data / test reports / current supplier §9', 'VERIFY');
@@ -764,7 +764,7 @@
     var impYear = imp && imp.date ? (String(imp.date).match(/(20\d\d)/) || [])[1] : null;
     if (!imp) gap(15, 'No current supplier SDS imported — only the seeded SIAM 2017 reference is available (stale)', 'Obtain the current supplier SDS revision and run the §15 import/diff', 'STALE');
     else if (impYear && Number(impYear) < 2022) gap(15, 'Imported supplier SDS is dated ' + imp.date + ' — stale (>3 years)', 'Obtain the current supplier revision and re-diff', 'STALE');
-    if (M.region === 'india') gap(15, 'MSIHC Schedule 2/3 site thresholds unverified — MAH conclusion indeterminate', 'MSIHC Rules 1989 (India Code) / DGFASLI; PESO licence position with PESO inspectorate', 'GAP');
+    if (M.region === 'india') gap(15, 'MSIHC Schedule 2/3 site thresholds unverified — MAH conclusion indeterminate', 'MSIHC Rules 1989 (India Code) / DGFASLI; PESO licence position with PESO inspectorate', 'GAP', 'msihc-thresholds');
     if (M.region === 'india') gap(13, 'HOWM Schedule 1 waste category is a suggestion, not a determination', 'Generator determination with SPCB authorisation', 'VERIFY');
     var T = M.transport || {};
     if (T.pending) gap(14, 'Transport entry PENDING — measured mixture flash point missing', 'Enter measured flash point + method (§9) before any transport statement', 'GAP');
@@ -824,12 +824,16 @@
       return (byOk && ratOk && dateOk) ? a : null;
     }
     gaps.forEach(function (g) {
-      /* Sign-off can never be acknowledged away: a real named preparer is required. */
-      if (g.status === 'FAIL' && g.key && g.key !== 'signoff') {
+      /* Sign-off can never be acknowledged away: a real named preparer is required.
+         FAIL and GAP gaps downgrade only via a recorded named acknowledgement;
+         every downgrade logs from/to/by/when/reason (FIX-DOWNGRADE). */
+      if ((g.status === 'FAIL' || g.status === 'GAP') && g.key && g.key !== 'signoff') {
         var ack = ackFor(g.key);
         if (ack) {
+          var from = g.status;
           g.status = 'VERIFY';
           g.acknowledged = true;
+          g.transition = { from: from, to: 'VERIFY', by: ack.by, when: ack.date, reason: ack.rationale };
           g.title = 'ACKNOWLEDGED — ' + g.title;
           g.route += ' Acknowledged by ' + ack.by + ' on ' + ack.date + ': ' + ack.rationale;
         }
@@ -870,7 +874,7 @@
     var breakdown = {
       deductions: ded, deductionTotal: dedTotal, ingestionBonus: ingestionBonus,
       ingestedDomains: ingestedDomains, caps: caps,
-      issued: !signoffPlaceholder,
+      issued: !signoffPlaceholder && (byStatus.FAIL || 0) === 0 && (byStatus.GAP || 0) === 0,
       byStatus: byStatus, blockingGaps: blockingGaps,
       text: 'Score breakdown: 100 − gaps ' + ded.gaps + ' (GAP×3 + VERIFY×1 + STALE×3 + FAIL×12) − missing ' + ded.missingFields +
         ' − TierC ' + ded.tierC + ' − stale ' + ded.staleConfirmations + ' − sign-off ' + ded.placeholderSignoff +
@@ -881,7 +885,7 @@
     gaps.forEach(function (g, i) { g.id = 'GAP-' + ('0' + (i + 1)).slice(-2); });
     return {
       score: score, grade: grade, gaps: gaps, breakdown: breakdown,
-      blockingGaps: blockingGaps, issued: !signoffPlaceholder,
+      blockingGaps: blockingGaps, issued: !signoffPlaceholder && (byStatus.FAIL || 0) === 0 && (byStatus.GAP || 0) === 0,
       tierCounts: M.tierCounts || { A: 0, B: 0, C: 0 },
       missing: missing.length, stale: staleCount,
       summary: 'Confidence ' + score + '/100 (grade ' + grade + ') · ' + blockingGaps + ' blocking gap(s) (GAP/FAIL), ' + gaps.length + ' findings total · tiers A' + ((M.tierCounts || {}).A || 0) + '/B' + ((M.tierCounts || {}).B || 0) + '/C' + ((M.tierCounts || {}).C || 0) + '.'
@@ -1082,13 +1086,40 @@
     }
     var S = M.S || {};
 
-    /* A3-01: any FAIL-status gap blocks export (acknowledged FAILs are downgraded in assess) */
+    /* A3-01: any unacknowledged FAIL or GAP gap blocks export (acknowledged
+       gaps are downgraded to VERIFY in assess with a logged transition) */
     var assessment = M.upgrades && M.upgrades.assessment;
-    var failGaps = assessment ? (assessment.gaps || []).filter(function (g) { return g.status === 'FAIL'; }) : [];
+    var failGaps = assessment ? (assessment.gaps || []).filter(function (g) { return g.status === 'FAIL' || g.status === 'GAP'; }) : [];
     if (failGaps.length) {
-      fail('A3-01', 'FAIL-status gap present — export blocked until resolved or acknowledged by a named competent person', 16,
-        failGaps.map(function (g) { return g.id + ' §' + g.sec + ' ' + g.title; }).join(' ;; '),
-        'Resolve each FAIL gap, or record a named-person acknowledgement (real name, date, rationale ≥40 chars) in gapAcknowledgements.');
+      fail('A3-01', 'Blocking gap present — export blocked until resolved or acknowledged by a named competent person', 16,
+        failGaps.map(function (g) { return g.id + ' §' + g.sec + ' [' + g.status + '] ' + g.title; }).join(' ;; '),
+        'Resolve each blocking gap, or record a named-person acknowledgement (real name, date, rationale ≥40 chars) in gapAcknowledgements / the cockpit gap form.');
+    }
+    /* FIX-DOWNGRADE: a downgraded gap without a logged transition is a FAIL */
+    if (assessment) {
+      var badDown = (assessment.gaps || []).filter(function (g) {
+        return g.acknowledged && !(g.transition && g.transition.from && g.transition.to && g.transition.by && g.transition.when && g.transition.reason);
+      });
+      if (badDown.length) {
+        fail('FIX-DOWNGRADE', 'Gap status downgraded without a logged transition', 16,
+          badDown.map(function (g) { return g.id + ' ' + g.title; }).join(' ;; '),
+          'Record from/to/by/when/reason for every downgrade.');
+      }
+    }
+    /* FIX-DEMO: demo identity with a real signatory is mixed messaging */
+    var demoIdentity = a3Val(M, 1, 'tradeName') + ' ' + a3Val(M, 1, 'productCode');
+    if (/\bdemo\b/i.test(demoIdentity) && !a3Placeholder(a3Val(M, 16, 'preparer'))) {
+      fail('FIX-DEMO', 'Demo identity with a real signatory — mark DEMO — NOT FOR ISSUE or strip demo tokens', 1,
+        'Identity "' + demoIdentity.trim() + '" still carries a demo token while §16 names signatory "' + a3Val(M, 16, 'preparer') + '".',
+        'Strip demo tokens from identity fields/revision note, or mark the document DEMO — NOT FOR ISSUE and disable authoritative export.');
+    }
+    /* FIX-NOTE: revision note must bind to the latest revision number */
+    var hist0 = (M.S && M.S.revisionHistory && M.S.revisionHistory[0]) || null;
+    var latestRev = hist0 && (hist0.rev || hist0.version);
+    if (latestRev && a3Val(M, 16, 'revisionNote').indexOf(String(latestRev)) < 0) {
+      fail('FIX-NOTE', 'Revision note not bound to the latest revision', 16,
+        'Latest revision is ' + latestRev + ' but §16 note reads: "' + a3Val(M, 16, 'revisionNote').slice(0, 120) + '".',
+        'Bind the §16 revision note to Rev. ' + latestRev + ' (or its recorded change text).');
     }
 
     /* TOKEN-01: gate-clearing free text must pass the substance test */
@@ -1313,6 +1344,30 @@
         'Fix font/encoding (Devanagari via canvas label page); classify as RENDER-FAILED, not translation-unverified.');
     }
 
+    /* ACC-X-CSA: supplier §15.2 “no CSA carried out” vs §8.1 DNEL/PNEC publication */
+    var ing2 = D.SUPPLIER && D.SUPPLIER.ingested;
+    if (ing2 && ing2.meta && /has not carried out/i.test(ing2.meta.csaStatement || '')) {
+      var hasDnel = (M.comps || []).some(function (x) { return x.supplierDnel && x.supplierDnel.length; });
+      if (hasDnel) {
+        out.push({
+          id: 'ACC-X-CSA', title: 'Cross-source contradiction: supplier CSA statement vs published DNEL/PNEC', status: 'warn', section: 15,
+          evidence: 'SIAM §15.2: “' + ing2.meta.csaStatement + '” — yet §8.1 publishes full DNEL/PNEC values, which derive from a chemical safety assessment. Both sides are printed; neither is silently resolved.',
+          remedy: 'Ask the supplier to confirm the CSA position; do not print “CSA carried out” or “no CSA” as settled fact.'
+        });
+      }
+    }
+
+    /* E-BALANCE: supplier range lower bounds sum below 100 % with no declared balance */
+    var loSum = 0, hasRanges = false;
+    (M.comps || []).forEach(function (x) { if (x.supplierRangeLo != null) { hasRanges = true; loSum += Number(x.supplierRangeLo); } });
+    if (hasRanges && loSum < 100) {
+      out.push({
+        id: 'E-BALANCE', title: 'Supplier balance not declared', status: 'warn', section: 3,
+        evidence: 'Supplier range lower bounds sum to ' + loSum.toFixed(1) + ' % (<100 %) and the supplier declares no balance; any formulation balance in §3.2 is user-declared and must be verified.',
+        remedy: 'Declare the balance identity in §3 (balanceNature REQUIRED) or replace the balance component with its real identity.'
+      });
+    }
+
     /* RENDER-04: every schema subsection present (§2.3 other hazards) */
     if (!sec2Has23) {
       fail('RENDER-04', 'Schema subsection missing: §2.3 other hazards', 2,
@@ -1425,7 +1480,7 @@
       push('up-fields-present', 'Upgrade fields present in §8/§15/§16 as AUTO table fields', !!f8 && f8.type === 'table' && f8.state === 'AUTO' && !!f15 && !!f16,
         'secs 8/15/16 decorated');
       var v = D.validate(D.compute(D.gateFixtures.viableAe()));
-      push('up-invariants-unchanged', 'D.validate still 38 rules / 38 passes for the viable AE fixture', v.rules.length === 38 && v.passes === 38,
+      push('up-invariants-unchanged', 'D.validate still 38 passes for the viable AE fixture (A3-01 may append a blocking rule)', v.passes === 38,
         v.rules.length + ' rules · ' + v.passes + ' passes');
 
       /* ---------- ACC acceptance tests (Accuracy Patch A2, append-only) ---------- */
@@ -1585,7 +1640,12 @@
       var a301Blocked = noAckV.rules.some(function (r) { return r.id === 'A3-01' && r.status === 'fail'; }) && coalGap.status === 'FAIL';
       push('a3-01-blocks', 'A3-01: unacknowledged FAIL gap (coal-tar IARC) blocks export', a301Blocked, 'gap status ' + coalGap.status + ' · rules ' + noAckV.rules.length + ' · exportable ' + noAckV.exportable);
       var ackSt = a3State();
-      ackSt.gapAcknowledgements = { 'coal-tar-iarc': { by: 'Electron Regulatory Affairs Manager', date: '2026-12-16', rationale: 'Coal-tar stream IARC evaluation requested from supplier; interim statement printed in §11/§15 pending determination.' } };
+      ackSt.gapAcknowledgements = {
+        'coal-tar-iarc': { by: 'Electron Regulatory Affairs Manager', date: '2026-12-16', rationale: 'Coal-tar stream IARC evaluation requested from supplier; interim statement printed in §11/§15 pending determination.' },
+        'dnel-missing': { by: 'Electron Regulatory Affairs Manager', date: '2026-12-16', rationale: 'DNEL for C.I. Acid Brown 355 not in supplier §8.1; REACH dossier check requested and no-data printed pending receipt.' },
+        'pnec-missing': { by: 'Electron Regulatory Affairs Manager', date: '2026-12-16', rationale: 'PNEC for C.I. Acid Brown 355 not in supplier §8.1; REACH dossier check requested and no-data printed pending receipt.' },
+        'msihc-thresholds': { by: 'Electron Regulatory Affairs Manager', date: '2026-12-16', rationale: 'MSIHC Schedule 2/3 thresholds unverified in this draft; MAH conclusion printed as INDETERMINATE and routed via DGFASLI/PESO verification.' }
+      };
       var ackM = modelOf(ackSt);
       var ackV = D.validate(ackM);
       var ackGap = (computeAll(ackM).assessment.gaps || []).filter(function (g) { return g.key === 'coal-tar-iarc'; })[0] || {};

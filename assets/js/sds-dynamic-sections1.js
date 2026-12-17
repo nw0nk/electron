@@ -195,10 +195,10 @@
     s2.push(field({
       id: 'classification', label: 'Classification and label elements (engine output)', state: 'AUTO', type: 'auto',
       value: !M.hazards.length
-        ? 'Signal word: none\nHazard classes: ' + D.A1_NA + ' - not classified; no hazard class is met\nH statements: ' + D.A1_NA + ' - none assigned\nPictograms: none\nLabel P statements: ' + D.A1_NA + ' - none assigned\nOther hazards (§2.3): PBT/vPvB/PMT/vPvM — no data (see §12.5); ED — no data (see §12.6)'
+        ? 'Signal word: none\nHazard classes: ' + D.A1_NA + ' - not classified; no hazard class is met\nH statements: ' + D.A1_NA + ' - none assigned\nPictograms: none\nLabel P statements: ' + D.A1_NA + ' - none assigned\nOther hazards (§2.3): PBT/vPvB/PMT/vPvM — no data (see §12.5); ED — out of schema for this region (no ED assessment printed)'
         : 'Signal word: ' + D.signalWord(R, M.signal) + '\nHazard classes: ' + hazardText + '\nH statements: ' + M.hList.map(function (h) { return h.code; }).join(', ') +
           '\nPictograms: ' + (M.pictos.join(', ') || 'none') + '\nLabel P statements: ' + (M.pLabel.join(', ') || 'none') +
-          '\nOther hazards (§2.3): PBT/vPvB/PMT/vPvM — no data (see §12.5); ED — no data (see §12.6)',
+          '\nOther hazards (§2.3): PBT/vPvB/PMT/vPvM — no data (see §12.5); ED — ' + (eu ? 'no data (see §12.6)' : 'out of schema for this region (no ED assessment printed)'),
       reason: !M.hazards.length
         ? 'Locked AUTO box. No hazard class is met: this is Not applicable (nothing to classify or label), not "No data available". No H/P code is invented.'
         : 'Locked AUTO box. Derived from composition, SCL bands, ATE and the measured physical data. It cannot be typed over; an override needs a recorded reason.',
