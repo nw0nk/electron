@@ -126,9 +126,12 @@
     d.text(pdfSafe('Electron'), this.ML, 17.2);
     var w = d.getTextWidth('Electron');
     d.setFont('helvetica', 'normal');
-    d.text(pdfSafe('  ·  230, New Apollo Estate, Mogra Lane, Andheri (E), Mumbai – 400069'), this.ML + w + 1.5, 17.2);
+    d.text(pdfSafe('  ·  230, New Apollo Estate, Mogra Lane, Andheri (E), Mumbai – 400069, India'), this.ML + w + 1.5, 17.2);
     d.setFontSize(6.8);
     d.text(pdfSafe('Ph: +91 99200 77766   |   Email: info@electrongroup.com   |   Web: www.electrongroup.com'), this.ML, 20.4);
+    d.setFont('helvetica', 'bold'); d.setFontSize(6.5);
+    d.setTextColor(C.navy[0], C.navy[1], C.navy[2]);
+    d.text(pdfSafe('MADE IN INDIA'), this.W - this.MR, 17.2, { align: 'right' });
   };
   Doc.prototype.newPage = function () {
     this.d.addPage();
