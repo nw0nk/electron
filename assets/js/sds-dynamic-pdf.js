@@ -116,15 +116,15 @@
     this.y = this.TOP;
   };
 
-  /* Electron company contact block printed on every page header, below the rule.
+  /* Electron Chemicals LLP company contact block printed on every page header, below the rule.
      Two clean lines: line 1 baseline 17.2 (clear of the rule at 14), line 2 at
      20.4 (3.2 mm leading, clear of line 1 and of the content top at 23.5). */
   Doc.prototype.companyBlock = function () {
     var d = this.d;
     d.setTextColor(C.body[0], C.body[1], C.body[2]);
     d.setFont('helvetica', 'bold'); d.setFontSize(7);
-    d.text(pdfSafe('Electron'), this.ML, 17.2);
-    var w = d.getTextWidth('Electron');
+    d.text(pdfSafe('Electron Chemicals LLP'), this.ML, 17.2);
+    var w = d.getTextWidth('Electron Chemicals LLP');
     d.setFont('helvetica', 'normal');
     d.text(pdfSafe('  ·  230, New Apollo Estate, Mogra Lane, Andheri (E), Mumbai – 400069, India'), this.ML + w + 1.5, 17.2);
     d.setFontSize(6.8);
